@@ -103,13 +103,24 @@ public sealed class DocumentSession : IDisposable
             return ReadSentenceEdit(sentence, FindSentenceEdits(sentence));
     }
 
-    public void SetSentenceEdit(SentenceOutlineEntry sentence, string? originalText, string? translation)
+    public void SetSentenceEdit(SentenceOutlineEntry sentence, string? originalText, string? translation) =>
+        UpdateSentenceEdit(sentence, _ => (originalText, translation));
+
+    public void ConfirmSentenceOriginal(SentenceOutlineEntry sentence, string originalText) =>
+        UpdateSentenceEdit(sentence, prior => (originalText, prior?.Translation));
+
+    public void ConfirmSentenceTranslation(SentenceOutlineEntry sentence, string? translation) =>
+        UpdateSentenceEdit(sentence, prior => (prior?.OriginalText, translation));
+
+    private void UpdateSentenceEdit(SentenceOutlineEntry sentence,
+        Func<SentenceEdit?, (string? Original, string? Translation)> update)
     {
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             EditMatch[] matches = FindSentenceEdits(sentence);
             SentenceEdit? prior = ReadSentenceEdit(sentence, matches);
+            var (originalText, translation) = update(prior);
             translation = string.IsNullOrEmpty(translation) ? null : translation;
             originalText = originalText == sentence.Text ? null : originalText;
             if (prior?.OriginalText == originalText && prior?.Translation == translation)

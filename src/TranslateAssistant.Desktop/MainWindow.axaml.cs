@@ -123,6 +123,7 @@ public sealed partial class MainWindow : Window
             rendering?.Cancel();
             runningOcr?.Cancel();
             runningOcr = null;
+            sentenceDrafts.Clear();
             session = next;
             outlineDirty = true;
             InspectorTabs.SelectedIndex = 0;
@@ -169,6 +170,8 @@ public sealed partial class MainWindow : Window
             StatusText.Text = "正在压缩并保存工程…";
             await document.SaveAsync(path);
             StatusText.Text = $"已保存 {Path.GetFileName(path)}";
+            if (sentenceDrafts.Count > 0)
+                StatusText.Text += "。还有原文或译文待确认。";
             return true;
         }
         catch (Exception error)

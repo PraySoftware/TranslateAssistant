@@ -9,6 +9,26 @@ namespace TranslateAssistant.Tests;
 public class SentenceEditTests
 {
     [Fact]
+    public async Task ConfirmingOneFieldPreservesTheOtherConfirmedValue()
+    {
+        using var files = new TestFiles();
+        using var session = await OpenTwoPageSession();
+        session.TryApplyOcr(0, [Line("This is the scanned sentence.", .2)], false, default);
+        var entry = Assert.Single(SentenceOutline.Create(session.State.Ocr).GetPage(0));
+
+        session.ConfirmSentenceTranslation(entry, "Existing translation");
+        session.ConfirmSentenceOriginal(entry, "Corrected original.");
+        Assert.Equal("Existing translation", session.GetSentenceEdit(entry)?.Translation);
+        session.ConfirmSentenceTranslation(entry, "Revised translation");
+
+        string path = files.PathFor("fields.taproj");
+        await session.SaveAsync(path);
+        using var restored = await DocumentSession.OpenProjectAsync(path);
+        Assert.Equal("Corrected original.", restored.GetSentenceEdit(entry)?.OriginalText);
+        Assert.Equal("Revised translation", restored.GetSentenceEdit(entry)?.Translation);
+    }
+
+    [Fact]
     public async Task SavedContinuationEditFollowsTheSentenceWhenThePreviousPageIsRecognized()
     {
         using var files = new TestFiles();

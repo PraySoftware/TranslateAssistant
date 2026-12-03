@@ -2,12 +2,22 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="TranslateAssistant.Desktop.App"
              RequestedThemeVariant="Light">
+  <Application.Resources>
+    <SolidColorBrush x:Key="ReaderAccent" Color="#6545B1" />
+    <SolidColorBrush x:Key="ReaderInk" Color="#292438" />
+    <SolidColorBrush x:Key="ReaderMuted" Color="#6E647E" />
+    <SolidColorBrush x:Key="ReaderDivider" Color="#E7E2EE" />
+    <SolidColorBrush x:Key="ReaderInputBorder" Color="#DAD2E5" />
+    <SolidColorBrush x:Key="ReaderHover" Color="#F5F1FA" />
+    <SolidColorBrush x:Key="ReaderSelected" Color="#F0EAF9" />
+    <SolidColorBrush x:Key="ReaderInset" Color="#F8F6FB" />
+  </Application.Resources>
   <Application.Styles>
     <FluentTheme />
     <Style Selector="Button.primary">
       <Setter Property="Foreground" Value="#FFFFFF" />
-      <Setter Property="Background" Value="#6545B1" />
-      <Setter Property="BorderBrush" Value="#6545B1" />
+      <Setter Property="Background" Value="{StaticResource ReaderAccent}" />
+      <Setter Property="BorderBrush" Value="{StaticResource ReaderAccent}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="8" />
       <Setter Property="Padding" Value="13,7" />

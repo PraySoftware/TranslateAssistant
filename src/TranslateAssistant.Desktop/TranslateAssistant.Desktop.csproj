@@ -9,6 +9,8 @@
     <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
     <ProjectReference Include="../TranslateAssistant.Core/TranslateAssistant.Core.csproj" />
+    <AvaloniaResource Include="Assets/Fonts/*.ttf;Assets/Fonts/*.otf" />
+    <Content Include="Assets/Fonts/OFL.txt" Link="licenses/Noto-Sans-OFL.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../ocr/worker.py" Link="ocr/worker.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('../../ocr/worker.py')" />
     <Content Include="../../ocr/requirements.txt" Link="ocr/requirements.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../ocr/surya_worker.py" Link="ocr/surya_worker.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

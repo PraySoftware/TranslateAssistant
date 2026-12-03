@@ -3,7 +3,7 @@
         xmlns:local="using:TranslateAssistant.Desktop"
         x:Class="TranslateAssistant.Desktop.MainWindow"
         Title="TranslateAssistant" Width="1280" Height="840" MinWidth="850" MinHeight="560"
-        WindowStartupLocation="CenterScreen" Background="#F7F7FA" Foreground="#292438" FontSize="13">
+        WindowStartupLocation="CenterScreen" Background="#F7F7FA" Foreground="{StaticResource ReaderInk}" FontSize="13">
   <Window.Resources>
     <StreamGeometry x:Key="DocumentIcon">M5,2 H14 L20,8 V22 H5 Z M13,3.5 V9 H18.5 L13,3.5 Z M8,12 V13.5 H17 V12 Z M8,16 V17.5 H15 V16 Z</StreamGeometry>
     <StreamGeometry x:Key="CursorIcon">M5,2 L20,13 L13,14.5 L16.5,21 L13.8,22 L10.3,15.3 L5,20 Z</StreamGeometry>
@@ -13,6 +13,8 @@
     <StreamGeometry x:Key="PanelIcon">M2,4 H22 V20 H2 Z M3.7,5.7 V18.3 H14 V5.7 Z M15.7,5.7 V18.3 H20.3 V5.7 Z</StreamGeometry>
     <StreamGeometry x:Key="BackIcon">M15,4 L16.4,5.4 L9.8,12 L16.4,18.6 L15,20 L7,12 Z</StreamGeometry>
     <StreamGeometry x:Key="NextIcon">M9,4 L17,12 L9,20 L7.6,18.6 L14.2,12 L7.6,5.4 Z</StreamGeometry>
+    <StreamGeometry x:Key="ExpandIcon">M4,8 L5.5,6.5 L12,13 L18.5,6.5 L20,8 L12,16 Z</StreamGeometry>
+    <StreamGeometry x:Key="CollapseIcon">M4,15 L12,7 L20,15 L18.5,16.5 L12,10 L5.5,16.5 Z</StreamGeometry>
     <StreamGeometry x:Key="FitIcon">M3,3 H9 V5 H5 V9 H3 Z M15,3 H21 V9 H19 V5 H15 Z M3,15 H5 V19 H9 V21 H3 Z M19,15 H21 V21 H15 V19 H19 Z</StreamGeometry>
   </Window.Resources>
 
@@ -58,17 +60,106 @@
     </Style>
     <Style Selector="TextBlock.readerLabel">
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="#2C253C" />
+      <Setter Property="Foreground" Value="{StaticResource ReaderInk}" />
       <Setter Property="FontSize" Value="15" />
     </Style>
     <Style Selector="TabItem.inspectorTab">
-      <Setter Property="FontSize" Value="14" />
+      <Setter Property="FontSize" Value="13" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Padding" Value="10,7" />
-      <Setter Property="Foreground" Value="#746B85" />
+      <Setter Property="Padding" Value="12,6" />
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="Height" Value="32" />
+      <Setter Property="Margin" Value="0,0,4,0" />
+      <Setter Property="Foreground" Value="{StaticResource ReaderMuted}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="8">
+            <ContentPresenter Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
+                              VerticalAlignment="Center" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="TabItem.inspectorTab:pointerover">
+      <Setter Property="Background" Value="{StaticResource ReaderHover}" />
     </Style>
     <Style Selector="TabItem.inspectorTab:selected">
-      <Setter Property="Foreground" Value="#6545B1" />
+      <Setter Property="Foreground" Value="{StaticResource ReaderAccent}" />
+      <Setter Property="Background" Value="{StaticResource ReaderSelected}" />
+    </Style>
+    <Style Selector="Border.outlineRow">
+      <Setter Property="BorderBrush" Value="{StaticResource ReaderDivider}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Border.outlineHeading">
+      <Setter Property="BorderThickness" Value="2,0,0,0" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="CornerRadius" Value="0,6,6,0" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Border.outlineHeading:pointerover">
+      <Setter Property="Background" Value="{StaticResource ReaderHover}" />
+    </Style>
+    <Style Selector="Border.outlineRow.active Border.outlineHeading">
+      <Setter Property="Background" Value="{StaticResource ReaderSelected}" />
+      <Setter Property="BorderBrush" Value="{StaticResource ReaderAccent}" />
+    </Style>
+    <Style Selector="Button.outlineLocate:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.outlineToggle">
+      <Setter Property="Foreground" Value="{StaticResource ReaderMuted}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Width" Value="29" />
+      <Setter Property="Height" Value="29" />
+    </Style>
+    <Style Selector="Button.outlineToggle PathIcon">
+      <Setter Property="Foreground" Value="{StaticResource ReaderMuted}" />
+    </Style>
+    <Style Selector="Border.outlineRow.active Button.outlineToggle PathIcon">
+      <Setter Property="Foreground" Value="{StaticResource ReaderAccent}" />
+    </Style>
+    <Style Selector="Border.inspectorHeading">
+      <Setter Property="BorderBrush" Value="{StaticResource ReaderDivider}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="Padding" Value="6,1,4,7" />
+    </Style>
+    <Style Selector="Border.outlineEditor">
+      <Setter Property="Background" Value="{StaticResource ReaderInset}" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Margin" Value="8,7,8,10" />
+      <Setter Property="Padding" Value="10" />
+    </Style>
+    <Style Selector="Border.outlineReadings">
+      <Setter Property="Background" Value="White" />
+      <Setter Property="BorderBrush" Value="{StaticResource ReaderDivider}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Padding" Value="8,6" />
+    </Style>
+    <Style Selector="Border.outlineReadingRule">
+      <Setter Property="Height" Value="1" />
+      <Setter Property="Background" Value="{StaticResource ReaderDivider}" />
+    </Style>
+    <Style Selector="TextBlock.outlineField, TextBlock.outlineSummary">
+      <Setter Property="Foreground" Value="{StaticResource ReaderInk}" />
+    </Style>
+    <Style Selector="TextBlock.outlineMeta, TextBlock.outlineEngine">
+      <Setter Property="Foreground" Value="{StaticResource ReaderMuted}" />
+      <Setter Property="FontSize" Value="11" />
+    </Style>
+    <Style Selector="TextBox.outlineInput">
+      <Setter Property="Background" Value="White" />
+      <Setter Property="Foreground" Value="{StaticResource ReaderInk}" />
+      <Setter Property="BorderBrush" Value="{StaticResource ReaderInputBorder}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="7" />
+    </Style>
+    <Style Selector="TextBox.outlineInput:focus /template/ Border#PART_BorderElement">
+      <Setter Property="BorderBrush" Value="{StaticResource ReaderAccent}" />
     </Style>
   </Window.Styles>
 
@@ -176,13 +267,13 @@
         </Border>
       </Grid>
 
-      <Border Grid.Column="2" Name="Inspector" Width="348" Background="#FFFFFF"
+      <Border Grid.Column="2" Name="Inspector" Width="356" Background="#FFFFFF"
               BorderBrush="#E7E2EE" BorderThickness="1,0,0,0">
         <Grid RowDefinitions="Auto,*">
           <StackPanel Margin="16,17,16,8" Spacing="8">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
               <TextBlock Text="文字识别" Classes="readerLabel" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="1" Name="OcrPageState" Foreground="#746B85" FontSize="11" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Name="OcrPageState" Foreground="{StaticResource ReaderMuted}" FontSize="11" VerticalAlignment="Center" />
             </Grid>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,2,0,4">
               <Button Name="OcrButton" Classes="primary" Content="识别整份 PDF" Click="RecognizeClicked"
@@ -218,23 +309,28 @@
           </StackPanel>
           <TabControl Grid.Row="1" Name="InspectorTabs" SelectedIndex="0" Margin="14,0,14,8" Padding="0">
             <TabItem Classes="inspectorTab" Header="句子大纲">
-              <Grid RowDefinitions="Auto,*" Margin="0,9,0,0" RowSpacing="8">
-                <Grid ColumnDefinitions="*,Auto">
-                  <TextBlock Name="OutlineTitle" Classes="readerLabel" Text="本页大纲" VerticalAlignment="Center" />
-                  <Button Grid.Column="1" Name="OutlineReturn" Classes="quiet" IsVisible="False"
-                          Content="回到本页" Click="ReturnToOutlineClicked" />
-                </Grid>
+              <Grid RowDefinitions="Auto,*" Margin="0,11,0,0" RowSpacing="3">
+                <Border Classes="inspectorHeading">
+                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="7" MinHeight="28">
+                    <TextBlock Name="OutlineTitle" Classes="readerLabel" Text="本页大纲" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Name="OutlineCount" Foreground="{StaticResource ReaderMuted}" FontSize="12" VerticalAlignment="Center" />
+                    <Button Grid.Column="2" Name="OutlineReturn" Classes="quiet" Padding="6,3" FontSize="11" IsVisible="False"
+                            Content="回到本页" Click="ReturnToOutlineClicked" />
+                  </Grid>
+                </Border>
                 <ScrollViewer Grid.Row="1" Name="OutlineScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                  <StackPanel Name="OutlineList" Spacing="7" Margin="0,0,3,6" />
+                  <StackPanel Name="OutlineList" Margin="0,0,4,4" />
                 </ScrollViewer>
               </Grid>
             </TabItem>
             <TabItem Classes="inspectorTab" Header="批注">
-              <Grid RowDefinitions="Auto,*" Margin="0,9,0,0" RowSpacing="8">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                  <TextBlock Text="本页批注" Classes="readerLabel" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="1" Name="AnnotationCount" Foreground="#746B85" FontSize="12" VerticalAlignment="Center" />
-                </Grid>
+              <Grid RowDefinitions="Auto,*" Margin="0,11,0,0" RowSpacing="3">
+                <Border Classes="inspectorHeading">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="7" MinHeight="28">
+                    <TextBlock Text="本页批注" Classes="readerLabel" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Name="AnnotationCount" Foreground="{StaticResource ReaderMuted}" FontSize="12" VerticalAlignment="Center" />
+                  </Grid>
+                </Border>
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                   <StackPanel Name="AnnotationList" Spacing="7" Margin="0,0,3,6" />
                 </ScrollViewer>

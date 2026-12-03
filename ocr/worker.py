@@ -66,17 +66,34 @@ def create_engine():
     return engine
 
 
-def create_korean_engine():
+def create_korean_engine(report=None):
     configure_paddle_model_source()
+    if report is not None:
+        report("正在检查 PaddleOCR-VL 韩文模型文件…")
     from paddleocr import PaddleOCRVL
 
     model_root = os.environ.get("TRANSLATE_ASSISTANT_OCR_MODELS")
-    model_dir = str(Path(model_root) / "PaddleOCR-VL-1.8") if model_root else None
+    model_directory = "PaddleOCR-VL-1.8"
+    model_dir = Path(model_root) / model_directory if model_root else None
+    if report is not None:
+        if model_dir is None:
+            from paddlex.inference.utils.official_models import official_models
+            from paddlex.utils.cache import CACHE_DIR
+
+            if not (Path(CACHE_DIR) / "official_models" / model_directory).exists():
+                report("正在获取 PaddleOCR-VL 韩文模型（首次可能下载约 1.9 GB）…")
+            # Match the PaddleX native engine's formats and keep its cache and model-source fallback.
+            model_dir = official_models.get_model_path(
+                "PaddleOCR-VL-1.8-0.9B", model_formats=("safetensors", "paddle_dyn")
+            )
+        elif not model_dir.exists():
+            raise FileNotFoundError(f"{model_dir} does not exist!")
+        report("正在加载 PaddleOCR-VL 韩文模型到内存…")
     return PaddleOCRVL(
         pipeline_version="v1.8",
         device="cpu",
         vl_rec_backend="native",
-        vl_rec_model_dir=model_dir,
+        vl_rec_model_dir=str(model_dir) if model_dir is not None else None,
         use_layout_detection=False,
         use_doc_orientation_classify=False,
         use_doc_unwarping=False,
@@ -198,6 +215,9 @@ def recognize_korean(engine, image_path):
 
 
 def serve(protocol):
+    def report(stage):
+        print(json.dumps({"progress": stage}, ensure_ascii=False), file=protocol, flush=True)
+
     engines = {}
     for raw in sys.stdin.buffer:
         try:
@@ -209,10 +229,11 @@ def serve(protocol):
                 if not isinstance(image_path, str) or not image_path:
                     raise ValueError("path must be a non-empty string")
             if korean not in engines:
-                if korean and prepare and request.get("reportProgress") is True:
-                    progress = {"progress": "正在准备 PaddleOCR-VL 韩文模型，首次可能下载约 1.9 GB…"}
-                    print(json.dumps(progress, ensure_ascii=False), file=protocol, flush=True)
-                engines[korean] = create_korean_engine() if korean else create_engine()
+                if korean:
+                    report_stage = report if prepare and request.get("reportProgress") is True else None
+                    engines[korean] = create_korean_engine(report_stage)
+                else:
+                    engines[korean] = create_engine()
             run_ocr = recognize_korean if korean else recognize
             reply = {"ready": True} if prepare else run_ocr(engines[korean], image_path)
             response = json.dumps(reply, ensure_ascii=False, allow_nan=False)

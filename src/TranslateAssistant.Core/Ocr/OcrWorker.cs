@@ -20,6 +20,15 @@ public sealed class OcrWorker(string scriptPath, string? pythonPath = null, stri
     public OcrStorage? Storage { get; set; }
     public OcrDevice Device { get; private set; }
 
+    public bool IsProcessRunning
+    {
+        get
+        {
+            try { return process is { HasExited: false }; }
+            catch (InvalidOperationException) { return false; }
+        }
+    }
+
     public void UseInstalledRuntime(string interpreter) => installedPython = Path.GetFullPath(interpreter);
 
     public void UseDevice(OcrDevice device) => Device = device;

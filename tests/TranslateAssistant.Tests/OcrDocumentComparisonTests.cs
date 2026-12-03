@@ -5,6 +5,30 @@ namespace TranslateAssistant.Tests;
 public class OcrDocumentComparisonTests
 {
     [Fact]
+    public async Task ReportsPaddlePreparationFailureWhileSuryaIsStillWorking()
+    {
+        var reported = new TaskCompletionSource<(OcrEngine Engine, string Error)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finishSurya = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+
+        var compare = OcrProcessor.CompareDocumentAsync([0],
+            _ => Task.FromException<bool>(new IOException("Model download interrupted")),
+            _ => finishSurya.Task, timeout.Token, (engine, error) => reported.SetResult((engine, error)));
+        try
+        {
+            Assert.Equal((OcrEngine.Paddle, "Model download interrupted"), await reported.Task.WaitAsync(timeout.Token));
+            Assert.False(compare.IsCompleted);
+        }
+        finally
+        {
+            finishSurya.TrySetResult(true);
+            await compare;
+        }
+
+        Assert.Equal(("Model download interrupted", null), await compare);
+    }
+
+    [Fact]
     public async Task PaddleAdvancesBeforeSuryaFinishesTheCurrentPage()
     {
         var suryaStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

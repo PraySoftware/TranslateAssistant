@@ -14,8 +14,8 @@ public enum PageTool { Browse, Select, Text, Ink }
 
 public sealed class PageSurface : Control
 {
-    private static readonly IBrush Highlight = new SolidColorBrush(Color.FromArgb(80, 45, 181, 154));
-    private static readonly IBrush Teal = new SolidColorBrush(Color.Parse("#178478"));
+    private static readonly IBrush Highlight = new SolidColorBrush(Color.FromArgb(67, 145, 109, 223));
+    private static readonly IBrush SelectionOutline = new SolidColorBrush(Color.Parse("#7959BD"));
     private static readonly IBrush Ink = new SolidColorBrush(Color.Parse("#B63354"));
     private static readonly IBrush Note = new SolidColorBrush(Color.FromArgb(235, 255, 246, 193));
     private static readonly Cursor Crosshair = new(StandardCursorType.Cross);
@@ -86,7 +86,7 @@ public sealed class PageSurface : Control
                 geometry.LineTo(ToScreen(region.D));
                 geometry.EndFigure(isClosed: true);
             }
-            context.DrawGeometry(Highlight, new Pen(Teal, 1), shape);
+            context.DrawGeometry(Highlight, new Pen(SelectionOutline, 1), shape);
         }
 
         foreach (InkAnnotation item in annotations.Ink)
@@ -105,7 +105,7 @@ public sealed class PageSurface : Control
             PageRect selection = PageRect.Between(start, end);
             var rect = new Rect(selection.X * Bounds.Width, selection.Y * Bounds.Height,
                 selection.Width * Bounds.Width, selection.Height * Bounds.Height);
-            context.DrawRectangle(Highlight, new Pen(Teal, 1.5), rect);
+            context.DrawRectangle(Highlight, new Pen(SelectionOutline, 1.5), rect);
         }
     }
 

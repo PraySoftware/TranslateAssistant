@@ -10,6 +10,11 @@ namespace TranslateAssistant.Desktop;
 
 public sealed partial class MainWindow
 {
+    private static readonly IBrush MutedText = new SolidColorBrush(Color.Parse("#746B85"));
+    private static readonly IBrush AnnotationBackground = new SolidColorBrush(Color.Parse("#FAF9FC"));
+    private static readonly IBrush AnnotationIconBackground = new SolidColorBrush(Color.Parse("#EEE7FA"));
+    private static readonly IBrush AnnotationIconForeground = new SolidColorBrush(Color.Parse("#6749A5"));
+
     private async void AddOrEditText(PagePoint point) => await EditText(point, PageCanvas.FindText(point));
 
     private async Task EditText(PagePoint point, TextAnnotation? existing)
@@ -74,42 +79,69 @@ public sealed partial class MainWindow
     private void ListAnnotations(PageAnnotations annotations)
     {
         AnnotationList.Children.Clear();
-        if (annotations.Text.Length == 0 && annotations.Ink.Length == 0)
+        int count = annotations.Text.Length + annotations.Ink.Length;
+        AnnotationCount.Text = count > 0 ? count.ToString() : null;
+        if (count == 0)
         {
-            AnnotationList.Children.Add(new TextBlock { Text = "本页暂无批注", Foreground = Brushes.SlateGray });
+            AnnotationList.Children.Add(new TextBlock { Text = "本页暂无批注", Foreground = MutedText, Margin = new Thickness(0, 5) });
             return;
         }
 
         foreach (TextAnnotation text in annotations.Text)
         {
-            var edit = new Button { Content = "编辑", Padding = new Thickness(7, 3) };
+            var edit = new Button { Content = "编辑", Classes = { "quiet" }, Padding = new Thickness(6, 4) };
             edit.Click += async (_, _) => await EditText(text.Anchor, text);
-            AddRow(text.Text, text.Id, edit);
+            AddRow(text.Text, text.Id, text.Anchor, edit);
         }
         for (int index = 0; index < annotations.Ink.Length; index++)
-            AddRow($"笔迹 {index + 1}", annotations.Ink[index].Id, null);
+        {
+            InkAnnotation ink = annotations.Ink[index];
+            AddRow($"笔迹 {index + 1}", ink.Id, ink.Points[0], null);
+        }
     }
 
-    private void AddRow(string label, Guid id, Button? edit)
+    private void AddRow(string label, Guid id, PagePoint location, Button? edit)
     {
         var description = new TextBlock
         {
             Text = label.ReplaceLineEndings(" "), TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center
         };
-        ToolTip.SetTip(description, label);
-        var remove = new Button { Content = "删除", Padding = new Thickness(7, 3) };
+        var locate = new Button
+        {
+            Content = description, Classes = { "quiet" }, Padding = new Thickness(3, 4),
+            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch
+        };
+        locate.Click += (_, _) => RevealAnnotation(location);
+        ToolTip.SetTip(locate, $"在页面中定位\n{label}");
+        var remove = new Button { Content = "删除", Classes = { "quiet" }, Padding = new Thickness(6, 4) };
         remove.Click += (_, _) => RemoveAnnotation(id);
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 5 };
-        row.Children.Add(description);
+        var icon = new PathIcon { Data = this.FindResource(edit is null ? "PenIcon" : "TextIcon") as Geometry,
+            Foreground = AnnotationIconForeground, Width = 13, Height = 13, HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center };
+        var marker = new Border { CornerRadius = new CornerRadius(7), Background = AnnotationIconBackground,
+            Width = 27, Height = 27, VerticalAlignment = VerticalAlignment.Center, Child = icon };
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto"), ColumnSpacing = 5 };
+        row.Children.Add(marker);
+        Grid.SetColumn(locate, 1);
+        row.Children.Add(locate);
         if (edit is not null)
         {
-            Grid.SetColumn(edit, 1);
+            Grid.SetColumn(edit, 2);
             row.Children.Add(edit);
         }
-        Grid.SetColumn(remove, 2);
+        Grid.SetColumn(remove, 3);
         row.Children.Add(remove);
-        AnnotationList.Children.Add(row);
+        AnnotationList.Children.Add(new Border { Background = AnnotationBackground, CornerRadius = new CornerRadius(9),
+            Padding = new Thickness(8, 5), Child = row });
+    }
+
+    private void RevealAnnotation(PagePoint location)
+    {
+        var page = new Point(location.X * PageCanvas.Bounds.Width, location.Y * PageCanvas.Bounds.Height);
+        Point? point = PageCanvas.TranslatePoint(page, PageScroll);
+        if (point is { } target)
+            PageScroll.Offset += target - new Point(PageScroll.Viewport.Width / 2, PageScroll.Viewport.Height / 2);
     }
 
     private async Task<bool> ConfirmLeave()
@@ -135,7 +167,11 @@ public sealed partial class MainWindow
     {
         var buttonRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8 };
         foreach (Button button in buttons)
+        {
+            if (!button.Classes.Contains("primary"))
+                button.Classes.Add("secondary");
             buttonRow.Children.Add(button);
+        }
         var dialog = new Window
         {
             Title = title,

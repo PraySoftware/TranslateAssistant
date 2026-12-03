@@ -3,117 +3,221 @@
         xmlns:local="using:TranslateAssistant.Desktop"
         x:Class="TranslateAssistant.Desktop.MainWindow"
         Title="TranslateAssistant" Width="1280" Height="840" MinWidth="850" MinHeight="560"
-        WindowStartupLocation="CenterScreen" Background="#EFF3F6" FontSize="13">
+        WindowStartupLocation="CenterScreen" Background="#F7F7FA" Foreground="#292438" FontSize="13">
+  <Window.Resources>
+    <StreamGeometry x:Key="DocumentIcon">M5,2 H14 L20,8 V22 H5 Z M13,3.5 V9 H18.5 L13,3.5 Z M8,12 V13.5 H17 V12 Z M8,16 V17.5 H15 V16 Z</StreamGeometry>
+    <StreamGeometry x:Key="CursorIcon">M5,2 L20,13 L13,14.5 L16.5,21 L13.8,22 L10.3,15.3 L5,20 Z</StreamGeometry>
+    <StreamGeometry x:Key="RegionIcon">M3,3 H9 V4.7 H4.7 V9 H3 Z M15,3 H21 V9 H19.3 V4.7 H15 Z M3,15 H4.7 V19.3 H9 V21 H3 Z M19.3,15 H21 V21 H15 V19.3 H19.3 Z M8,9 H16 V10.5 H8 Z M8,13 H16 V14.5 H8 Z</StreamGeometry>
+    <StreamGeometry x:Key="TextIcon">M3,4 H21 V8 H19.4 V5.7 H12.9 V19 H15.3 V20.6 H8.7 V19 H11.1 V5.7 H4.6 V8 H3 Z</StreamGeometry>
+    <StreamGeometry x:Key="PenIcon">M3,16.5 L15.7,3.8 Q17.4,2.1 19.1,3.8 L20.2,4.9 Q21.9,6.6 20.2,8.3 L7.5,21 H3 Z M14.9,6.7 L6,15.6 L8.4,18 L17.3,9.1 Z</StreamGeometry>
+    <StreamGeometry x:Key="PanelIcon">M2,4 H22 V20 H2 Z M3.7,5.7 V18.3 H14 V5.7 Z M15.7,5.7 V18.3 H20.3 V5.7 Z</StreamGeometry>
+    <StreamGeometry x:Key="BackIcon">M15,4 L16.4,5.4 L9.8,12 L16.4,18.6 L15,20 L7,12 Z</StreamGeometry>
+    <StreamGeometry x:Key="NextIcon">M9,4 L17,12 L9,20 L7.6,18.6 L14.2,12 L7.6,5.4 Z</StreamGeometry>
+    <StreamGeometry x:Key="FitIcon">M3,3 H9 V5 H5 V9 H3 Z M15,3 H21 V9 H19 V5 H15 Z M3,15 H5 V19 H9 V21 H3 Z M19,15 H21 V21 H15 V19 H19 Z</StreamGeometry>
+  </Window.Resources>
+
   <Window.Styles>
-    <Style Selector="Button.header">
-      <Setter Property="Foreground" Value="#F3F8FB" />
-      <Setter Property="Background" Value="#253B4D" />
-      <Setter Property="BorderBrush" Value="#415669" />
-      <Setter Property="Padding" Value="12,7" />
+    <Style Selector="ToggleButton.readerTool">
+      <Setter Property="Width" Value="56" />
+      <Setter Property="Height" Value="61" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="11" />
+      <Setter Property="Foreground" Value="#615A73" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="FontSize" Value="11" />
     </Style>
-    <Style Selector="Button.primary">
-      <Setter Property="Foreground" Value="White" />
-      <Setter Property="Background" Value="#19766F" />
-      <Setter Property="BorderBrush" Value="#19766F" />
+    <Style Selector="ToggleButton.readerTool:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#F1EEF8" />
+      <Setter Property="Foreground" Value="#493879" />
     </Style>
-    <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#15665F" />
-      <Setter Property="Foreground" Value="White" />
+    <Style Selector="ToggleButton.readerTool:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="#EAE3FA" />
+      <Setter Property="Foreground" Value="#54399A" />
     </Style>
-    <Style Selector="ToggleButton:checked /template/ ContentPresenter">
-      <Setter Property="Background" Value="#D5ECE8" />
-      <Setter Property="Foreground" Value="#174A46" />
-      <Setter Property="BorderBrush" Value="#94C5BC" />
+    <Style Selector="Button.readerNav">
+      <Setter Property="Width" Value="32" />
+      <Setter Property="Height" Value="32" />
+      <Setter Property="FontSize" Value="17" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
     </Style>
-    <Style Selector="TextBlock.panelTitle">
-      <Setter Property="Foreground" Value="#182C3D" />
-      <Setter Property="FontSize" Value="15" />
+    <Style Selector="Button.readerNav PathIcon">
+      <Setter Property="Foreground" Value="#625476" />
+    </Style>
+    <Style Selector="Button.readerNav:disabled PathIcon">
+      <Setter Property="Foreground" Value="#B6ADBF" />
+    </Style>
+    <Style Selector="ToggleButton.readerTool PathIcon">
+      <Setter Property="Foreground" Value="#615572" />
+    </Style>
+    <Style Selector="ToggleButton.readerTool:checked PathIcon">
+      <Setter Property="Foreground" Value="#6545B1" />
+    </Style>
+    <Style Selector="TextBlock.readerLabel">
       <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="#2C253C" />
+      <Setter Property="FontSize" Value="15" />
     </Style>
   </Window.Styles>
 
-  <Grid RowDefinitions="60,Auto,*,32">
-    <Border Grid.Row="0" Background="#172C3D" Padding="18,0">
+  <Grid RowDefinitions="62,*,30">
+    <Border Background="#FFFFFF" BorderBrush="#E7E2EE" BorderThickness="0,0,0,1" Padding="18,0">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
-        <TextBlock Name="DocumentName" TextTrimming="CharacterEllipsis" FontSize="15"
-                   Foreground="#F2F7FA" VerticalAlignment="Center" />
+        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+          <Border Background="#6545B1" CornerRadius="10" Width="34" Height="34">
+            <PathIcon Data="{StaticResource DocumentIcon}" Foreground="#FFFFFF" Width="18" Height="18"
+                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <Grid RowDefinitions="Auto,Auto" RowSpacing="1" VerticalAlignment="Center">
+            <TextBlock Name="DocumentName" TextTrimming="CharacterEllipsis" FontSize="15"
+                       FontWeight="SemiBold" Foreground="#292438" MaxWidth="400" />
+            <TextBlock Grid.Row="1" Name="DocumentStatus" Foreground="#746B85" FontSize="11" />
+          </Grid>
+        </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <Button Name="OpenFileButton" Classes="header" Content="打开文件" Click="OpenFileClicked" />
-          <Button Name="SaveButton" Classes="header primary" Content="保存工程" Click="SaveClicked" />
-          <Button Name="SaveAsButton" Classes="header" Content="另存为" Click="SaveAsClicked" />
+          <Button Name="OpenFileButton" Classes="secondary" Content="打开" Click="OpenFileClicked" ToolTip.Tip="打开 PDF 或工程" />
+          <Button Name="SaveAsButton" Classes="quiet" Content="另存为" Click="SaveAsClicked" />
+          <Button Name="SaveButton" Classes="primary" Content="保存工程" Click="SaveClicked" />
+          <Border Width="1" Background="#E8E2EE" Height="22" Margin="4,0" />
+          <Button Name="InspectorButton" Classes="quiet readerNav" Click="ToggleInspectorClicked"
+                  ToolTip.Tip="隐藏右侧栏" AutomationProperties.Name="显示或隐藏右侧栏">
+            <PathIcon Data="{StaticResource PanelIcon}" Width="18" Height="18" />
+          </Button>
         </StackPanel>
       </Grid>
     </Border>
 
-    <Border Grid.Row="1" Background="#FFFFFF" BorderBrush="#D8E1E8" BorderThickness="0,0,0,1" Padding="16,10">
-      <WrapPanel Orientation="Horizontal" ItemHeight="34">
-        <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,18,0">
-          <Button Name="PreviousButton" Content="上一页" Click="PreviousClicked" />
-          <TextBox Name="PageNumber" Width="48" TextAlignment="Center" KeyDown="PageNumberKeyDown" AutomationProperties.Name="页码" />
-          <TextBlock Name="PageCount" Text="/ 0" Foreground="#4B6577" VerticalAlignment="Center" />
-          <Button Name="NextButton" Content="下一页" Click="NextClicked" />
+    <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto">
+      <Border Name="ToolRail" Background="#FDFCFD" BorderBrush="#E7E2EE" BorderThickness="0,0,1,0"
+              Width="73" Padding="8,14">
+        <StackPanel Spacing="7">
+          <ToggleButton Name="BrowseMode" Classes="readerTool" Click="ModeClicked" IsChecked="True"
+                        ToolTip.Tip="浏览 · V" AutomationProperties.Name="浏览">
+            <StackPanel Spacing="5">
+              <PathIcon Data="{StaticResource CursorIcon}" Width="19" Height="19" />
+              <TextBlock Text="浏览" HorizontalAlignment="Center" />
+            </StackPanel>
+          </ToggleButton>
+          <ToggleButton Name="SelectMode" Classes="readerTool" Click="ModeClicked"
+                        ToolTip.Tip="框选 OCR · R" AutomationProperties.Name="框选 OCR">
+            <StackPanel Spacing="5">
+              <PathIcon Data="{StaticResource RegionIcon}" Width="19" Height="19" />
+              <TextBlock Text="框选 OCR" HorizontalAlignment="Center" />
+            </StackPanel>
+          </ToggleButton>
+          <Border Height="1" Margin="7,3" Background="#ECE7F1" />
+          <ToggleButton Name="TextMode" Classes="readerTool" Click="ModeClicked"
+                        ToolTip.Tip="文本批注 · T" AutomationProperties.Name="文本批注">
+            <StackPanel Spacing="5">
+              <PathIcon Data="{StaticResource TextIcon}" Width="19" Height="19" />
+              <TextBlock Text="文本批注" HorizontalAlignment="Center" />
+            </StackPanel>
+          </ToggleButton>
+          <ToggleButton Name="InkMode" Classes="readerTool" Click="ModeClicked"
+                        ToolTip.Tip="画笔 · P" AutomationProperties.Name="画笔">
+            <StackPanel Spacing="5">
+              <PathIcon Data="{StaticResource PenIcon}" Width="19" Height="19" />
+              <TextBlock Text="画笔" HorizontalAlignment="Center" />
+            </StackPanel>
+          </ToggleButton>
         </StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,18,0">
-          <Button Name="ZoomOutButton" Content="−" Width="32" HorizontalContentAlignment="Center" ToolTip.Tip="缩小" Click="ZoomOutClicked" />
-          <TextBlock Name="ZoomValue" Text="100%" Width="45" TextAlignment="Center" VerticalAlignment="Center" />
-          <Button Name="ZoomInButton" Content="+" Width="32" HorizontalContentAlignment="Center" ToolTip.Tip="放大" Click="ZoomInClicked" />
-          <Button Name="FitButton" Content="适合窗口" Click="FitClicked" />
-        </StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,18,0">
-          <ComboBox Name="DpiChoice" Width="102" SelectedIndex="0" SelectionChanged="DpiChanged" AutomationProperties.Name="整页 OCR 分辨率">
-            <ComboBoxItem Content="300 DPI" />
-            <ComboBoxItem Content="600 DPI" />
-          </ComboBox>
-          <Button Name="OcrButton" Classes="primary" Content="整份 OCR" Click="RecognizeClicked" />
-          <Button Name="CancelOcrButton" Content="停止" Click="CancelOcrClicked" IsVisible="False" />
-        </StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <ToggleButton Name="BrowseMode" Content="浏览" Click="ModeClicked" IsChecked="True" />
-          <ToggleButton Name="SelectMode" Content="框选 OCR" Click="ModeClicked" />
-          <ToggleButton Name="TextMode" Content="文本批注" Click="ModeClicked" />
-          <ToggleButton Name="InkMode" Content="画笔" Click="ModeClicked" />
-        </StackPanel>
-      </WrapPanel>
-    </Border>
+      </Border>
 
-    <Grid Grid.Row="2" ColumnDefinitions="*,300">
-      <Grid Grid.Column="0" Background="#E5EDF2">
+      <Grid Grid.Column="1" RowDefinitions="*,Auto" Background="#F0EDF4">
         <ScrollViewer Name="PageScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
                       HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                       SizeChanged="PageScrollResized">
           <Border Padding="22">
-            <Border Background="White" BoxShadow="0 4 20 0 #251C3446" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Border Background="#FFFFFF" BoxShadow="0 5 24 0 #242A1D42" HorizontalAlignment="Center" VerticalAlignment="Center">
               <local:PageSurface Name="PageCanvas" />
             </Border>
           </Border>
         </ScrollViewer>
-        <StackPanel Name="EmptyState" Width="300" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
-          <TextBlock Text="打开 PDF 或工程" FontSize="24" FontWeight="SemiBold" Foreground="#172C3D" TextAlignment="Center" />
-          <TextBlock Text="支持 .pdf 和 .taproj 文件" Foreground="#4B6577" TextAlignment="Center" />
+        <StackPanel Name="EmptyState" Width="300" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
+          <Border Width="55" Height="55" Background="#E8DEF9" CornerRadius="16" HorizontalAlignment="Center">
+            <PathIcon Data="{StaticResource DocumentIcon}" Foreground="#6545B1" Width="25" Height="25"
+                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <TextBlock Text="打开 PDF 或工程" FontSize="23" FontWeight="SemiBold" Foreground="#292438" TextAlignment="Center" />
           <Button Classes="primary" Content="选择文件" HorizontalAlignment="Center" Click="OpenFileClicked" />
         </StackPanel>
+
+        <Border Grid.Row="1" Name="ReaderBar" Background="#FDFCFD" BorderBrush="#E7E2EE" BorderThickness="0,1,0,0" Padding="10,7">
+          <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Center">
+            <Button Name="PreviousButton" Classes="quiet readerNav" Click="PreviousClicked" ToolTip.Tip="上一页" AutomationProperties.Name="上一页">
+              <PathIcon Data="{StaticResource BackIcon}" Width="15" Height="15" />
+            </Button>
+            <TextBox Name="PageNumber" Width="43" Height="31" Padding="2" TextAlignment="Center"
+                     BorderBrush="#DAD2E5" CornerRadius="7" KeyDown="PageNumberKeyDown" AutomationProperties.Name="页码" />
+            <TextBlock Name="PageCount" Text="/ 0" Foreground="#746B85" VerticalAlignment="Center" />
+            <Button Name="NextButton" Classes="quiet readerNav" Click="NextClicked" ToolTip.Tip="下一页" AutomationProperties.Name="下一页">
+              <PathIcon Data="{StaticResource NextIcon}" Width="15" Height="15" />
+            </Button>
+            <Border Width="1" Height="20" Background="#E8E2EE" Margin="5,0" />
+            <Button Name="ZoomOutButton" Classes="quiet readerNav" Content="−" ToolTip.Tip="缩小" Click="ZoomOutClicked" />
+            <TextBlock Name="ZoomValue" Text="100%" Width="48" TextAlignment="Center" VerticalAlignment="Center" />
+            <Button Name="ZoomInButton" Classes="quiet readerNav" Content="+" ToolTip.Tip="放大" Click="ZoomInClicked" />
+            <Button Name="FitButton" Classes="quiet readerNav" ToolTip.Tip="适合窗口" AutomationProperties.Name="适合窗口" Click="FitClicked">
+              <PathIcon Data="{StaticResource FitIcon}" Width="16" Height="16" />
+            </Button>
+          </StackPanel>
+        </Border>
       </Grid>
 
-      <Border Grid.Column="1" Background="#FAFCFD" BorderBrush="#D5E0E7" BorderThickness="1,0,0,0" Padding="16">
-        <Grid RowDefinitions="*,*" RowSpacing="16">
-          <Grid RowDefinitions="Auto,*" RowSpacing="9">
-            <TextBlock Classes="panelTitle" Text="识别结果" />
-            <TextBox Grid.Row="1" Name="OcrResultText" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
-                     Watermark="识别后，点击页面上的文字或框选区域。" VerticalContentAlignment="Top"
-                     ScrollViewer.VerticalScrollBarVisibility="Auto" />
-          </Grid>
-          <Grid Grid.Row="1" RowDefinitions="Auto,*" RowSpacing="9">
-            <TextBlock Classes="panelTitle" Text="本页批注" />
-            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-              <StackPanel Name="AnnotationList" Spacing="6" />
-            </ScrollViewer>
-          </Grid>
-        </Grid>
+      <Border Grid.Column="2" Name="Inspector" Width="320" Background="#FFFFFF"
+              BorderBrush="#E7E2EE" BorderThickness="1,0,0,0">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="18,20,18,16" Spacing="10">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+              <TextBlock Text="文字识别" Classes="readerLabel" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Name="OcrPageState" Foreground="#746B85" FontSize="11" VerticalAlignment="Center" />
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,2,0,4">
+              <Button Name="OcrButton" Classes="primary" Content="识别整份 PDF" Click="RecognizeClicked"
+                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+              <Button Name="CancelOcrButton" Classes="secondary" Content="停止识别" Click="CancelOcrClicked"
+                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="False" />
+              <ComboBox Grid.Column="1" Name="DpiChoice" Width="94" Height="34" SelectedIndex="0"
+                        BorderBrush="#DAD2E5" CornerRadius="8" SelectionChanged="DpiChanged"
+                        ToolTip.Tip="整份 OCR 分辨率" AutomationProperties.Name="整份 OCR 分辨率">
+                <ComboBoxItem Content="300 DPI" />
+                <ComboBoxItem Content="600 DPI" />
+              </ComboBox>
+            </Grid>
+            <ProgressBar Name="OcrProgress" Foreground="#6545B1" Height="4" IsVisible="False" />
+            <Border Background="#F7F4FC" CornerRadius="11" Padding="12">
+              <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="识别结果" FontSize="12" FontWeight="SemiBold" Foreground="#503B7C" VerticalAlignment="Center" />
+                  <Button Grid.Column="1" Name="CopyResultButton" Classes="quiet" Padding="8,4"
+                          Content="复制" Click="CopyResultClicked" />
+                </Grid>
+                <TextBlock Name="ResultPlaceholder" Text="点击页面文字查看识别结果。" Foreground="#746B85"
+                           TextWrapping="Wrap" FontSize="13" />
+                <TextBox Name="OcrResultText" IsVisible="False" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                         Background="Transparent" Foreground="#292438" BorderThickness="0" Padding="0"
+                         FontSize="15" MaxHeight="240" MinHeight="0"
+                         VerticalContentAlignment="Top" ScrollViewer.VerticalScrollBarVisibility="Auto" />
+              </StackPanel>
+            </Border>
+
+            <Border Height="1" Background="#ECE7F1" Margin="0,8" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock Text="本页批注" Classes="readerLabel" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Name="AnnotationCount" Foreground="#746B85" FontSize="12" VerticalAlignment="Center" />
+            </Grid>
+            <StackPanel Name="AnnotationList" Spacing="7" Margin="0,3,0,0" />
+          </StackPanel>
+        </ScrollViewer>
       </Border>
     </Grid>
 
-    <Border Grid.Row="3" Background="#F8FBFC" BorderBrush="#D5E0E7" BorderThickness="0,1,0,0" Padding="16,0">
-      <TextBlock Name="StatusText" Text="打开文件以开始" Foreground="#405969" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+    <Border Grid.Row="2" Background="#FAF8FC" BorderBrush="#E7E2EE" BorderThickness="0,1,0,0" Padding="16,0">
+      <TextBlock Name="StatusText" Text="打开文件以开始" Foreground="#615A73" FontSize="12"
+                 VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
     </Border>
   </Grid>
 </Window>

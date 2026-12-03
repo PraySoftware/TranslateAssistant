@@ -4,5 +4,43 @@
              RequestedThemeVariant="Light">
   <Application.Styles>
     <FluentTheme />
+    <Style Selector="Button.primary">
+      <Setter Property="Foreground" Value="#FFFFFF" />
+      <Setter Property="Background" Value="#6545B1" />
+      <Setter Property="BorderBrush" Value="#6545B1" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="13,7" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#553897" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
+    <Style Selector="Button.primary:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="#ECE6F6" />
+      <Setter Property="BorderBrush" Value="#ECE6F6" />
+      <Setter Property="Foreground" Value="#807493" />
+    </Style>
+    <Style Selector="Button.secondary, Button.quiet">
+      <Setter Property="Foreground" Value="#453A58" />
+      <Setter Property="Background" Value="#FFFFFF" />
+      <Setter Property="BorderBrush" Value="#E1DAEC" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="12,7" />
+    </Style>
+    <Style Selector="Button.quiet">
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.secondary:pointerover /template/ ContentPresenter, Button.quiet:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#EEE8F8" />
+      <Setter Property="Foreground" Value="#4E368C" />
+    </Style>
+    <Style Selector="Button.quiet:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="#A99FB7" />
+    </Style>
   </Application.Styles>
 </Application>

@@ -38,6 +38,24 @@ public class DocumentSessionTests
     }
 
     [Fact]
+    public async Task ZoomDoesNotRequireSavingButIsIncludedWhenTheProjectIsSaved()
+    {
+        using var files = new TestFiles();
+        string original = files.WritePdf();
+        string project = files.PathFor("reading.taproj");
+        await ProjectArchive.SaveAsync(project, original, ProjectState.Create("scan.pdf"));
+        using var session = await DocumentSession.OpenProjectAsync(project);
+
+        session.SetView(0, 1.75, false, 300);
+        Assert.False(session.IsDirty);
+
+        await session.SaveAsync(project);
+        using var restored = await ProjectArchive.OpenAsync(project);
+        Assert.Equal(1.75, restored.State.Zoom);
+        Assert.False(restored.State.FitToWindow);
+    }
+
+    [Fact]
     public void OffsetAndZoomStillMapTheSameScreenPositionToItsPageLocation()
     {
         var viewport = new PageViewport(new PageRect(-175, 40, 900, 1200));

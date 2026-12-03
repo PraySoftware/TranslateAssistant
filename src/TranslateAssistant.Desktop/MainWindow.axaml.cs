@@ -29,6 +29,7 @@ public sealed partial class MainWindow : Window
     private IReadOnlyList<PageQuad> highlight = [];
     private bool busyWithFile;
     private bool updatingControls;
+    private bool inspectorShown = true;
     private bool closing;
     private bool canClose;
     private double displayedZoom = 1;
@@ -43,6 +44,7 @@ public sealed partial class MainWindow : Window
         PageCanvas.AreaSelected += RecognizeSelection;
         PageCanvas.TextPositionClicked += AddOrEditText;
         PageCanvas.InkCompleted += AddInk;
+        PageScroll.AddHandler(PointerWheelChangedEvent, ZoomWithWheel, RoutingStrategies.Tunnel);
         Closing += WindowClosing;
         SetControls();
         RebuildOverlays();
@@ -200,13 +202,39 @@ public sealed partial class MainWindow : Window
     private async void ZoomInClicked(object? sender, RoutedEventArgs e) => await ZoomBy(1.25);
     private async void ZoomOutClicked(object? sender, RoutedEventArgs e) => await ZoomBy(.8);
 
-    private async Task ZoomBy(double factor)
+    private async void ZoomWithWheel(object? sender, PointerWheelEventArgs e)
+    {
+        if (session is null || e.Delta.Y == 0 || (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) == 0)
+            return;
+        e.Handled = true;
+        await ZoomBy(e.Delta.Y > 0 ? 1.25 : .8, e.GetPosition(PageScroll));
+    }
+
+    private async Task ZoomBy(double factor, Point? position = null)
     {
         if (session is not { } owner)
             return;
-        double zoom = Math.Clamp(displayedZoom * factor, ProjectState.MinZoom, ProjectState.MaxZoom);
-        owner.SetView(CurrentPage, zoom, false, owner.State.Dpi);
+        int page = CurrentPage;
+        double initialZoom = owner.State.FitToWindow ? displayedZoom : owner.State.Zoom;
+        double zoom = Math.Clamp(initialZoom * factor, ProjectState.MinZoom, ProjectState.MaxZoom);
+        if (zoom == initialZoom)
+            return;
+
+        Point focus = position ?? new Point(PageScroll.Viewport.Width / 2, PageScroll.Viewport.Height / 2);
+        Point? onPage = PageScroll.TranslatePoint(focus, PageCanvas);
+        PagePoint? anchor = onPage is { } local && new Rect(PageCanvas.Bounds.Size).Contains(local)
+            ? new PageViewport(new PageRect(0, 0, PageCanvas.Bounds.Width, PageCanvas.Bounds.Height))
+                .ToPage(new PagePoint(local.X, local.Y)) : null;
+
+        owner.SetView(page, zoom, false, owner.State.Dpi);
         await RenderPage();
+        if (anchor is { } point && ReferenceEquals(owner, session) && CurrentPage == page && owner.State.Zoom == zoom)
+        {
+            Point? moved = PageCanvas.TranslatePoint(new Point(point.X * PageCanvas.Bounds.Width,
+                point.Y * PageCanvas.Bounds.Height), PageScroll);
+            if (moved is { } newPosition)
+                PageScroll.Offset += newPosition - focus;
+        }
         SetControls();
     }
 
@@ -296,14 +324,21 @@ public sealed partial class MainWindow : Window
 
     private void ModeClicked(object? sender, RoutedEventArgs e)
     {
-        PageCanvas.Tool = ReferenceEquals(sender, SelectMode) ? PageTool.Select :
-            ReferenceEquals(sender, TextMode) ? PageTool.Text : ReferenceEquals(sender, InkMode) ? PageTool.Ink : PageTool.Browse;
-        StatusText.Text = PageCanvas.Tool switch
+        SetTool(ReferenceEquals(sender, SelectMode) ? PageTool.Select : ReferenceEquals(sender, TextMode) ? PageTool.Text :
+            ReferenceEquals(sender, InkMode) ? PageTool.Ink : PageTool.Browse);
+    }
+
+    private void SetTool(PageTool tool)
+    {
+        if (session is null || busyWithFile || closing || (tool == PageTool.Select && runningOcr is not null))
+            return;
+        PageCanvas.Tool = tool;
+        StatusText.Text = tool switch
         {
             PageTool.Select => "拖动框选要识别的区域（600 DPI）",
             PageTool.Text => "点击页面以添加或编辑文本批注",
             PageTool.Ink => "在页面上拖动以绘制笔迹",
-            _ => "点击已识别的文字以查看对应句子"
+            _ => sentenceMap is null ? "识别文档后可点击文字查看原句" : "点击页面上的文字查看原句"
         };
         SetControls();
     }
@@ -311,6 +346,27 @@ public sealed partial class MainWindow : Window
     private async void RecognizeClicked(object? sender, RoutedEventArgs e) => await Recognize(null);
     private async void RecognizeSelection(PageRect area) => await Recognize(area);
     private void CancelOcrClicked(object? sender, RoutedEventArgs e) => runningOcr?.Cancel();
+
+    private void ToggleInspectorClicked(object? sender, RoutedEventArgs e)
+    {
+        inspectorShown = !inspectorShown;
+        SetControls();
+    }
+
+    private async void CopyResultClicked(object? sender, RoutedEventArgs e)
+    {
+        if (OcrResultText.Text is not { Length: > 0 } text || Clipboard is not { } clipboard)
+            return;
+        try
+        {
+            await clipboard.SetTextAsync(text);
+            StatusText.Text = "识别结果已复制";
+        }
+        catch (Exception error)
+        {
+            StatusText.Text = $"复制失败。{error.Message}";
+        }
+    }
 
     private async Task Recognize(PageRect? selection)
     {
@@ -322,9 +378,23 @@ public sealed partial class MainWindow : Window
             PageCanvas.Tool = PageTool.Browse;
         SetControls();
         int first = CurrentPage;
+        string? previousResult = OcrResultText.Text;
+        IReadOnlyList<PageQuad> previousHighlight = highlight;
+        bool publishedSelection = false;
+        bool foundSelection = false;
+        if (selection is { } selectedArea)
+        {
+            highlight = [PageQuad.FromRect(selectedArea)];
+            SetResult(null);
+            ResultPlaceholder.Text = "正在识别所选区域…";
+            PageCanvas.ShowOverlays(CurrentAnnotations, highlight);
+        }
         int[] pages = selection.HasValue ? [first] :
             [first, .. Enumerable.Range(0, owner.Document.PageCount).Where(page => page != first)];
         int dpi = selection.HasValue ? 600 : owner.State.Dpi;
+        OcrProgress.Maximum = pages.Length;
+        OcrProgress.Value = 0;
+        OcrProgress.IsIndeterminate = pages.Length == 1;
         try
         {
             for (int index = 0; index < pages.Length; index++)
@@ -334,13 +404,20 @@ public sealed partial class MainWindow : Window
                 OcrLine[] lines = await ocr.RecognizeAsync(owner.Document, page, selection ?? PageRect.FullPage, dpi, job.Token);
                 if (!ReferenceEquals(session, owner) || !owner.TryApplyOcr(page, lines, selection.HasValue, job.Token))
                     break;
+                OcrProgress.Value = index + 1;
+                if (selection.HasValue)
+                    foundSelection = lines.Length > 0;
                 if (page != CurrentPage)
                     continue;
                 if (selection is not null)
                 {
+                    publishedSelection = true;
                     highlight = lines.Select(line => line.Region).ToArray();
-                    OcrResultText.Text = lines.Length == 0 ? "选区内未识别到文字。" :
-                        string.Join(Environment.NewLine, lines.OrderBy(line => line.Region.Bounds.Y).ThenBy(line => line.Region.Bounds.X).Select(line => line.Text));
+                    inspectorShown = true;
+                    if (foundSelection && PageCanvas.Tool == PageTool.Select)
+                        PageCanvas.Tool = PageTool.Browse;
+                    SetResult(foundSelection ? string.Join(Environment.NewLine, lines.OrderBy(line => line.Region.Bounds.Y)
+                        .ThenBy(line => line.Region.Bounds.X).Select(line => line.Text)) : null);
                 }
                 else
                     ClearSelection();
@@ -349,7 +426,8 @@ public sealed partial class MainWindow : Window
             }
             if (ReferenceEquals(session, owner))
                 StatusText.Text = job.IsCancellationRequested ? "识别已停止，已完成的结果已保留" :
-                    selection.HasValue ? "框选识别完成" : $"整份识别完成，共 {pages.Length} 页";
+                    !selection.HasValue ? $"整份识别完成，共 {pages.Length} 页" :
+                    foundSelection ? "框选识别完成" : "选区内未识别到文字，可以重新框选";
         }
         catch (Exception error) when (job.IsCancellationRequested || error is OperationCanceledException)
         {
@@ -364,7 +442,15 @@ public sealed partial class MainWindow : Window
         finally
         {
             if (ReferenceEquals(runningOcr, job))
+            {
                 runningOcr = null;
+                if (selection.HasValue && !publishedSelection && ReferenceEquals(session, owner) && CurrentPage == first)
+                {
+                    highlight = previousHighlight;
+                    SetResult(previousResult);
+                    PageCanvas.ShowOverlays(CurrentAnnotations, highlight);
+                }
+            }
             SetControls();
         }
     }
@@ -373,14 +459,28 @@ public sealed partial class MainWindow : Window
     {
         OcrSentence? sentence = sentenceMap?.Find(position);
         highlight = sentence?.Regions ?? [];
-        OcrResultText.Text = sentence?.Text;
+        SetResult(sentence?.Text);
+        if (!inspectorShown && sentence is not null)
+        {
+            inspectorShown = true;
+            SetControls();
+        }
         PageCanvas.ShowOverlays(CurrentAnnotations, highlight);
     }
 
     private void ClearSelection()
     {
         highlight = [];
-        OcrResultText.Text = null;
+        SetResult(null);
+    }
+
+    private void SetResult(string? text)
+    {
+        OcrResultText.Text = text;
+        bool hasResult = !string.IsNullOrWhiteSpace(text);
+        OcrResultText.IsVisible = hasResult;
+        ResultPlaceholder.IsVisible = !hasResult;
+        CopyResultButton.IsVisible = hasResult;
     }
 
     private void RebuildOverlays()
@@ -403,6 +503,10 @@ public sealed partial class MainWindow : Window
             int page = CurrentPage;
             int pages = session?.Document.PageCount ?? 0;
             PageScroll.IsVisible = hasDocument;
+            ToolRail.IsVisible = ReaderBar.IsVisible = hasDocument;
+            Inspector.IsVisible = hasDocument && inspectorShown;
+            InspectorButton.IsEnabled = hasDocument;
+            ToolTip.SetTip(InspectorButton, inspectorShown ? "隐藏右侧栏" : "显示右侧栏");
             PageCanvas.IsEnabled = editable;
             EmptyState.IsVisible = !hasDocument;
             OpenFileButton.IsEnabled = !busyWithFile && !closing;
@@ -412,6 +516,8 @@ public sealed partial class MainWindow : Window
             PageNumber.IsEnabled = ZoomInButton.IsEnabled = ZoomOutButton.IsEnabled = FitButton.IsEnabled = hasDocument;
             OcrButton.IsEnabled = SelectMode.IsEnabled = DpiChoice.IsEnabled = editable && !hasJob;
             CancelOcrButton.IsVisible = hasJob;
+            OcrButton.IsVisible = !hasJob;
+            OcrProgress.IsVisible = hasJob;
             BrowseMode.IsEnabled = TextMode.IsEnabled = InkMode.IsEnabled = editable;
             BrowseMode.IsChecked = PageCanvas.Tool == PageTool.Browse;
             SelectMode.IsChecked = PageCanvas.Tool == PageTool.Select;
@@ -420,7 +526,15 @@ public sealed partial class MainWindow : Window
             DpiChoice.SelectedIndex = session?.State.Dpi == 600 ? 1 : 0;
             PageNumber.Text = hasDocument ? (page + 1).ToString(CultureInfo.CurrentCulture) : "—";
             PageCount.Text = $"/ {pages}";
-            DocumentName.Text = (session?.State.OriginalName ?? "TranslateAssistant") + (session?.IsDirty == true ? " •" : "");
+            DocumentName.Text = session?.State.OriginalName ?? "TranslateAssistant";
+            ToolTip.SetTip(DocumentName, DocumentName.Text);
+            DocumentStatus.IsVisible = hasDocument;
+            DocumentStatus.Text = session?.IsDirty == true ? "有未保存的更改" :
+                session?.ProjectPath is { } project ? Path.GetFileName(project) : "PDF 文档";
+            PageOcr? pageOcr = session?.State.Ocr.GetValueOrDefault(page);
+            OcrPageState.Text = hasJob ? "识别中" : pageOcr is null ? "本页未识别" :
+                pageOcr.Automatic.Length + pageOcr.Manual.Length > 0 ? "本页有识别结果" : "本页未找到文字";
+            ResultPlaceholder.Text = pageOcr is null ? "识别整份 PDF，或用左侧工具框选文字。" : "点击页面上的文字查看原句。";
         }
         finally
         {
@@ -431,18 +545,49 @@ public sealed partial class MainWindow : Window
     protected override async void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (e.Handled || (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) == 0)
+        if (e.Handled)
             return;
-        if (e.Key == Key.O)
+        if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0)
         {
-            e.Handled = true;
-            await PickFile();
+            if (e.Key == Key.O)
+            {
+                e.Handled = true;
+                await PickFile();
+            }
+            else if (e.Key == Key.S)
+            {
+                e.Handled = true;
+                await SaveProject((e.KeyModifiers & KeyModifiers.Shift) != 0);
+            }
+            return;
         }
-        else if (e.Key == Key.S)
+        if (session is null || e.KeyModifiers != KeyModifiers.None || e.Source is TextBox { IsReadOnly: false })
+            return;
+        switch (e.Key)
         {
-            e.Handled = true;
-            await SaveProject((e.KeyModifiers & KeyModifiers.Shift) != 0);
+            case Key.Escape:
+            case Key.V:
+                SetTool(PageTool.Browse);
+                break;
+            case Key.R:
+                SetTool(PageTool.Select);
+                break;
+            case Key.T:
+                SetTool(PageTool.Text);
+                break;
+            case Key.P:
+                SetTool(PageTool.Ink);
+                break;
+            case Key.PageUp:
+                await GoTo(CurrentPage - 1);
+                break;
+            case Key.PageDown:
+                await GoTo(CurrentPage + 1);
+                break;
+            default:
+                return;
         }
+        e.Handled = true;
     }
 
     private async void WindowClosing(object? sender, WindowClosingEventArgs e)

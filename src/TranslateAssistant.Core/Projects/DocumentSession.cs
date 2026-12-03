@@ -98,9 +98,9 @@ public sealed class DocumentSession : IDisposable
         {
             if (State.CurrentPage == page && State.Zoom == zoom && State.FitToWindow == fit && State.Dpi == dpi)
                 return;
-            State = State with { CurrentPage = page, Zoom = zoom, FitToWindow = fit, Dpi = dpi };
-            if (ProjectPath is not null)
+            if (ProjectPath is not null && State.Dpi != dpi)
                 revision++;
+            State = State with { CurrentPage = page, Zoom = zoom, FitToWindow = fit, Dpi = dpi };
         }
     }
 

@@ -323,6 +323,10 @@
                       HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="False" />
             </Grid>
             <ProgressBar Name="OcrProgress" Foreground="#6545B1" Height="4" IsVisible="False" />
+            <StackPanel Name="OcrPassDetails" IsVisible="False" Spacing="3">
+              <TextBlock Name="PaddlePassText" Foreground="{StaticResource ReaderMuted}" FontSize="11" TextWrapping="Wrap" MaxLines="2" />
+              <TextBlock Name="SuryaPassText" Foreground="{StaticResource ReaderMuted}" FontSize="11" TextWrapping="Wrap" MaxLines="2" />
+            </StackPanel>
             <Border Name="RegionResult" IsVisible="False" Background="#F7F4FC" CornerRadius="11" Padding="12">
               <StackPanel Spacing="8">
                 <Grid ColumnDefinitions="*,Auto">

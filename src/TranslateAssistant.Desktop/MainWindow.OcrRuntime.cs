@@ -200,14 +200,14 @@ public sealed partial class MainWindow
         }
     }
 
-    private async Task<OcrProcessor> GetPaddleProcessorAsync(bool korean, CancellationToken token)
+    private async Task<OcrProcessor> GetPaddleProcessorAsync(bool korean, CancellationToken token, IProgress<string>? preparation = null)
     {
-        IProgress<string> progress = new Progress<string>(stage =>
+        preparation ??= new Progress<string>(stage =>
         {
             if (!closing && !token.IsCancellationRequested && runningOcr is not null)
                 StatusText.Text = stage;
         });
-        await EnsurePaddleProfileAsync(korean, progress, token);
+        await EnsurePaddleProfileAsync(korean, preparation, token);
         return korean ? new OcrProcessor(koreanPaddleWorker) : ocr;
     }
 
@@ -216,25 +216,29 @@ public sealed partial class MainWindow
         await paddlePreparation.WaitAsync(token);
         try
         {
-            if (preparedPaddleProfile == korean)
+            OcrWorker target = korean ? koreanPaddleWorker : worker;
+            bool reuseProfile = preparedPaddleProfile == korean;
+            if (reuseProfile && target.IsProcessRunning)
                 return;
 
-            if (preparedPaddleProfile is { } previous)
+            if (!reuseProfile && preparedPaddleProfile is { } previous)
             {
                 await (previous ? koreanPaddleWorker : worker).ReleaseProcessAsync(token);
                 preparedPaddleProfile = null;
             }
 
-            OcrWorker target = korean ? koreanPaddleWorker : worker;
-            if (target.ConfiguredRuntime is null)
+            if (!reuseProfile)
             {
-                var installer = runtimeInstaller ?? throw new InvalidOperationException("OCR 存储尚未准备好。");
-                string python = korean ? await installer.EnsureKoreanPaddleAsync(progress, token) :
-                    await installer.EnsureAsync(OcrEngine.Paddle, progress, token);
-                target.UseInstalledRuntime(python);
+                if (target.ConfiguredRuntime is null)
+                {
+                    var installer = runtimeInstaller ?? throw new InvalidOperationException("OCR 存储尚未准备好。");
+                    string python = korean ? await installer.EnsureKoreanPaddleAsync(progress, token) :
+                        await installer.EnsureAsync(OcrEngine.Paddle, progress, token);
+                    target.UseInstalledRuntime(python);
+                }
+                target.UseDevice(!korean && settings.UseGpuAcceleration && OperatingSystem.IsWindows() ?
+                    OcrDevice.DirectMl : OcrDevice.Cpu);
             }
-            target.UseDevice(!korean && settings.UseGpuAcceleration && OperatingSystem.IsWindows() ?
-                OcrDevice.DirectMl : OcrDevice.Cpu);
             progress.Report(korean ? "正在准备 PaddleOCR-VL 韩文模型，首次需要下载…" : "正在加载 PaddleOCR 模型…");
             await target.PrepareAsync(token, progress, korean: korean);
             preparedPaddleProfile = korean;

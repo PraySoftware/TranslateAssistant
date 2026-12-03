@@ -2,13 +2,16 @@ using TranslateAssistant.Core.Pdf;
 
 namespace TranslateAssistant.Core.Ocr;
 
+public readonly record struct OcrTileProgress(int Current, int Total);
+
 public sealed class OcrProcessor(OcrWorker worker)
 {
     private const int TileSize = 2400;
     private const int Overlap = 384;
     private const int EdgeTolerance = 24;
 
-    public async Task<OcrLine[]> RecognizeAsync(PdfDocument pdf, int page, PageRect region, int dpi, CancellationToken token, bool korean = false)
+    public async Task<OcrLine[]> RecognizeAsync(PdfDocument pdf, int page, PageRect region, int dpi, CancellationToken token,
+        bool korean = false, IProgress<OcrTileProgress>? tileProgress = null)
     {
         token.ThrowIfCancellationRequested();
         PageSize size = await Task.Run(() => pdf.GetPageSize(page), token);
@@ -22,9 +25,10 @@ public sealed class OcrProcessor(OcrWorker worker)
         try
         {
             var lines = new List<TileLine>();
-            int tileIndex = 0;
-            foreach (RasterArea tile in Tiles(size, region, dpi))
+            RasterArea[] tiles = [.. Tiles(size, region, dpi)];
+            for (int tileIndex = 0; tileIndex < tiles.Length; tileIndex++)
             {
+                RasterArea tile = tiles[tileIndex];
                 await Task.Run(() =>
                 {
                     token.ThrowIfCancellationRequested();
@@ -32,6 +36,7 @@ public sealed class OcrProcessor(OcrWorker worker)
                     using var file = File.Create(imagePath);
                     raster.WriteBmp(file);
                 }, token);
+                tileProgress?.Report(new(tileIndex + 1, tiles.Length));
                 var result = await worker.RecognizeAsync(imagePath, token, korean);
                 foreach (var line in result)
                 {
@@ -46,7 +51,6 @@ public sealed class OcrProcessor(OcrWorker worker)
                     lines.Add(new TileLine(new OcrLine(line.Text, polygon, line.Score, [.. words]),
                         NearInternalEdge(line.Region, tile, region), tileIndex));
                 }
-                tileIndex++;
             }
             token.ThrowIfCancellationRequested();
             return OcrMerge.FromTiles(lines);
@@ -59,12 +63,13 @@ public sealed class OcrProcessor(OcrWorker worker)
     }
 
     public static async Task<(string? PaddleFailure, string? SuryaFailure)> CompareDocumentAsync(IReadOnlyList<int> pages,
-        Func<int, Task<bool>> recognizePaddle, Func<int, Task<bool>> recognizeSurya, CancellationToken token)
+        Func<int, Task<bool>> recognizePaddle, Func<int, Task<bool>> recognizeSurya, CancellationToken token,
+        Action<OcrEngine, string>? reportFailure = null)
     {
-        string?[] failures = await Task.WhenAll(RunPass(recognizePaddle), RunPass(recognizeSurya));
+        string?[] failures = await Task.WhenAll(RunPass(OcrEngine.Paddle, recognizePaddle), RunPass(OcrEngine.Surya, recognizeSurya));
         return (failures[0], failures[1]);
 
-        async Task<string?> RunPass(Func<int, Task<bool>> recognize)
+        async Task<string?> RunPass(OcrEngine engine, Func<int, Task<bool>> recognize)
         {
             try
             {
@@ -78,6 +83,7 @@ public sealed class OcrProcessor(OcrWorker worker)
             }
             catch (Exception error) when (!token.IsCancellationRequested && error is not OperationCanceledException)
             {
+                reportFailure?.Invoke(engine, error.Message);
                 return error.Message;
             }
         }

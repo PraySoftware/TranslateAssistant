@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using Avalonia;
@@ -8,6 +9,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using TranslateAssistant.Core;
 using TranslateAssistant.Core.Ocr;
 using TranslateAssistant.Core.Pdf;
@@ -527,17 +529,50 @@ public sealed partial class MainWindow : Window
         {
             var paddlePages = new HashSet<int>();
             var suryaPages = new HashSet<int>();
+            var paddleActivity = new OcrPassActivity();
+            var suryaActivity = new OcrPassActivity();
+            var paddlePreparationStatus = PreparationStatus(paddleActivity);
+            var suryaPreparationStatus = PreparationStatus(suryaActivity);
+            Progress<string> PreparationStatus(OcrPassActivity activity) => new(stage =>
+            {
+                if (activity.Preparing && !job.IsCancellationRequested && ReferenceEquals(runningOcr, job))
+                {
+                    activity.Begin(stage);
+                    UpdateProgress();
+                }
+            });
             Task<OcrProcessor>? paddleProcessor = null;
             OcrLine[]? boxedPaddle = null;
             OcrLine[]? boxedSurya = null;
             OcrProgress.Maximum = pages.Length * 2;
             OcrProgress.IsIndeterminate = false;
+            OcrPassDetails.IsVisible = true;
             UpdateProgress();
-            var (paddleFailure, suryaFailure) = await OcrProcessor.CompareDocumentAsync(pages,
-                page => RecognizePage(page, alternate: false), page => RecognizePage(page, alternate: true), job.Token);
+            var clock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            clock.Tick += (_, _) => UpdateProgress(updateFooter: false);
+            (string? paddleFailure, string? suryaFailure) failures;
+            clock.Start();
+            try
+            {
+                failures = await OcrProcessor.CompareDocumentAsync(pages,
+                    page => RecognizePage(page, alternate: false), page => RecognizePage(page, alternate: true), job.Token,
+                    (engine, error) =>
+                    {
+                        OcrPassActivity activity = engine == OcrEngine.Paddle ? paddleActivity : suryaActivity;
+                        activity.Fail(error);
+                        UpdateProgress();
+                    });
+            }
+            finally
+            {
+                clock.Stop();
+                OcrPassDetails.IsVisible = false;
+                ToolTip.SetTip(StatusText, null);
+            }
             if (!ReferenceEquals(session, owner))
                 return;
 
+            var (paddleFailure, suryaFailure) = failures;
             if (publishedSelection && CurrentPage == first)
                 ShowBoxedReadings(paddleFailure, suryaFailure);
             StatusText.Text = (job.IsCancellationRequested, paddleFailure, suryaFailure) switch
@@ -553,8 +588,45 @@ public sealed partial class MainWindow : Window
 
             async Task<bool> RecognizePage(int page, bool alternate)
             {
-                OcrProcessor processor = alternate ? surya : await (paddleProcessor ??= GetPaddleProcessorAsync(korean, job.Token));
-                OcrLine[] lines = await processor.RecognizeAsync(owner.Document, page, area, dpi, job.Token, korean: korean && !alternate);
+                OcrPassActivity activity = alternate ? suryaActivity : paddleActivity;
+                if (!alternate && paddleProcessor is null)
+                {
+                    activity.Preparing = true;
+                    activity.Begin("检查运行环境");
+                    UpdateProgress();
+                    paddleProcessor = GetPaddleProcessorAsync(korean, job.Token, paddlePreparationStatus);
+                }
+                OcrProcessor processor;
+                try
+                {
+                    if (alternate && !suryaWorker.IsProcessRunning)
+                    {
+                        activity.Preparing = true;
+                        activity.Begin("正在加载 Surya 模型");
+                        UpdateProgress();
+                        await suryaWorker.PrepareAsync(job.Token, suryaPreparationStatus);
+                    }
+                    processor = alternate ? surya : await paddleProcessor!;
+                }
+                finally
+                {
+                    activity.Preparing = false;
+                }
+
+                activity.Begin($"准备第 {page + 1} 页图像", page);
+                UpdateProgress();
+                var tileProgress = new Progress<OcrTileProgress>(tile =>
+                {
+                    if (!job.IsCancellationRequested && ReferenceEquals(runningOcr, job) && activity.Page == page)
+                    {
+                        activity.Detail = tile.Total > 1
+                            ? $"识别第 {page + 1} 页 · 区块 {tile.Current}/{tile.Total}"
+                            : $"识别第 {page + 1} 页";
+                        UpdateProgress();
+                    }
+                });
+                OcrLine[] lines = await processor.RecognizeAsync(owner.Document, page, area, dpi, job.Token,
+                    korean: korean && !alternate, tileProgress: tileProgress);
                 if (!ReferenceEquals(session, owner))
                     return false;
                 bool pending = !(alternate ? paddlePages : suryaPages).Contains(page);
@@ -568,6 +640,7 @@ public sealed partial class MainWindow : Window
                     suryaPages.Add(page);
                 else
                     paddlePages.Add(page);
+                activity.End((alternate ? suryaPages.Count : paddlePages.Count) == pages.Length ? "已完成" : "等待下一页");
                 UpdateProgress();
                 PublishOutlineChange(page);
                 if (page == CurrentPage)
@@ -607,10 +680,19 @@ public sealed partial class MainWindow : Window
                 };
             }
 
-            void UpdateProgress()
+            void UpdateProgress(bool updateFooter = true)
             {
                 OcrProgress.Value = paddlePages.Count + suryaPages.Count;
-                StatusText.Text = $"正在识别（{dpi} DPI） · PaddleOCR {paddlePages.Count}/{pages.Length} 页 · Surya {suryaPages.Count}/{pages.Length} 页";
+                string paddle = $"PaddleOCR {paddlePages.Count}/{pages.Length} 页";
+                string suryaLabel = $"Surya {suryaPages.Count}/{pages.Length} 页";
+                PaddlePassText.Text = $"{paddle} · {paddleActivity.Caption}";
+                SuryaPassText.Text = $"{suryaLabel} · {suryaActivity.Caption}";
+                if (!updateFooter)
+                    return;
+                ToolTip.SetTip(PaddlePassText, paddleActivity.Error);
+                ToolTip.SetTip(SuryaPassText, suryaActivity.Error);
+                ToolTip.SetTip(StatusText, $"{PaddlePassText.Text}\n{SuryaPassText.Text}");
+                StatusText.Text = $"{paddle} · {paddleActivity.Detail}  |  {suryaLabel} · {suryaActivity.Detail}";
             }
         }
 
@@ -620,6 +702,38 @@ public sealed partial class MainWindow : Window
             if (Math.Abs(CurrentPage - page) <= 1 || sentenceOutline?.Entries.Any(entry =>
                 entry.Id == selectedSentenceId && entry.Locations.Any(location => location.Page == page)) == true)
                 RefreshOutlineDuringRecognition();
+        }
+    }
+
+    private sealed class OcrPassActivity
+    {
+        private readonly Stopwatch clock = new();
+
+        public string Detail { get; set; } = "等待开始";
+        public bool Preparing { get; set; }
+        public int? Page { get; private set; }
+        public string? Error { get; private set; }
+        public string Caption => clock.IsRunning ?
+            $"{Detail.TrimEnd('…')} · 已用时 {TimeSpan.FromSeconds((long)clock.Elapsed.TotalSeconds):g}" : Detail;
+
+        public void Begin(string detail, int? page = null)
+        {
+            Detail = detail;
+            Page = page;
+            clock.Restart();
+        }
+
+        public void End(string detail)
+        {
+            Detail = detail;
+            Page = null;
+            clock.Stop();
+        }
+
+        public void Fail(string error)
+        {
+            End("处理失败");
+            Error = error;
         }
     }
 

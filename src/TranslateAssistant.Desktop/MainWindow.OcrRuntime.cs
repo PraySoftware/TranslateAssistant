@@ -67,7 +67,14 @@ public sealed partial class MainWindow
             state.LoadingModels = true;
             state.Stage = "正在加载模型，首次需要下载…";
             ShowRuntimeSetup(state, row);
-            await target.PrepareAsync(runtimeLifetime.Token);
+            var modelProgress = new Progress<string>(stage =>
+            {
+                if (closing || !state.LoadingModels)
+                    return;
+                state.Stage = stage;
+                ShowRuntimeSetup(state, row);
+            });
+            await target.PrepareAsync(runtimeLifetime.Token, modelProgress);
             state.Ready = true;
         }
         catch (OperationCanceledException) when (runtimeLifetime.IsCancellationRequested) { }

@@ -1,0 +1,233 @@
+using System.Globalization;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using TranslateAssistant.Core;
+using TranslateAssistant.Core.Ocr;
+using TranslateAssistant.Core.Projects;
+
+namespace TranslateAssistant.Desktop;
+
+public enum PageTool { Browse, Select, Text, Ink }
+
+public sealed class PageSurface : Control
+{
+    private static readonly IBrush Highlight = new SolidColorBrush(Color.FromArgb(80, 45, 181, 154));
+    private static readonly IBrush Teal = new SolidColorBrush(Color.Parse("#178478"));
+    private static readonly IBrush Ink = new SolidColorBrush(Color.Parse("#B63354"));
+    private static readonly IBrush Note = new SolidColorBrush(Color.FromArgb(235, 255, 246, 193));
+    private static readonly Cursor Crosshair = new(StandardCursorType.Cross);
+
+    private WriteableBitmap? bitmap;
+    private PageAnnotations annotations = PageAnnotations.Empty;
+    private IReadOnlyList<PageQuad> highlights = [];
+    private PageTool tool;
+    private PagePoint? dragStart;
+    private PagePoint? dragEnd;
+    private List<PagePoint>? stroke;
+
+    public PageSurface() => ClipToBounds = true;
+
+    public event Action<PagePoint>? TextPositionClicked;
+    public event Action<PagePoint>? PagePositionClicked;
+    public event Action<PageRect>? AreaSelected;
+    public event Action<PagePoint[]>? InkCompleted;
+
+    public PageTool Tool
+    {
+        get => tool;
+        set
+        {
+            tool = value;
+            Cursor = value == PageTool.Browse ? null : Crosshair;
+            CancelDrag();
+        }
+    }
+
+    public void ShowImage(WriteableBitmap? image)
+    {
+        WriteableBitmap? old = bitmap;
+        bitmap = image;
+        InvalidateVisual();
+        old?.Dispose();
+    }
+
+    public void ShowOverlays(PageAnnotations pageAnnotations, IReadOnlyList<PageQuad> regions)
+    {
+        annotations = pageAnnotations;
+        highlights = regions;
+        InvalidateVisual();
+    }
+
+    public TextAnnotation? FindText(PagePoint point)
+    {
+        Point screen = ToScreen(point);
+        return annotations.Text.LastOrDefault(note => NoteLayout(note).Bounds.Contains(screen));
+    }
+
+    public override void Render(DrawingContext context)
+    {
+        base.Render(context);
+        Rect box = new(Bounds.Size);
+        context.FillRectangle(Brushes.White, box);
+        if (bitmap is not null)
+            context.DrawImage(bitmap, new Rect(bitmap.Size), box);
+
+        foreach (PageQuad region in highlights)
+        {
+            var shape = new StreamGeometry();
+            using (StreamGeometryContext geometry = shape.Open())
+            {
+                geometry.BeginFigure(ToScreen(region.A), isFilled: true);
+                geometry.LineTo(ToScreen(region.B));
+                geometry.LineTo(ToScreen(region.C));
+                geometry.LineTo(ToScreen(region.D));
+                geometry.EndFigure(isClosed: true);
+            }
+            context.DrawGeometry(Highlight, new Pen(Teal, 1), shape);
+        }
+
+        foreach (InkAnnotation item in annotations.Ink)
+            DrawInk(context, item.Points);
+        foreach (TextAnnotation item in annotations.Text)
+        {
+            var layout = NoteLayout(item);
+            context.DrawRectangle(Note, null, layout.Bounds, 3, 3);
+            context.DrawText(layout.Text, layout.Origin);
+        }
+
+        if (stroke is not null)
+            DrawInk(context, stroke);
+        if (tool == PageTool.Select && dragStart is { } start && dragEnd is { } end)
+        {
+            PageRect selection = PageRect.Between(start, end);
+            var rect = new Rect(selection.X * Bounds.Width, selection.Y * Bounds.Height,
+                selection.Width * Bounds.Width, selection.Height * Bounds.Height);
+            context.DrawRectangle(Highlight, new Pen(Teal, 1.5), rect);
+        }
+    }
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || Bounds.Width <= 0 || Bounds.Height <= 0)
+            return;
+        PagePoint point = ToPage(e.GetPosition(this));
+        switch (Tool)
+        {
+            case PageTool.Browse:
+                PagePositionClicked?.Invoke(point);
+                break;
+            case PageTool.Text:
+                TextPositionClicked?.Invoke(point);
+                break;
+            case PageTool.Select:
+            case PageTool.Ink:
+                dragStart = dragEnd = point;
+                if (Tool == PageTool.Ink)
+                    stroke = [point];
+                e.Pointer.Capture(this);
+                InvalidateVisual();
+                break;
+        }
+        e.Handled = true;
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        if (dragStart is null)
+            return;
+        PagePoint point = ToPage(e.GetPosition(this));
+        dragEnd = point;
+        if (stroke is not null && stroke[^1] != point)
+            stroke.Add(point);
+        InvalidateVisual();
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        if (dragStart is not { } start)
+            return;
+        PagePoint point = ToPage(e.GetPosition(this));
+        PagePoint[]? points = stroke is null ? null : [.. stroke, point];
+        CancelDrag();
+        e.Pointer.Capture(null);
+        if (points is not null)
+            InkCompleted?.Invoke(points);
+        else
+        {
+            PageRect region = PageRect.Between(start, point);
+            if (region.Width * Bounds.Width >= 5 && region.Height * Bounds.Height >= 5)
+                AreaSelected?.Invoke(region);
+        }
+        e.Handled = true;
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        CancelDrag();
+    }
+
+    private void CancelDrag()
+    {
+        dragStart = dragEnd = null;
+        stroke = null;
+        InvalidateVisual();
+    }
+
+    private void DrawInk(DrawingContext context, IReadOnlyList<PagePoint> points)
+    {
+        if (points.Count == 0)
+            return;
+        var pen = new Pen(Ink, Math.Max(1, Bounds.Width * .0034), lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+        if (points.All(point => point == points[0]))
+        {
+            context.DrawEllipse(Ink, null, ToScreen(points[0]), pen.Thickness / 2, pen.Thickness / 2);
+            return;
+        }
+        var line = new StreamGeometry();
+        using (StreamGeometryContext geometry = line.Open())
+        {
+            geometry.BeginFigure(ToScreen(points[0]), isFilled: false);
+            for (int index = 1; index < points.Count; index++)
+                geometry.LineTo(ToScreen(points[index]));
+            geometry.EndFigure(isClosed: false);
+        }
+        context.DrawGeometry(null, pen, line);
+    }
+
+    private (FormattedText Text, Point Origin, Rect Bounds) NoteLayout(TextAnnotation note)
+    {
+        double padding = Math.Max(2, Bounds.Width * .006);
+        var text = new FormattedText(note.Text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+            Typeface.Default, Math.Max(5, Bounds.Width * .022), Brushes.Black)
+        {
+            MaxTextWidth = Math.Max(1, Bounds.Width * .55)
+        };
+        double width = text.Width + padding * 2;
+        double height = text.Height + padding * 2;
+        Point at = ToScreen(note.Anchor);
+        double x = Math.Clamp(at.X, 0, Math.Max(0, Bounds.Width - width));
+        double y = Math.Clamp(at.Y, 0, Math.Max(0, Bounds.Height - height));
+        return (text, new Point(x + padding, y + padding), new Rect(x, y, width, height));
+    }
+
+    private PageViewport Viewport => new(new PageRect(0, 0, Bounds.Width, Bounds.Height));
+
+    private Point ToScreen(PagePoint point)
+    {
+        PagePoint screen = Viewport.ToScreen(point);
+        return new Point(screen.X, screen.Y);
+    }
+
+    private PagePoint ToPage(Point point)
+    {
+        PagePoint page = Viewport.ToPage(new PagePoint(point.X, point.Y));
+        return new PagePoint(Math.Clamp(page.X, 0, 1), Math.Clamp(page.Y, 0, 1));
+    }
+}

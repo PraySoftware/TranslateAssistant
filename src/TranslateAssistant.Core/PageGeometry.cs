@@ -6,6 +6,17 @@ public readonly record struct PagePoint(double X, double Y);
 
 public readonly record struct PageSize(double Width, double Height);
 
+public readonly record struct PageViewport(PageRect ScreenBounds)
+{
+    public PagePoint ToPage(PagePoint screen) => new(
+        (screen.X - ScreenBounds.X) / ScreenBounds.Width,
+        (screen.Y - ScreenBounds.Y) / ScreenBounds.Height);
+
+    public PagePoint ToScreen(PagePoint page) => new(
+        ScreenBounds.X + page.X * ScreenBounds.Width,
+        ScreenBounds.Y + page.Y * ScreenBounds.Height);
+}
+
 public readonly record struct PageRect(double X, double Y, double Width, double Height)
 {
     public static PageRect FullPage => new(0, 0, 1, 1);

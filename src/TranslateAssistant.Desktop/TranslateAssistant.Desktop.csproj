@@ -10,5 +10,6 @@
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
     <ProjectReference Include="../TranslateAssistant.Core/TranslateAssistant.Core.csproj" />
     <Content Include="../../ocr/worker.py" Link="ocr/worker.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('../../ocr/worker.py')" />
+    <Content Include="../../ocr/requirements.txt" Link="ocr/requirements.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

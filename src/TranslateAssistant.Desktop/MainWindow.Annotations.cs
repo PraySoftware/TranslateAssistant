@@ -1,0 +1,151 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using TranslateAssistant.Core;
+using TranslateAssistant.Core.Projects;
+
+namespace TranslateAssistant.Desktop;
+
+public sealed partial class MainWindow
+{
+    private async void AddOrEditText(PagePoint point) => await EditText(point, PageCanvas.FindText(point));
+
+    private async Task EditText(PagePoint point, TextAnnotation? existing)
+    {
+        if (session is not { } owner || busyWithFile)
+            return;
+        int page = CurrentPage;
+        var input = new TextBox
+        {
+            Text = existing?.Text,
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.Wrap,
+            Height = 136,
+            VerticalContentAlignment = VerticalAlignment.Top,
+            Watermark = "输入批注内容"
+        };
+        var cancel = new Button { Content = "取消" };
+        var save = new Button { Content = "完成", Classes = { "primary" } };
+        Window dialog = MakeDialog(existing is null ? "添加文本批注" : "编辑文本批注", input, cancel, save);
+        cancel.Click += (_, _) => dialog.Close();
+        save.Click += (_, _) => dialog.Close(input.Text?.Trim());
+        dialog.Opened += (_, _) => input.Focus();
+        string? result = await dialog.ShowDialog<string?>(this);
+        if (string.IsNullOrWhiteSpace(result) || !ReferenceEquals(owner, session))
+            return;
+
+        PageAnnotations annotations = owner.State.Annotations.GetValueOrDefault(page, PageAnnotations.Empty);
+        TextAnnotation[] text = existing is null ?
+            [.. annotations.Text, new TextAnnotation(Guid.NewGuid(), point, result)] :
+            [.. annotations.Text.Select(item => item.Id == existing.Id ? item with { Text = result } : item)];
+        owner.SetAnnotations(page, annotations with { Text = text });
+        RefreshAnnotations();
+    }
+
+    private void AddInk(PagePoint[] points)
+    {
+        if (session is not { } owner || busyWithFile)
+            return;
+        var annotations = CurrentAnnotations;
+        owner.SetAnnotations(CurrentPage, annotations with { Ink = [.. annotations.Ink, new InkAnnotation(Guid.NewGuid(), points)] });
+        RefreshAnnotations();
+    }
+
+    private void RemoveAnnotation(Guid id)
+    {
+        if (session is not { } owner || busyWithFile)
+            return;
+        var current = CurrentAnnotations;
+        owner.SetAnnotations(CurrentPage, new PageAnnotations(
+            [.. current.Text.Where(item => item.Id != id)], [.. current.Ink.Where(item => item.Id != id)]));
+        RefreshAnnotations();
+    }
+
+    private void RefreshAnnotations()
+    {
+        var annotations = CurrentAnnotations;
+        PageCanvas.ShowOverlays(annotations, highlight);
+        ListAnnotations(annotations);
+        SetControls();
+    }
+
+    private void ListAnnotations(PageAnnotations annotations)
+    {
+        AnnotationList.Children.Clear();
+        if (annotations.Text.Length == 0 && annotations.Ink.Length == 0)
+        {
+            AnnotationList.Children.Add(new TextBlock { Text = "本页暂无批注", Foreground = Brushes.SlateGray });
+            return;
+        }
+
+        foreach (TextAnnotation text in annotations.Text)
+        {
+            var edit = new Button { Content = "编辑", Padding = new Thickness(7, 3) };
+            edit.Click += async (_, _) => await EditText(text.Anchor, text);
+            AddRow(text.Text, text.Id, edit);
+        }
+        for (int index = 0; index < annotations.Ink.Length; index++)
+            AddRow($"笔迹 {index + 1}", annotations.Ink[index].Id, null);
+    }
+
+    private void AddRow(string label, Guid id, Button? edit)
+    {
+        var description = new TextBlock
+        {
+            Text = label.ReplaceLineEndings(" "), TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        ToolTip.SetTip(description, label);
+        var remove = new Button { Content = "删除", Padding = new Thickness(7, 3) };
+        remove.Click += (_, _) => RemoveAnnotation(id);
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 5 };
+        row.Children.Add(description);
+        if (edit is not null)
+        {
+            Grid.SetColumn(edit, 1);
+            row.Children.Add(edit);
+        }
+        Grid.SetColumn(remove, 2);
+        row.Children.Add(remove);
+        AnnotationList.Children.Add(row);
+    }
+
+    private async Task<bool> ConfirmLeave()
+    {
+        if (session?.IsDirty != true)
+            return true;
+        var cancel = new Button { Content = "取消" };
+        var discard = new Button { Content = "放弃更改" };
+        var save = new Button { Content = "保存工程", Classes = { "primary" } };
+        var explanation = new TextBlock { Text = "当前工程有未保存的更改。", TextWrapping = TextWrapping.Wrap };
+        Window dialog = MakeDialog("保存更改", explanation, cancel, discard, save);
+        cancel.Click += (_, _) => dialog.Close(LeaveChoice.Cancel);
+        discard.Click += (_, _) => dialog.Close(LeaveChoice.Discard);
+        save.Click += (_, _) => dialog.Close(LeaveChoice.Save);
+        LeaveChoice choice = await dialog.ShowDialog<LeaveChoice>(this);
+        return choice == LeaveChoice.Discard || (choice == LeaveChoice.Save && await SaveProject(saveAs: false));
+    }
+
+    private static Window MakeDialog(string title, Control body, params Button[] buttons)
+    {
+        var buttonRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8 };
+        foreach (Button button in buttons)
+            buttonRow.Children.Add(button);
+        var dialog = new Window
+        {
+            Title = title,
+            Width = 430,
+            SizeToContent = SizeToContent.Height,
+            CanResize = false,
+            ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new StackPanel { Margin = new Thickness(18), Spacing = 16, Children = { body, buttonRow } }
+        };
+        dialog.KeyDown += (_, key) => { if (key.Key == Key.Escape) dialog.Close(); };
+        return dialog;
+    }
+
+    private enum LeaveChoice { Cancel, Discard, Save }
+}

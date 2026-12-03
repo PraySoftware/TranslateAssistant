@@ -1,0 +1,8 @@
+**/bin/
+**/obj/
+**/__pycache__/
+**/.venv/
+**/.surya-venv/
+.vs/
+artifacts/
+TestResults/

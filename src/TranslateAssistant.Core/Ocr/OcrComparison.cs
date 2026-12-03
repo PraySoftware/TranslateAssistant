@@ -1,0 +1,187 @@
+using System.Globalization;
+using System.Text;
+
+namespace TranslateAssistant.Core.Ocr;
+
+public enum OcrAgreement { Unchecked, Match, Different }
+
+public readonly record struct OcrTextDifference(int Start, int Length);
+
+public sealed record OcrComparison(OcrAgreement Agreement, string PaddleText, string SuryaText)
+{
+    public IReadOnlyList<OcrTextDifference> PaddleDifferences { get; init; } = [];
+    public IReadOnlyList<OcrTextDifference> SuryaDifferences { get; init; } = [];
+    private IReadOnlyDictionary<int, OcrHighlight[]> Regions { get; init; } = new Dictionary<int, OcrHighlight[]>();
+    public IReadOnlyList<OcrHighlight> DifferenceHighlights(int page) => Regions.GetValueOrDefault(page) ?? [];
+    public IReadOnlyList<PageQuad> DifferenceRegions(int page) => DifferenceHighlights(page).Select(highlight => highlight.Region).ToArray();
+
+    public static OcrComparison Compare(SentenceOutlineEntry entry, IReadOnlyDictionary<int, PageOcr> pages)
+    {
+        var paddle = new StringBuilder();
+        var surya = new StringBuilder();
+        var paddleLines = new List<OcrTextDiff.LocatedLine>();
+        var suryaLines = new List<OcrTextDiff.LocatedLine>();
+        bool covered = entry.Locations.Count > 0;
+        foreach (SentenceLocation location in entry.Locations)
+        {
+            if (!pages.TryGetValue(location.Page, out PageOcr? page))
+            {
+                covered = false;
+                continue;
+            }
+
+            PageRect[] regions = location.Regions.Select(quad => quad.Bounds).ToArray();
+            Read(page.PaddleLines(), regions, location.Page, paddle, paddleLines);
+            if (page.Surya is null || (page.SuryaCoverage is { } coverage && regions.Any(region =>
+                !coverage.Any(area => area.Intersect(region).Area >= region.Area * .84))))
+            {
+                covered = false;
+                continue;
+            }
+
+            Read(page.Surya, regions, location.Page, surya, suryaLines);
+        }
+
+        string paddleText = paddle.ToString();
+        string suryaText = surya.ToString();
+        OcrAgreement agreement = !covered ? OcrAgreement.Unchecked :
+            Normalize(paddleText) == Normalize(suryaText) ? OcrAgreement.Match : OcrAgreement.Different;
+        var comparison = new OcrComparison(agreement, paddleText, suryaText);
+        if (agreement != OcrAgreement.Different)
+            return comparison;
+
+        var differences = OcrTextDiff.Compare(paddleLines, suryaLines);
+        if (differences.Paddle.Length == 0 && differences.Surya.Length == 0)
+            return comparison with { Agreement = OcrAgreement.Match };
+
+        return comparison with
+        {
+            PaddleDifferences = differences.Paddle,
+            SuryaDifferences = differences.Surya,
+            Regions = differences.Regions
+        };
+    }
+
+    internal static bool IntersectsText(PageRect first, PageRect second)
+    {
+        PageRect shared = first.Intersect(second);
+        return shared.Height > Math.Min(first.Height, second.Height) * .36 &&
+            shared.Width > Math.Min(first.Width, second.Width) * .19;
+    }
+
+    internal static IEnumerable<OcrLine> UnmatchedFragments(OcrLine alternate, PageRect[] primary)
+    {
+        PageRect line = alternate.Region.Bounds;
+        if (!primary.Any(bounds => IntersectsText(line, bounds)))
+        {
+            yield return alternate;
+            yield break;
+        }
+
+        var words = SentenceMap.RegionsForWords(alternate.Text, alternate.Words);
+        int from = 0;
+        for (int index = 0; index <= words.Length; index++)
+        {
+            if (index < words.Length && !primary.Any(bounds => CoversWord(bounds, words[index].Region.Bounds)))
+                continue;
+            if (index > from)
+            {
+                var fragment = words[from..index];
+                var boxes = fragment.Select(word => word.Region.Bounds).ToArray();
+                var bounds = PageRect.Between(new(boxes.Min(box => box.X), boxes.Min(box => box.Y)),
+                    new(boxes.Max(box => box.Right), boxes.Max(box => box.Bottom)));
+                yield return alternate with
+                {
+                    Text = TextBetweenWords(alternate.Text, fragment[0], fragment[^1]),
+                    Region = PageQuad.FromRect(bounds),
+                    Words = fragment.Select(word => new OcrWord(alternate.Text[word.Start..word.End], word.Region)).ToArray()
+                };
+            }
+            from = index + 1;
+        }
+
+        static bool CoversWord(PageRect source, PageRect word)
+        {
+            PageRect shared = source.Intersect(word);
+            return shared.Width >= word.Width * .53 && shared.Height > Math.Min(source.Height, word.Height) * .36;
+        }
+    }
+
+    private static void Read(IReadOnlyList<OcrLine> lines, PageRect[] regions, int page, StringBuilder text,
+        List<OcrTextDiff.LocatedLine> locatedLines)
+    {
+        var fragments = new List<OcrLine>();
+        foreach (OcrLine line in lines)
+        {
+            if (string.IsNullOrWhiteSpace(line.Text))
+                continue;
+            PageRect bounds = line.Region.Bounds;
+            var matches = regions.Where(region => IntersectsText(bounds, region)).ToArray();
+            if (matches.Length == 0)
+                continue;
+
+            double left = Math.Max(bounds.X, matches.Min(region => region.X));
+            double right = Math.Min(bounds.Right, matches.Max(region => region.Right));
+            var words = SentenceMap.RegionsForWords(line.Text, line.Words);
+            bool wholeLine = right - left >= bounds.Width * .86;
+            (int start, int end) = wholeLine ? (0, line.Text.Length) : Slice(line, words, left, right);
+            while (start < end && char.IsWhiteSpace(line.Text[start]))
+                start++;
+            while (end > start && char.IsWhiteSpace(line.Text[end - 1]))
+                end--;
+            if (start == end)
+                continue;
+
+            var clippedWords = words.Where(word => start <= word.Start && word.End <= end)
+                .Select(word => new OcrWord(line.Text[word.Start..word.End], word.Region)).ToArray();
+            PageQuad region = wholeLine ? line.Region :
+                OcrTextDiff.SliceQuad(line.Region, (left - bounds.X) / bounds.Width, (right - bounds.X) / bounds.Width);
+            fragments.Add(line with { Text = line.Text[start..end], Region = region, Words = clippedWords });
+        }
+
+        foreach (OcrLine fragment in OcrLineLayout.JoinRowFragments(fragments).OrderBy(line => line.Region.Bounds.Y)
+            .ThenBy(line => line.Region.Bounds.X))
+        {
+            OcrLineLayout.AppendText(text, fragment.Text);
+            locatedLines.Add(new OcrTextDiff.LocatedLine(page, text.Length - fragment.Text.Length, fragment));
+        }
+    }
+
+    private static (int Start, int End) Slice(OcrLine line, SentenceMap.WordSpan[] words, double left, double right)
+    {
+        var selected = words.Where(word =>
+        {
+            PageRect bounds = word.Region.Bounds;
+            double midpoint = (bounds.X + bounds.Right) / 2;
+            return midpoint >= left && midpoint <= right;
+        }).ToArray();
+        if (selected.Length > 0)
+            return RangeBetweenWords(line.Text, selected[0], selected[^1]);
+
+        PageRect lineBounds = line.Region.Bounds;
+        int[] characters = StringInfo.ParseCombiningCharacters(line.Text);
+        int first = Math.Clamp((int)Math.Round((left - lineBounds.X) / lineBounds.Width * characters.Length), 0, characters.Length - 1);
+        int last = Math.Clamp((int)Math.Round((right - lineBounds.X) / lineBounds.Width * characters.Length), first + 1, characters.Length);
+        return (characters[first], last == characters.Length ? line.Text.Length : characters[last]);
+    }
+
+    private static string TextBetweenWords(string text, SentenceMap.WordSpan first, SentenceMap.WordSpan last)
+    {
+        (int start, int end) = RangeBetweenWords(text, first, last);
+        return text[start..end].Trim();
+    }
+
+    private static (int Start, int End) RangeBetweenWords(string text, SentenceMap.WordSpan first, SentenceMap.WordSpan last)
+    {
+        int start = first.Start;
+        int end = last.End;
+        while (start > 0 && "(（[【{‘“「『\"".Contains(text[start - 1]))
+            start--;
+        while (end < text.Length && (char.IsPunctuation(text[end]) || char.IsSymbol(text[end])))
+            end++;
+        return (start, end);
+    }
+
+    private static string Normalize(string text) => new(text.Normalize(NormalizationForm.FormKC)
+        .Where(character => !char.IsWhiteSpace(character)).ToArray());
+}

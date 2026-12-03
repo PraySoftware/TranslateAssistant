@@ -1,0 +1,49 @@
+# TranslateAssistant
+
+基于 .NET 10 和 Avalonia 的 PDF 阅读与批注工具。用本机 PaddleOCR 识别页面，可启用 Surya 对照并标红识别差异。句子大纲与 PDF 双向定位，可以校订原句并添加译文。工程会把识别数据、校订、译文和批注与原 PDF 一起压缩保存。
+
+## 启动与 OCR 安装
+
+解压发布包后，Windows x64 运行 `TranslateAssistant.Desktop.exe`，macOS Apple Silicon 运行 `./TranslateAssistant.Desktop`。启动页会自动准备 PaddleOCR 和 Surya 的独立 Python 3.12 环境，安装依赖并加载模型。两个引擎都就绪后才进入主界面。启动页会显示各自的进度，准备失败时可以直接重试。
+
+首次准备需要联网下载依赖和模型，后续启动使用本机缓存。Surya 模型权重适用上游许可条款。[Surya 0.14.7 安装与许可说明](https://github.com/datalab-to/surya/tree/v0.14.7)
+
+## 基本操作
+
+1. 「打开」选择 PDF 或 `.taproj`。页码和缩放位于页面下方，也可以按住 Ctrl（macOS 上为 Command）并滚动，在指针位置缩放。右上角可收起或打开侧栏。
+2. 右侧「识别整份 PDF」优先识别当前页，随后后台处理其余页。整页分辨率和 Surya 自动比对可在顶部「设置」中调整。开启比对后，大纲和页面会标红两套 OCR 有差异的词。展开大纲条目可查看两个结果。
+3. 大纲按阅读顺序展示本页句子。点击条目可定位到 PDF，点击 PDF 文字可跳到大纲并展开编辑。跨页的句子列在起始页，从续页点击也能定位到同一条。点击 OCR 结果可填入原文。修改后分别点击「确认原文」「确认译文」，已确认的内容随工程保存。
+4. 遇到漏识时，从左侧选择「框选 OCR」并拖出矩形。选区默认按 600 DPI 渲染，结果会直接显示。识别到文字后自动返回浏览，方便点击补识内容。
+5. 「文本批注」点击放置文字框，可点击已有文字框再次编辑。「画笔」拖动绘制。右侧批注标签可以定位、编辑文本和删除批注。
+6. 点击「保存工程」。`.taproj` 是 ZIP 压缩包，内附原 PDF 字节、双引擎识别结果、原句校订、译文、批注和浏览状态。原 PDF 以只读方式导入。工程复制到另一设备后可以独立打开。
+7. 点击「导出译文」，可将整份文档中已确认的译文按阅读顺序保存为 UTF-8 文本文件。
+
+底栏会根据当前工具和输入焦点显示快捷键，点击底栏「快捷键」或按 F1 可查看完整列表。V、R、D、T、P 用于切换浏览、框选 OCR、框选查词、文本批注和画笔。Page Up 和 Page Down 用于翻页。编辑原文或译文时，Ctrl+Enter（macOS 上为 Command+Enter）确认当前字段，Enter 插入换行。
+
+## 设置
+
+顶部「设置」集中管理整页与框选 OCR 分辨率、默认 Surya 比对、默认查词语言，以及打开文档时的缩放和侧栏。默认值随当前用户账户保存。已保存的工程继续使用各自的整页 OCR 分辨率和缩放，可在打开工程后调整「当前文档整页分辨率」。
+
+## 框选查词
+
+打开 PDF 后，点击左侧「框选查词」或按 D，然后框选单词或短语。词条会出现在选区附近的浮动面板，可以拖动面板标题、修改查询文字或手动指定中日韩英。词典优先读取 PDF 的文本层，扫描件优先使用已有 OCR 结果，必要时临时识别选区。查词不会写入 PDF 或工程。
+
+第一次查询某种语言时，应用会下载词库并建立本地索引，完成后可离线查询。面板会显示释义语言、数据来源和许可。当前支持中译英、日译英、韩译中、英译中。[词库来源与许可](docs/dictionary-data.md)
+
+## 从源码构建
+
+需要 .NET 10 SDK。`dotnet test` 运行 PDFium、坐标、句子匹配和工程往返测试。
+
+```sh
+dotnet test TranslateAssistant.slnx
+dotnet run --project src/TranslateAssistant.Desktop
+```
+
+开发时也可通过 `TRANSLATE_ASSISTANT_PYTHON` 和 `TRANSLATE_ASSISTANT_SURYA_PYTHON` 指定已有的解释器。使用自备 PaddleOCR 模型时，可将 `TRANSLATE_ASSISTANT_OCR_MODELS` 指向包含 `PP-OCRv5_mobile_det` 和 `PP-OCRv5_mobile_rec` 子目录的路径。Surya 的模型缓存目录可通过 `MODEL_CACHE_DIR` 指定。
+
+使用以下命令发布自包含应用。
+
+```sh
+dotnet publish src/TranslateAssistant.Desktop -c Release -r win-x64 --self-contained -o artifacts/win-x64
+dotnet publish src/TranslateAssistant.Desktop -c Release -r osx-arm64 --self-contained -o artifacts/osx-arm64
+```

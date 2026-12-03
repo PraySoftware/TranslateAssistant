@@ -1,0 +1,35 @@
+Official EDRDG document in plain text. Original: https://www.edrdg.org/jmdict/j_jmdict.html
+
+The JMDict Project
+
+Background
+
+The JMdict (Japanese-Multilingual Dictionary) project has at its aim the compilation of a
+multilingual lexical database with Japanese as the pivot language. The project began in 1999 as
+an offshoot of the EDICT Japanese-English Electronic Dictionary project. It involved a major
+rebuild of the main files, with a more complex structure using XML.
+
+The first release of the JMdict file occurred in May 1999, with occasional releases after that.
+From mid-2006 the JMdict file has been generated daily from the source database (along with the
+matching EDICT and EDICT2 files.) The source database is updated almost every day. The version
+linked below will always be the most recent version.
+
+Information
+
+-   the project overview. (somewhat dated now)
+-   the documentation page for both JMdict and EDICT.
+-   a paper about the project presented at the COLING Multilingual Linguistic Resources Workshop
+    in Geneva in August 2004.
+-   an earlier paper about some of the practical issues, presented at the Papillon Project
+    workshop in Tokyo in July 2002.
+-   a sample from the JMdict file (you'll need Unicode/UTF8 support in your browser to see
+    this.)
+-   the DTD (XML Document Type Declaration) or download the file.
+-   the current version (Unicode UTF8) (Warning! This is a big file.)
+-   the current version with only the English translations.
+-   information about the most recent JMdict release. (now out-of-date)
+
+Distribution and Copyright
+
+The JMdict file is copyright. It may be used quite freely subject to conditions stated in the
+licence statement.

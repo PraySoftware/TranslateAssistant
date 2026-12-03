@@ -1,0 +1,248 @@
+using System.Text;
+
+namespace TranslateAssistant.Core.Ocr;
+
+public sealed record SentenceLocation(int Page, IReadOnlyList<PageQuad> Regions);
+
+public sealed record SentenceOutlineEntry(string Id, int Page, string Text, IReadOnlyList<SentenceLocation> Locations);
+
+public sealed class SentenceOutline
+{
+    private readonly Dictionary<int, SentenceOutlineEntry[]> entriesByPage;
+    private readonly Dictionary<int, (SentenceOutlineEntry Entry, SentenceLocation Location)[]> locationsByPage;
+
+    private SentenceOutline(SentenceOutlineEntry[] entries)
+    {
+        Entries = entries;
+        entriesByPage = entries.GroupBy(entry => entry.Page).ToDictionary(group => group.Key, group => group.ToArray());
+        locationsByPage = entries.SelectMany(entry => entry.Locations.Select(location => (Entry: entry, Location: location)))
+            .GroupBy(hit => hit.Location.Page).ToDictionary(group => group.Key, group => group.ToArray());
+    }
+
+    public IReadOnlyList<SentenceOutlineEntry> Entries { get; }
+
+    public static SentenceOutline Create(IReadOnlyDictionary<int, PageOcr> pages)
+    {
+        var rowsByPage = pages.ToDictionary(pair => pair.Key, pair => OcrLineLayout.JoinRowFragments(
+            pair.Value.VisibleLines().Where(line => !string.IsNullOrWhiteSpace(line.Text))).ToArray());
+        var ordered = rowsByPage.OrderBy(pair => pair.Key).Select(pair => (Page: pair.Key, Fragments: ReadPage(
+            pair.Key, pair.Value, rowsByPage.GetValueOrDefault(pair.Key - 1, []), rowsByPage.GetValueOrDefault(pair.Key + 1, [])))).ToArray();
+
+        for (int i = 1; i < ordered.Length; i++)
+        {
+            if (ordered[i].Page != ordered[i - 1].Page + 1)
+                continue;
+            Fragment[] previousPage = ordered[i - 1].Fragments;
+            Fragment[] currentPage = ordered[i].Fragments;
+            Fragment? last = previousPage.LastOrDefault(fragment => !fragment.IsMarginal);
+            Fragment? first = currentPage.FirstOrDefault(fragment => !fragment.IsMarginal);
+            if (last is null || first is null || !CanContinue(last, first, previousPage, currentPage))
+                continue;
+
+            Fragment owner = last.Owner ?? last;
+            owner.Append(first);
+            first.Owner = owner;
+        }
+
+        return new SentenceOutline([.. ordered.SelectMany(page => page.Fragments)
+            .Where(fragment => fragment.Owner is null).Select(fragment => fragment.ToEntry())]);
+    }
+
+    public IReadOnlyList<SentenceOutlineEntry> GetPage(int page) => entriesByPage.GetValueOrDefault(page) ?? [];
+
+    public SentenceOutlineEntry? Find(int page, PagePoint point) =>
+        locationsByPage.GetValueOrDefault(page)?.FirstOrDefault(hit => hit.Location.Regions.Any(region => region.Contains(point))).Entry;
+
+    private static Fragment[] ReadPage(int page, OcrLine[] rows, OcrLine[] previous, OcrLine[] next)
+    {
+        OcrLine[] content = rows.Where(line => !IsPrintedPageNumber(line)).ToArray();
+        OcrLine[] marginal = content.Where(line => IsMarginal(line, previous, next)).ToArray();
+        LineBlock[] blocks = [.. OcrLineLayout.GroupBlocks(content.Except(marginal)).Select(lines => new LineBlock(lines, false)),
+            .. marginal.Select(line => new LineBlock([line], true))];
+        var fragments = new List<Fragment>();
+        var splitOrdinals = new Dictionary<PageRect, int>();
+        foreach (LineBlock block in ReadingOrder(blocks))
+        {
+            (string paragraph, SentenceMap.LineSpan[] spans) = SentenceMap.BuildParagraph(block.Lines);
+            foreach ((int start, int end, bool complete) in OutlineSegments(paragraph, spans))
+            {
+                var parts = spans.Where(span => span.Start < end && span.End > start).ToArray();
+                PageRect anchor = parts[0].Line.Region.Bounds;
+                int ordinal = splitOrdinals.GetValueOrDefault(anchor);
+                splitOrdinals[anchor] = ordinal + 1;
+                string id = FormattableString.Invariant($"{page}:{anchor.X:F6}:{anchor.Y:F6}:{anchor.Width:F6}:{anchor.Height:F6}:{ordinal}");
+                var location = new SentenceLocation(page, [.. parts.SelectMany(span => RegionsForPart(span, start, end))]);
+                fragments.Add(new Fragment(id, paragraph[start..end], complete, block.IsMarginal,
+                    parts[0].Line, parts[^1].Line, location));
+            }
+        }
+        return [.. fragments];
+    }
+
+    private static IEnumerable<(int Start, int End, bool Complete)> OutlineSegments(string paragraph, SentenceMap.LineSpan[] spans)
+    {
+        foreach ((int start, int end, bool complete) in SentenceMap.Segments(paragraph))
+        {
+            int current = start;
+            if (!complete)
+            {
+                foreach (var span in spans.Where(line => line.Start > start && line.Start < end))
+                {
+                    if (char.IsLower(span.Text[0]) || OcrLineLayout.IsCjk(span.Text[0]))
+                        continue;
+                    int previousEnd = span.Start;
+                    while (previousEnd > current && char.IsWhiteSpace(paragraph[previousEnd - 1]))
+                        previousEnd--;
+                    yield return (current, previousEnd, false);
+                    current = span.Start;
+                }
+            }
+            yield return (current, end, complete);
+        }
+    }
+
+    private static IEnumerable<PageQuad> RegionsForPart(SentenceMap.LineSpan span, int start, int end)
+    {
+        int left = Math.Max(0, start - span.Start);
+        int right = Math.Min(span.Text.Length, end - span.Start);
+        if (left == 0 && right == span.Text.Length)
+            return [span.Line.Region];
+
+        var words = span.Words.Where(word => word.Start < right && word.End > left).ToArray();
+        if (words.Length == 0 || !SentenceMap.CoversLetters(span.Text, left, right, words))
+            return [Slice(span.Line.Region, left, right, span.Text.Length)];
+
+        return words.Select(word => Slice(word.Region, Math.Max(0, left - word.Start),
+            Math.Min(right, word.End) - word.Start, word.End - word.Start));
+    }
+
+    private static PageQuad Slice(PageQuad quad, int left, int right, int length)
+    {
+        double start = (double)left / length;
+        double end = (double)right / length;
+        return new(At(quad.A, quad.B, start), At(quad.A, quad.B, end), At(quad.D, quad.C, end), At(quad.D, quad.C, start));
+
+        static PagePoint At(PagePoint start, PagePoint end, double fraction) =>
+            new(start.X + (end.X - start.X) * fraction, start.Y + (end.Y - start.Y) * fraction);
+    }
+
+    private static IEnumerable<LineBlock> ReadingOrder(LineBlock[] blocks)
+    {
+        if (blocks.Length < 2)
+            return blocks;
+
+        LineBlock[] byX = [.. blocks.OrderBy(block => block.Bounds.X)];
+        if (byX[^1].Bounds.X - byX[0].Bounds.X >= .10)
+        {
+            double right = byX[0].Bounds.Right;
+            for (int i = 1; i < byX.Length; i++)
+            {
+                double gap = byX[i].Bounds.X - right;
+                if (gap >= .025)
+                {
+                    LineBlock[] leftColumn = byX[..i];
+                    LineBlock[] rightColumn = byX[i..];
+                    if (leftColumn.Min(block => block.Bounds.Y) <= rightColumn.Max(block => block.Bounds.Bottom) &&
+                        rightColumn.Min(block => block.Bounds.Y) <= leftColumn.Max(block => block.Bounds.Bottom))
+                        return ReadingOrder(leftColumn).Concat(ReadingOrder(rightColumn));
+                }
+                right = Math.Max(right, byX[i].Bounds.Right);
+            }
+
+            // A wide heading can cover the gutter while the body below still has columns.
+            double width = byX.Max(block => block.Bounds.Right) - byX[0].Bounds.X;
+            foreach (LineBlock heading in byX.Where(block => block.Bounds.Width >= width * .80))
+            {
+                LineBlock[] above = [.. blocks.Where(block => block.Bounds.Bottom <= heading.Bounds.Y)];
+                LineBlock[] below = [.. blocks.Where(block => block.Bounds.Y >= heading.Bounds.Bottom)];
+                if (above.Length + below.Length == blocks.Length - 1)
+                    return ReadingOrder(above).Append(heading).Concat(ReadingOrder(below));
+            }
+        }
+
+        return blocks.OrderBy(block => block.Bounds.Y).ThenBy(block => block.Bounds.X);
+    }
+
+    private static bool IsMarginal(OcrLine line, OcrLine[] previous, OcrLine[] next)
+    {
+        PageRect bounds = line.Region.Bounds;
+        if (bounds.Y > .16 && bounds.Bottom < .84)
+            return false;
+
+        string text = line.Text.Trim();
+        return previous.Concat(next).Any(other => text.Equals(other.Text.Trim(), StringComparison.OrdinalIgnoreCase) &&
+            Math.Abs(bounds.X - other.Region.Bounds.X) <= .05 && Math.Abs(bounds.Y - other.Region.Bounds.Y) <= .035);
+    }
+
+    private static bool IsPrintedPageNumber(OcrLine line)
+    {
+        PageRect bounds = line.Region.Bounds;
+        if (bounds.Width >= .15 || (bounds.Y > .16 && bounds.Bottom < .84))
+            return false;
+        string number = line.Text.Trim(' ', '-', '–', '—', '(', ')', '[', ']');
+        if (number.StartsWith("Page ", StringComparison.OrdinalIgnoreCase))
+            number = number[5..].Trim();
+        return number.Length != 0 && number.All(char.IsDigit);
+    }
+
+    private static bool CanContinue(Fragment previous, Fragment next, Fragment[] previousPage, Fragment[] nextPage)
+    {
+        PageRect from = previous.Last.Region.Bounds;
+        PageRect to = next.First.Region.Bounds;
+        double height = Math.Max(from.Height, to.Height);
+        if (previous.Complete || from.Bottom < .72 || to.Y > .28 || Math.Min(from.Height, to.Height) < height * .65)
+            return false;
+
+        double overlap = Math.Min(from.Right, to.Right) - Math.Max(from.X, to.X);
+        double offset = Math.Abs(from.X - to.X);
+        bool aligned = offset <= .065 && overlap >= Math.Min(from.Width, to.Width) * .55;
+        bool wrapsColumns = from.X - to.Right >= .025 && HasColumn(previousPage, to.X) && HasColumn(nextPage, from.X);
+        if (!aligned && !wrapsColumns)
+            return false;
+
+        char first = next.Text.TrimStart('"', '\'', '“', '‘', '(', '（').FirstOrDefault();
+        if (OcrLineLayout.IsCjk(first))
+            return previous.Last.Text.Any(OcrLineLayout.IsCjk) && (wrapsColumns || offset <= Math.Clamp(height, .015, .035));
+
+        return char.IsLower(first) || char.IsUpper(first) && ",;:—".Contains(previous.Last.Text.TrimEnd()[^1]);
+    }
+
+    private static bool HasColumn(Fragment[] page, double left) =>
+        page.Any(fragment => !fragment.IsMarginal && Math.Abs(fragment.First.Region.Bounds.X - left) <= .04);
+
+    private sealed class LineBlock(IReadOnlyList<OcrLine> lines, bool marginal)
+    {
+        public IReadOnlyList<OcrLine> Lines { get; } = lines;
+        public bool IsMarginal { get; } = marginal;
+        public PageRect Bounds { get; } = Enclose(lines);
+
+        private static PageRect Enclose(IReadOnlyList<OcrLine> lines)
+        {
+            PageRect[] bounds = [.. lines.Select(line => line.Region.Bounds)];
+            return PageRect.Between(new(bounds.Min(box => box.X), bounds.Min(box => box.Y)),
+                new(bounds.Max(box => box.Right), bounds.Max(box => box.Bottom)));
+        }
+    }
+
+    private sealed class Fragment(string id, string text, bool complete, bool marginal, OcrLine first, OcrLine last,
+        SentenceLocation location)
+    {
+        private readonly List<SentenceLocation> locations = [location];
+        public string Text { get; private set; } = text;
+        public bool Complete { get; } = complete;
+        public bool IsMarginal { get; } = marginal;
+        public OcrLine First { get; } = first;
+        public OcrLine Last { get; } = last;
+        public Fragment? Owner { get; set; }
+
+        public void Append(Fragment continuation)
+        {
+            var combined = new StringBuilder(Text);
+            OcrLineLayout.AppendText(combined, continuation.Text);
+            Text = combined.ToString();
+            locations.AddRange(continuation.locations);
+        }
+
+        public SentenceOutlineEntry ToEntry() => new(id, locations[0].Page, Text, locations.ToArray());
+    }
+}

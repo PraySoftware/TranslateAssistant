@@ -1,0 +1,108 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using TranslateAssistant.Core.Dictionary;
+
+namespace TranslateAssistant.Core.Settings;
+
+public sealed class AppSettingsStore(string? path = null)
+{
+    private static readonly AppSettings Defaults = new();
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter<DictionaryLanguage>(JsonNamingPolicy.CamelCase) }
+    };
+
+    private readonly string? settingsPath = path is null ? DefaultPath() : Path.GetFullPath(path);
+
+    public AppSettings Load()
+    {
+        if (settingsPath is null)
+            return Defaults;
+        try
+        {
+            using var input = new FileStream(settingsPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            using JsonDocument json = JsonDocument.Parse(input);
+            if (json.RootElement.ValueKind != JsonValueKind.Object)
+                return Defaults;
+
+            var values = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+            foreach (JsonProperty property in json.RootElement.EnumerateObject())
+                values[property.Name] = property.Value;
+
+            return Validate(new AppSettings
+            {
+                PageOcrDpi = Number(nameof(AppSettings.PageOcrDpi), Defaults.PageOcrDpi),
+                SelectionOcrDpi = Number(nameof(AppSettings.SelectionOcrDpi), Defaults.SelectionOcrDpi),
+                CompareWithSurya = Boolean(nameof(AppSettings.CompareWithSurya), Defaults.CompareWithSurya),
+                DictionaryLanguage = ReadLanguage(values.GetValueOrDefault(nameof(AppSettings.DictionaryLanguage))),
+                FitPageOnOpen = Boolean(nameof(AppSettings.FitPageOnOpen), Defaults.FitPageOnOpen),
+                ShowInspectorOnOpen = Boolean(nameof(AppSettings.ShowInspectorOnOpen), Defaults.ShowInspectorOnOpen)
+            });
+
+            int Number(string name, int fallback) => values.TryGetValue(name, out JsonElement value) &&
+                value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int number) ? number : fallback;
+
+            bool Boolean(string name, bool fallback) => values.TryGetValue(name, out JsonElement value) &&
+                value.ValueKind is JsonValueKind.True or JsonValueKind.False ? value.GetBoolean() : fallback;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return Defaults;
+        }
+    }
+
+    public async Task SaveAsync(AppSettings settings, CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        token.ThrowIfCancellationRequested();
+        if (settingsPath is null)
+            throw new IOException("无法找到用户数据目录。");
+
+        string directory = Path.GetDirectoryName(settingsPath)!;
+        Directory.CreateDirectory(directory);
+        string temporary = Path.Combine(directory, $".settings-{Guid.NewGuid():N}.tmp");
+        try
+        {
+            await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                4096, FileOptions.Asynchronous))
+            {
+                await JsonSerializer.SerializeAsync(output, Validate(settings), JsonOptions, token).ConfigureAwait(false);
+                await output.FlushAsync(token).ConfigureAwait(false);
+                output.Flush(flushToDisk: true);
+            }
+            token.ThrowIfCancellationRequested();
+            File.Move(temporary, settingsPath, overwrite: true);
+        }
+        finally
+        {
+            try { File.Delete(temporary); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    private static AppSettings Validate(AppSettings settings) => settings with
+    {
+        PageOcrDpi = settings.PageOcrDpi is 300 or 600 ? settings.PageOcrDpi : Defaults.PageOcrDpi,
+        SelectionOcrDpi = settings.SelectionOcrDpi is 300 or 600 ? settings.SelectionOcrDpi : Defaults.SelectionOcrDpi,
+        DictionaryLanguage = Enum.IsDefined(settings.DictionaryLanguage) ? settings.DictionaryLanguage : Defaults.DictionaryLanguage
+    };
+
+    private static DictionaryLanguage ReadLanguage(JsonElement value)
+    {
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int number))
+            return (DictionaryLanguage)number;
+        if (value.ValueKind == JsonValueKind.String && value.GetString()?.Trim() is { } name &&
+            Enum.TryParse(name, ignoreCase: true, out DictionaryLanguage language) &&
+            name.Equals(Enum.GetName(language), StringComparison.OrdinalIgnoreCase))
+            return language;
+        return Defaults.DictionaryLanguage;
+    }
+
+    private static string? DefaultPath()
+    {
+        string localData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+            Environment.SpecialFolderOption.DoNotVerify);
+        return Path.IsPathFullyQualified(localData) ? Path.Combine(localData, "TranslateAssistant", "settings.json") : null;
+    }
+}

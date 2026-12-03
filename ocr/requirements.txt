@@ -1,0 +1,2 @@
+paddleocr==3.4.1
+paddlepaddle==3.2.0

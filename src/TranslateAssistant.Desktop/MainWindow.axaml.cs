@@ -105,6 +105,7 @@ public sealed partial class MainWindow : Window
     {
         if (busyWithFile || !await ConfirmLeave())
             return;
+        runningOcr?.Cancel();
         busyWithFile = true;
         StatusText.Text = "正在打开文件…";
         SetControls();
@@ -419,7 +420,7 @@ public sealed partial class MainWindow : Window
             DpiChoice.SelectedIndex = session?.State.Dpi == 600 ? 1 : 0;
             PageNumber.Text = hasDocument ? (page + 1).ToString(CultureInfo.CurrentCulture) : "—";
             PageCount.Text = $"/ {pages}";
-            DocumentName.Text = (session?.State.OriginalName ?? "") + (session?.IsDirty == true ? " •" : "");
+            DocumentName.Text = (session?.State.OriginalName ?? "TranslateAssistant") + (session?.IsDirty == true ? " •" : "");
         }
         finally
         {

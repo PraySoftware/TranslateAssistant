@@ -20,7 +20,7 @@ public class ProjectTests
         var state = ProjectState.Create("扫描件.pdf") with { Dpi = 600, Zoom = 1.5, FitToWindow = false };
         state.Ocr[0] = PageOcr.Empty.WithSelection([line]);
         var text = new TextAnnotation(Guid.NewGuid(), new PagePoint(.2, .4), new string('字', 3000));
-        var ink = new InkAnnotation(Guid.NewGuid(), [new PagePoint(.1, .1), new PagePoint(.3, .2)]);
+        var ink = new InkAnnotation(Guid.NewGuid(), [new PagePoint(.1, .1), new PagePoint(.3, .2)], .009);
         state.Annotations[0] = new PageAnnotations([text], [ink]);
 
         await ProjectArchive.SaveAsync(target, original, state);
@@ -43,6 +43,7 @@ public class ProjectTests
         Assert.Equal(600, restored.State.Dpi);
         Assert.Equal(text, Assert.Single(restored.State.Annotations[0].Text));
         Assert.Equal(ink.Points, Assert.Single(restored.State.Annotations[0].Ink).Points);
+        Assert.Equal(ink.Width, Assert.Single(restored.State.Annotations[0].Ink).Width);
         Assert.Equal("框选结果。", SentenceMap.Create(restored.State.Ocr[0].VisibleLines()).Find(new PagePoint(.2, .24))!.Text);
     }
 

@@ -4,7 +4,10 @@ namespace TranslateAssistant.Core.Projects;
 
 public sealed record TextAnnotation(Guid Id, PagePoint Anchor, string Text);
 
-public sealed record InkAnnotation(Guid Id, PagePoint[] Points);
+public sealed record InkAnnotation(Guid Id, PagePoint[] Points, double Width = .0034)
+{
+    public const double DefaultWidth = .0034;
+}
 
 public sealed record PageAnnotations(TextAnnotation[] Text, InkAnnotation[] Ink)
 {
@@ -31,7 +34,8 @@ public sealed record ProjectState(string OriginalName, int CurrentPage, double Z
         foreach (PageAnnotations page in Annotations.Values)
         {
             if (page is null || page.Text.Any(text => text is null || !ValidPoint(text.Anchor)) ||
-                page.Ink.Any(ink => ink is null || ink.Points.Length == 0 || ink.Points.Any(point => !ValidPoint(point))))
+                page.Ink.Any(ink => ink is null || ink.Width is <= 0 or > 1 || !double.IsFinite(ink.Width) ||
+                    ink.Points.Length == 0 || ink.Points.Any(point => !ValidPoint(point))))
                 throw new InvalidDataException("工程中含有无效的批注坐标。");
         }
 

@@ -125,6 +125,9 @@ public sealed partial class MainWindow
         discard.Click += (_, _) => dialog.Close(LeaveChoice.Discard);
         save.Click += (_, _) => dialog.Close(LeaveChoice.Save);
         LeaveChoice choice = await dialog.ShowDialog<LeaveChoice>(this);
+        if (choice == LeaveChoice.Cancel)
+            return false;
+        runningOcr?.Cancel();
         return choice == LeaveChoice.Discard || (choice == LeaveChoice.Save && await SaveProject(saveAs: false));
     }
 

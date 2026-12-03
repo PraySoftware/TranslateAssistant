@@ -90,7 +90,7 @@ public sealed class PageSurface : Control
         }
 
         foreach (InkAnnotation item in annotations.Ink)
-            DrawInk(context, item.Points);
+            DrawInk(context, item.Points, item.Width);
         foreach (TextAnnotation item in annotations.Text)
         {
             var layout = NoteLayout(item);
@@ -99,7 +99,7 @@ public sealed class PageSurface : Control
         }
 
         if (stroke is not null)
-            DrawInk(context, stroke);
+            DrawInk(context, stroke, InkAnnotation.DefaultWidth);
         if (tool == PageTool.Select && dragStart is { } start && dragEnd is { } end)
         {
             PageRect selection = PageRect.Between(start, end);
@@ -180,11 +180,11 @@ public sealed class PageSurface : Control
         InvalidateVisual();
     }
 
-    private void DrawInk(DrawingContext context, IReadOnlyList<PagePoint> points)
+    private void DrawInk(DrawingContext context, IReadOnlyList<PagePoint> points, double width)
     {
         if (points.Count == 0)
             return;
-        var pen = new Pen(Ink, Math.Max(1, Bounds.Width * .0034), lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+        var pen = new Pen(Ink, Math.Max(1, Bounds.Width * width), lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
         if (points.All(point => point == points[0]))
         {
             context.DrawEllipse(Ink, null, ToScreen(points[0]), pen.Thickness / 2, pen.Thickness / 2);

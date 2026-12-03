@@ -37,6 +37,27 @@ public class OcrTests
     }
 
     [Fact]
+    public void UnpunctuatedNeighboringLinesUseTheirOwnRecognizedFragments()
+    {
+        var map = SentenceMap.Create([Line("First agenda item", .1, .2, .45), Line("Second agenda item", .1, .23, .42)]);
+        Assert.Equal("First agenda item", map.Find(new PagePoint(.2, .21))!.Text);
+        Assert.Equal("Second agenda item", map.Find(new PagePoint(.2, .24))!.Text);
+    }
+
+    [Fact]
+    public void FragmentsFromRealScansJoinEachVisualLineBeforeClickingAContinuedSentence()
+    {
+        var map = SentenceMap.Create([
+            Line("This", .087, .167, .062), Line("sentence", .148, .167, .133),
+            Line("can", .284, .169, .051), Line("be inspected", .340, .165, .182),
+            Line("by", .088, .193, .039), Line("clicking", .124, .191, .114), Line("either", .238, .193, .090),
+            Line("of its", .326, .192, .075), Line("two", .405, .194, .053), Line("lines", .461, .192, .072)]);
+        var first = map.Find(new PagePoint(.3, .178));
+        Assert.Equal("This sentence can be inspected by clicking either of its two lines", first!.Text);
+        Assert.Same(first, map.Find(new PagePoint(.3, .202)));
+    }
+
+    [Fact]
     public void ParallelColumnsAreReadIndependently()
     {
         var map = SentenceMap.Create([
@@ -63,6 +84,15 @@ public class OcrTests
         OcrLine complete = Line("alignment", .19, .2, .30) with { Score = .93 };
         var lines = OcrMerge.FromTiles([new TileLine(clipped, true), new TileLine(complete, false)]);
         Assert.Equal(complete.Region, Assert.Single(lines).Region);
+    }
+
+    [Fact]
+    public void OverlappingTilesReconcileConflictingReadingsOfTheSameLine()
+    {
+        OcrLine correct = Line("Total", .2, .2, .25) with { Score = .97 };
+        OcrLine misread = Line("Tota1", .202, .201, .25) with { Score = .87 };
+        var lines = OcrMerge.FromTiles([new TileLine(misread, false, 0), new TileLine(correct, false, 1)]);
+        Assert.Equal("Total", Assert.Single(lines).Text);
     }
 
     [Fact]

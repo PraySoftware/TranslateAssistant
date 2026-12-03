@@ -41,39 +41,40 @@
 
 Files `Pdf/PdfDocument.cs`, `Pdf/PdfNative.cs`, `PageGeometry.cs`, and `PdfTests.cs`.
 
-- [ ] Scaffold the solution, .NET 10 projects, and native PDFium packages.
-- [ ] Add a native render test that creates a PDF with a rotated crop box and compares a clipped result with pixels in the full render.
-- [ ] Run the test with only the interface present and confirm the render assertion fails.
-- [ ] Implement `PdfDocument.Open(string)`, `GetPageSize(int)`, and `Render(int, RasterArea)`. `RasterArea` carries full pixel dimensions and the clipped output region.
-- [ ] Run `dotnet test` and verify the cropped-raster coordinates and page size.
-- [ ] Commit the rendering layer.
+- [x] Scaffold the solution, .NET 10 projects, and native PDFium packages.
+- [x] Add a native render test that creates a PDF with a rotated crop box and compares a clipped result with pixels in the full render.
+- [x] Run the tests before adding the renderer and verify that the render contract is missing.
+- [x] Implement `PdfDocument.Open(string)`, `GetPageSize(int)`, and `Render(int, RasterArea)`. `RasterArea` carries full pixel dimensions and the clipped output region.
+- [x] Run `dotnet test` and verify the cropped-raster coordinates and page size.
+- [x] Commit the rendering layer.
 
 ### 2. Spatial OCR
 
 Files `Ocr/OcrModels.cs`, `Ocr/OcrWorker.cs`, `Ocr/OcrProcessor.cs`, `Ocr/SentenceMap.cs`, `ocr/worker.py`, and `OcrTests.cs`.
 
-- [ ] Test multi-line and same-line sentence hits, tile overlap merging, and manual selection replacing matching automatic text while preserving unmatched text.
-- [ ] Run the tests against the interfaces and confirm the expected failing assertions.
-- [ ] Implement `OcrProcessor.RecognizeAsync(PdfDocument, int, PageRect, int, CancellationToken)` and `SentenceMap.Find(PagePoint)` using `OcrLine` and word geometry from the worker. Use overlapping tile bounds derived from the page render dimensions. Run a single long-lived Python worker, restarting it after cancellation or process failure, and send one cropped PNG at a time.
-- [ ] Run `dotnet test`, then exercise `worker.py` with a local scanned-text image and inspect returned coordinates.
-- [ ] Commit the OCR pipeline.
+- [x] Test multi-line and same-line sentence hits, tile overlap merging, and manual selection replacing matching automatic text while preserving unmatched text.
+- [x] Run the tests before adding OCR and verify that the OCR contracts are missing. Reproduce returned fragments and conflicting tile readings with failing regression assertions.
+- [x] Implement `OcrProcessor.RecognizeAsync(PdfDocument, int, PageRect, int, CancellationToken)` and `SentenceMap.Find(PagePoint)` using `OcrLine` and word geometry from the worker. Use overlapping tile bounds derived from the page render dimensions. Run a single long-lived Python worker, restarting it after cancellation or process failure, and send one cropped BMP at a time to preserve coordinates with a small encoding cost.
+- [x] Run `dotnet test`, then exercise `worker.py` with a local scanned-text image and inspect returned coordinates.
+- [x] Commit the OCR pipeline.
 
 ### 3. Portable compressed projects
 
 Files `Projects/ProjectState.cs`, `Projects/ProjectArchive.cs`, and `ProjectTests.cs`.
 
-- [ ] Test round trip after deleting the source PDF, byte identity of the embedded PDF, persisted manual OCR and annotations, and cancellation preserving existing archive bytes.
-- [ ] Run the tests against the interfaces and confirm the expected failing assertions.
-- [ ] Implement `ProjectArchive.SaveAsync(string target, string pdfPath, ProjectState state, CancellationToken)` and `OpenAsync(string path, CancellationToken)`. Use deflated ZIP entries and a temporary file in the target directory until a complete save can replace the prior file.
-- [ ] Run `dotnet test` and verify the archive entries, restoration, and cancellation.
-- [ ] Commit persistence.
+- [x] Test round trip after deleting the source PDF, byte identity of the embedded PDF, persisted manual OCR and annotations, and cancellation preserving existing archive bytes.
+- [x] Run the tests before adding ZIP persistence and verify that the archive contract is missing.
+- [x] Implement `ProjectArchive.SaveAsync(string target, string pdfPath, ProjectState state, CancellationToken)` and `OpenAsync(string path, CancellationToken)`. Use deflated ZIP entries and a temporary file in the target directory until a complete save can replace the prior file.
+- [x] Run `dotnet test` and verify the archive entries, restoration, and cancellation.
+- [x] Commit persistence.
 
 ### 4. Desktop interaction and release verification
 
 Files `MainWindow.axaml`, `MainWindow.axaml.cs`, `PageSurface.cs`, `DocumentSession.cs`, and `README.md`.
 
-- [ ] Test the document session's cancellation when switching documents, plus the surface transform round trip after zoom and scroll.
-- [ ] Connect open PDF/project, zoom, navigation, OCR progress and cancellation, click highlighting, box OCR, annotation tools, and save to the core. Use a snapshot of completed page results and annotations when saving.
-- [ ] Exercise opening, zoom, annotation, OCR, save and reopen on the desktop. Verify a Windows x64 publish, and check native macOS dependencies after the Windows run.
-- [ ] Document Windows setup and publishing with Python dependencies and model provisioning. Verify which target environments were executed and which were only built.
-- [ ] Run `dotnet test` and `dotnet publish`, then commit the desktop application and setup instructions.
+- [x] Test the document session's cancellation when switching documents, plus the surface transform round trip after zoom and scroll.
+- [x] Connect open PDF/project, zoom, navigation, OCR progress and cancellation, click highlighting, box OCR, annotation tools, and save to the core. Use a snapshot of completed page results and annotations when saving.
+- [x] Exercise opening, zoom, annotation, OCR, save and reopen on the Linux desktop with a real 600 DPI scan. Cross-publish Windows x64 first and then macOS arm64.
+- [x] Document Windows and macOS setup, publishing, Python dependencies, and model provisioning.
+- [x] Run `dotnet test` and `dotnet publish`, then commit the desktop application and setup instructions.
+- [ ] Run the Windows x64 and macOS arm64 builds on their native operating systems.

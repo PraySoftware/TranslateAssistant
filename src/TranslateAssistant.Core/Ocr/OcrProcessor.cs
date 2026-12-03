@@ -21,6 +21,7 @@ public sealed class OcrProcessor(OcrWorker worker)
         try
         {
             var lines = new List<TileLine>();
+            int tileIndex = 0;
             foreach (RasterArea tile in Tiles(size, region, dpi))
             {
                 await Task.Run(() =>
@@ -42,8 +43,9 @@ public sealed class OcrProcessor(OcrWorker worker)
                             words.Add(new OcrWord(word.Text, wordPolygon));
                     }
                     lines.Add(new TileLine(new OcrLine(line.Text, polygon, line.Score, [.. words]),
-                        NearInternalEdge(line.Region, tile, region)));
+                        NearInternalEdge(line.Region, tile, region), tileIndex));
                 }
+                tileIndex++;
             }
             token.ThrowIfCancellationRequested();
             return OcrMerge.FromTiles(lines);

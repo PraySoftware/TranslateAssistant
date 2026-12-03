@@ -34,12 +34,10 @@
 
   <Grid RowDefinitions="60,Auto,*,32">
     <Border Grid.Row="0" Background="#172C3D" Padding="18,0">
-      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="20">
-        <TextBlock Text="TranslateAssistant" FontSize="19" FontWeight="SemiBold"
-                   Foreground="#F5FAFC" VerticalAlignment="Center" />
-        <TextBlock Grid.Column="1" Name="DocumentName" TextTrimming="CharacterEllipsis"
-                   Foreground="#C3D5DF" VerticalAlignment="Center" />
-        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
+        <TextBlock Name="DocumentName" TextTrimming="CharacterEllipsis" FontSize="15"
+                   Foreground="#F2F7FA" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <Button Name="OpenFileButton" Classes="header" Content="打开文件" Click="OpenFileClicked" />
           <Button Name="SaveButton" Classes="header primary" Content="保存工程" Click="SaveClicked" />
           <Button Name="SaveAsButton" Classes="header" Content="另存为" Click="SaveAsClicked" />

@@ -1,6 +1,6 @@
 namespace TranslateAssistant.Core.Ocr;
 
-public readonly record struct TileLine(OcrLine Line, bool NearTileEdge);
+public readonly record struct TileLine(OcrLine Line, bool NearTileEdge, int TileIndex = -1);
 
 public static class OcrMerge
 {
@@ -35,7 +35,9 @@ public static class OcrMerge
         var bText = second.Line.Text.Trim();
         if (intersection.Area >= Math.Min(a.Area, b.Area) * .65)
         {
-            if (aText.Equals(bText, StringComparison.OrdinalIgnoreCase))
+            bool sameTileRegion = first.TileIndex >= 0 && second.TileIndex >= 0 && first.TileIndex != second.TileIndex &&
+                intersection.Area >= Math.Max(a.Area, b.Area) * .80;
+            if (sameTileRegion || aText.Equals(bText, StringComparison.OrdinalIgnoreCase))
             {
                 if (first.NearTileEdge != second.NearTileEdge)
                     return first.NearTileEdge ? second : first;

@@ -16,7 +16,7 @@ public sealed class SentenceMap
         foreach (var source in lines.Where(line => !string.IsNullOrWhiteSpace(line.Text)).GroupBy(line => line.IsManual))
         {
             var blocks = new List<List<OcrLine>>();
-            foreach (OcrLine line in source.OrderBy(line => line.Region.Bounds.Y).ThenBy(line => line.Region.Bounds.X))
+            foreach (OcrLine line in OcrLineLayout.JoinRowFragments(source).OrderBy(line => line.Region.Bounds.Y).ThenBy(line => line.Region.Bounds.X))
             {
                 List<OcrLine>? block = blocks.Where(block => CanFollow(block[^1], line))
                     .MinBy(block => Math.Abs(block[^1].Region.Bounds.X - line.Region.Bounds.X));
@@ -52,19 +52,24 @@ public sealed class SentenceMap
         foreach (OcrLine line in block)
         {
             string text = line.Text.Trim();
-            if (combined.Length != 0 && !IsCjk(combined[^1]) && !IsCjk(text[0]) && !"，。！？；：、,.?!".Contains(text[0]))
-                combined.Append(' ');
-            int start = combined.Length;
-            combined.Append(text);
+            OcrLineLayout.AppendText(combined, text);
+            int start = combined.Length - text.Length;
             spans.Add(new LineSpan(line, text, start, RegionsForWords(text, line.Words)));
         }
 
         var fallback = new HashSet<int>();
         string paragraph = combined.ToString();
-        foreach ((int start, int end) in Segments(paragraph))
+        foreach ((int start, int end, bool complete) in Segments(paragraph))
         {
             var regions = new List<PageQuad>();
-            foreach (LineSpan span in spans)
+            var parts = spans.Where(span => span.Start < end && span.Start + span.Text.Length > start).ToArray();
+            if (!complete && parts.Skip(1).Any(span => !char.IsLower(span.Text[0])))
+            {
+                foreach (LineSpan span in parts)
+                    fallback.Add(span.Start);
+                continue;
+            }
+            foreach (LineSpan span in parts)
             {
                 int left = Math.Max(0, start - span.Start);
                 int right = Math.Min(span.Text.Length, end - span.Start);
@@ -116,7 +121,7 @@ public sealed class SentenceMap
         return [.. spans];
     }
 
-    private static IEnumerable<(int Start, int End)> Segments(string text)
+    private static IEnumerable<(int Start, int End, bool Complete)> Segments(string text)
     {
         int start = 0;
         for (int position = 0; position < text.Length; position++)
@@ -131,17 +136,15 @@ public sealed class SentenceMap
             while (end < text.Length && "。！？?!．.\"')]}”’」』".Contains(text[end]))
                 end++;
             if (start < end)
-                yield return (start, end);
+                yield return (start, end, true);
             while (end < text.Length && char.IsWhiteSpace(text[end]))
                 end++;
             start = end;
             position = end - 1;
         }
         if (start < text.Length)
-            yield return (start, text.Length);
+            yield return (start, text.Length, false);
     }
-
-    private static bool IsCjk(char value) => value is >= '\u2e80' and <= '\u9fff' or >= '\uf900' and <= '\ufaff';
 
     private sealed record LineSpan(OcrLine Line, string Text, int Start, WordSpan[] Words);
     private readonly record struct WordSpan(int Start, int End, PageQuad Region);

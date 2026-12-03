@@ -21,11 +21,13 @@ public sealed partial class MainWindow : Window
     private static readonly FilePickerFileType PdfFileType = new("PDF 文档") { Patterns = ["*.pdf"] };
 
     private readonly OcrWorker worker = new(Path.Combine(AppContext.BaseDirectory, "ocr", "worker.py"));
+    private readonly OcrWorker suryaWorker = new(Path.Combine(AppContext.BaseDirectory, "ocr", "surya_worker.py"),
+        engineName: "Surya OCR", pythonVariable: "TRANSLATE_ASSISTANT_SURYA_PYTHON", environmentDirectory: ".surya-venv");
     private readonly OcrProcessor ocr;
+    private readonly OcrProcessor surya;
     private DocumentSession? session;
     private CancellationTokenSource? rendering;
     private CancellationTokenSource? runningOcr;
-    private SentenceMap? sentenceMap;
     private IReadOnlyList<PageQuad> highlight = [];
     private bool busyWithFile;
     private bool updatingControls;
@@ -40,6 +42,9 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         ocr = new OcrProcessor(worker);
+        surya = new OcrProcessor(suryaWorker);
+        CompareSurya.IsChecked = suryaWorker.HasConfiguredRuntime;
+        ToolTip.SetTip(CompareSurya, "在本机运行 Surya，与 PaddleOCR 对照。首次使用需要准备独立的 Surya 环境。");
         PageCanvas.PagePositionClicked += InspectPosition;
         PageCanvas.AreaSelected += RecognizeSelection;
         PageCanvas.TextPositionClicked += AddOrEditText;
@@ -119,6 +124,8 @@ public sealed partial class MainWindow : Window
             runningOcr?.Cancel();
             runningOcr = null;
             session = next;
+            outlineDirty = true;
+            InspectorTabs.SelectedIndex = 0;
             previous?.Dispose();
             PageCanvas.Tool = PageTool.Browse;
             StatusText.Text = next.ProjectPath is null ? "PDF 已打开" : "工程已打开";
@@ -338,12 +345,13 @@ public sealed partial class MainWindow : Window
             PageTool.Select => "拖动框选要识别的区域（600 DPI）",
             PageTool.Text => "点击页面以添加或编辑文本批注",
             PageTool.Ink => "在页面上拖动以绘制笔迹",
-            _ => sentenceMap is null ? "识别文档后可点击文字查看原句" : "点击页面上的文字查看原句"
+            _ => session.State.Ocr.ContainsKey(CurrentPage) ? "点击页面上的文字或选择右侧大纲" : "识别文档后可点击文字查看原句"
         };
         SetControls();
     }
 
     private async void RecognizeClicked(object? sender, RoutedEventArgs e) => await Recognize(null);
+    private async void ComparePageClicked(object? sender, RoutedEventArgs e) => await Recognize(null, compareCurrentPage: true);
     private async void RecognizeSelection(PageRect area) => await Recognize(area);
     private void CancelOcrClicked(object? sender, RoutedEventArgs e) => runningOcr?.Cancel();
 
@@ -353,9 +361,11 @@ public sealed partial class MainWindow : Window
         SetControls();
     }
 
-    private async void CopyResultClicked(object? sender, RoutedEventArgs e)
+    private async void CopyResultClicked(object? sender, RoutedEventArgs e) => await CopyText(OcrResultText.Text);
+
+    private async Task CopyText(string? text)
     {
-        if (OcrResultText.Text is not { Length: > 0 } text || Clipboard is not { } clipboard)
+        if (string.IsNullOrEmpty(text) || Clipboard is not { } clipboard)
             return;
         try
         {
@@ -368,30 +378,36 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async Task Recognize(PageRect? selection)
+    private async Task Recognize(PageRect? selection, bool compareCurrentPage = false)
     {
         if (session is not { } owner || runningOcr is not null)
             return;
         using var job = CancellationTokenSource.CreateLinkedTokenSource(owner.Lifetime);
         runningOcr = job;
+        bool useSurya = compareCurrentPage || CompareSurya.IsChecked == true;
+        int first = CurrentPage;
         if (selection is null && PageCanvas.Tool == PageTool.Select)
             PageCanvas.Tool = PageTool.Browse;
         SetControls();
-        int first = CurrentPage;
+
         string? previousResult = OcrResultText.Text;
+        string? previousSentence = selectedSentenceId;
+        bool previousExpansion = sentenceExpanded;
         IReadOnlyList<PageQuad> previousHighlight = highlight;
         bool publishedSelection = false;
         bool foundSelection = false;
+        string? comparisonFailure = null;
         if (selection is { } selectedArea)
         {
+            ClearSentenceSelection();
             highlight = [PageQuad.FromRect(selectedArea)];
             SetResult(null);
-            ResultPlaceholder.Text = "正在识别所选区域…";
-            PageCanvas.ShowOverlays(CurrentAnnotations, highlight);
+            RefreshSentenceOutline();
         }
-        int[] pages = selection.HasValue ? [first] :
+        int[] pages = selection.HasValue || compareCurrentPage ? [first] :
             [first, .. Enumerable.Range(0, owner.Document.PageCount).Where(page => page != first)];
         int dpi = selection.HasValue ? 600 : owner.State.Dpi;
+        PageRect area = selection ?? PageRect.FullPage;
         OcrProgress.Maximum = pages.Length;
         OcrProgress.Value = 0;
         OcrProgress.IsIndeterminate = pages.Length == 1;
@@ -400,33 +416,57 @@ public sealed partial class MainWindow : Window
             for (int index = 0; index < pages.Length; index++)
             {
                 int page = pages[index];
-                StatusText.Text = $"正在识别第 {page + 1} 页（{index + 1}/{pages.Length}，{dpi} DPI）…";
-                OcrLine[] lines = await ocr.RecognizeAsync(owner.Document, page, selection ?? PageRect.FullPage, dpi, job.Token);
-                if (!ReferenceEquals(session, owner) || !owner.TryApplyOcr(page, lines, selection.HasValue, job.Token))
-                    break;
+                OcrLine[] primaryLines = owner.State.Ocr.GetValueOrDefault(page)?.Automatic ?? [];
+                if (!compareCurrentPage || primaryLines.Length == 0)
+                {
+                    StatusText.Text = $"PaddleOCR 正在识别第 {page + 1} 页（{index + 1}/{pages.Length}，{dpi} DPI）…";
+                    primaryLines = await ocr.RecognizeAsync(owner.Document, page, area, dpi, job.Token);
+                    if (!ReferenceEquals(session, owner) || !owner.TryApplyOcr(page, primaryLines, selection.HasValue, job.Token))
+                        break;
+                    PublishOutlineChange(page);
+                }
+
+                OcrLine[]? alternateLines = null;
+                if (useSurya && comparisonFailure is null)
+                {
+                    StatusText.Text = $"Surya 正在比对第 {page + 1} 页（{index + 1}/{pages.Length}，{dpi} DPI）…";
+                    try
+                    {
+                        alternateLines = await surya.RecognizeAsync(owner.Document, page, area, dpi, job.Token);
+                        if (!ReferenceEquals(session, owner) || !owner.TryApplySurya(page, alternateLines, selection, job.Token))
+                            break;
+                        PublishOutlineChange(page);
+                    }
+                    catch (Exception error) when (!job.IsCancellationRequested && error is not OperationCanceledException)
+                    {
+                        comparisonFailure = error.Message;
+                    }
+                }
                 OcrProgress.Value = index + 1;
+                OcrLine[] shownLines = primaryLines.Length != 0 ? primaryLines : alternateLines ?? [];
                 if (selection.HasValue)
-                    foundSelection = lines.Length > 0;
+                    foundSelection = shownLines.Length > 0;
                 if (page != CurrentPage)
                     continue;
                 if (selection is not null)
                 {
                     publishedSelection = true;
-                    highlight = lines.Select(line => line.Region).ToArray();
+                    highlight = shownLines.Select(line => line.Region).ToArray();
                     inspectorShown = true;
+                    InspectorTabs.SelectedIndex = 0;
                     if (foundSelection && PageCanvas.Tool == PageTool.Select)
                         PageCanvas.Tool = PageTool.Browse;
-                    SetResult(foundSelection ? string.Join(Environment.NewLine, lines.OrderBy(line => line.Region.Bounds.Y)
+                    SetResult(foundSelection ? string.Join(Environment.NewLine, shownLines.OrderBy(line => line.Region.Bounds.Y)
                         .ThenBy(line => line.Region.Bounds.X).Select(line => line.Text)) : null);
+                    RefreshSentenceOutline();
                 }
-                else
-                    ClearSelection();
-                RebuildOverlays();
                 SetControls();
             }
             if (ReferenceEquals(session, owner))
                 StatusText.Text = job.IsCancellationRequested ? "识别已停止，已完成的结果已保留" :
-                    !selection.HasValue ? $"整份识别完成，共 {pages.Length} 页" :
+                    comparisonFailure is not null ? $"PaddleOCR 结果已保留，Surya 比对失败。{comparisonFailure}" :
+                    compareCurrentPage ? "本页双引擎比对完成" :
+                    !selection.HasValue ? $"{(useSurya ? "双引擎识别与比对" : "整份识别")}完成，共 {pages.Length} 页" :
                     foundSelection ? "框选识别完成" : "选区内未识别到文字，可以重新框选";
         }
         catch (Exception error) when (job.IsCancellationRequested || error is OperationCanceledException)
@@ -446,31 +486,39 @@ public sealed partial class MainWindow : Window
                 runningOcr = null;
                 if (selection.HasValue && !publishedSelection && ReferenceEquals(session, owner) && CurrentPage == first)
                 {
+                    selectedSentenceId = previousSentence;
+                    sentenceExpanded = previousExpansion;
                     highlight = previousHighlight;
                     SetResult(previousResult);
-                    PageCanvas.ShowOverlays(CurrentAnnotations, highlight);
+                    RefreshSentenceOutline();
                 }
             }
             SetControls();
+        }
+
+        void PublishOutlineChange(int page)
+        {
+            outlineDirty = true;
+            if (Math.Abs(CurrentPage - page) <= 1 || sentenceOutline?.Entries.Any(entry =>
+                entry.Id == selectedSentenceId && entry.Locations.Any(location => location.Page == page)) == true)
+                RefreshOutlineDuringRecognition();
         }
     }
 
     private void InspectPosition(PagePoint position)
     {
-        OcrSentence? sentence = sentenceMap?.Find(position);
-        highlight = sentence?.Regions ?? [];
-        SetResult(sentence?.Text);
-        if (!inspectorShown && sentence is not null)
+        if (CurrentOutline()?.Find(CurrentPage, position) is { } sentence)
+            SelectSentence(sentence, expand: true);
+        else
         {
-            inspectorShown = true;
-            SetControls();
+            ClearSelection();
+            RefreshSentenceOutline();
         }
-        PageCanvas.ShowOverlays(CurrentAnnotations, highlight);
     }
 
     private void ClearSelection()
     {
-        highlight = [];
+        ClearSentenceSelection();
         SetResult(null);
     }
 
@@ -478,18 +526,15 @@ public sealed partial class MainWindow : Window
     {
         OcrResultText.Text = text;
         bool hasResult = !string.IsNullOrWhiteSpace(text);
+        RegionResult.IsVisible = hasResult;
         OcrResultText.IsVisible = hasResult;
-        ResultPlaceholder.IsVisible = !hasResult;
         CopyResultButton.IsVisible = hasResult;
     }
 
     private void RebuildOverlays()
     {
-        var annotations = CurrentAnnotations;
-        sentenceMap = session?.State.Ocr.TryGetValue(CurrentPage, out PageOcr? page) == true
-            ? SentenceMap.Create(page.VisibleLines()) : null;
-        PageCanvas.ShowOverlays(annotations, highlight);
-        ListAnnotations(annotations);
+        RefreshSentenceOutline();
+        ListAnnotations(CurrentAnnotations);
     }
 
     private void SetControls()
@@ -515,6 +560,8 @@ public sealed partial class MainWindow : Window
             NextButton.IsEnabled = hasDocument && page + 1 < pages;
             PageNumber.IsEnabled = ZoomInButton.IsEnabled = ZoomOutButton.IsEnabled = FitButton.IsEnabled = hasDocument;
             OcrButton.IsEnabled = SelectMode.IsEnabled = DpiChoice.IsEnabled = editable && !hasJob;
+            CompareSurya.IsEnabled = editable && !hasJob;
+            ComparePageButton.IsEnabled = editable && !hasJob && session?.State.Ocr.ContainsKey(page) == true;
             CancelOcrButton.IsVisible = hasJob;
             OcrButton.IsVisible = !hasJob;
             OcrProgress.IsVisible = hasJob;
@@ -533,8 +580,8 @@ public sealed partial class MainWindow : Window
                 session?.ProjectPath is { } project ? Path.GetFileName(project) : "PDF 文档";
             PageOcr? pageOcr = session?.State.Ocr.GetValueOrDefault(page);
             OcrPageState.Text = hasJob ? "识别中" : pageOcr is null ? "本页未识别" :
+                pageOcr.Surya is not null ? (pageOcr.SuryaCoverage is null ? "本页已比对" : "部分区域已比对") :
                 pageOcr.Automatic.Length + pageOcr.Manual.Length > 0 ? "本页有识别结果" : "本页未找到文字";
-            ResultPlaceholder.Text = pageOcr is null ? "识别整份 PDF，或用左侧工具框选文字。" : "点击页面上的文字查看原句。";
         }
         finally
         {
@@ -610,6 +657,7 @@ public sealed partial class MainWindow : Window
         session = null;
         PageCanvas.ShowImage(null);
         await worker.DisposeAsync();
+        await suryaWorker.DisposeAsync();
         canClose = true;
         Close();
     }

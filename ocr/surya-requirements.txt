@@ -1,0 +1,4 @@
+# Later line-level releases have a word box regression (datalab-to/surya#450).
+surya-ocr==0.14.7
+torch==2.7.1
+transformers==4.53.3

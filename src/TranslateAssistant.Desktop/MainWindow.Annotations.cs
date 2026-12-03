@@ -112,7 +112,7 @@ public sealed partial class MainWindow
             Content = description, Classes = { "quiet" }, Padding = new Thickness(3, 4),
             HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch
         };
-        locate.Click += (_, _) => RevealAnnotation(location);
+        locate.Click += (_, _) => RevealPagePoint(location);
         ToolTip.SetTip(locate, $"在页面中定位\n{label}");
         var remove = new Button { Content = "删除", Classes = { "quiet" }, Padding = new Thickness(6, 4) };
         remove.Click += (_, _) => RemoveAnnotation(id);
@@ -136,7 +136,7 @@ public sealed partial class MainWindow
             Padding = new Thickness(8, 5), Child = row });
     }
 
-    private void RevealAnnotation(PagePoint location)
+    private void RevealPagePoint(PagePoint location)
     {
         var page = new Point(location.X * PageCanvas.Bounds.Width, location.Y * PageCanvas.Bounds.Height);
         Point? point = PageCanvas.TranslatePoint(page, PageScroll);

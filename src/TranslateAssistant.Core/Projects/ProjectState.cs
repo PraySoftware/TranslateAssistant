@@ -9,20 +9,28 @@ public sealed record InkAnnotation(Guid Id, PagePoint[] Points, double Width = .
     public const double DefaultWidth = .0034;
 }
 
+public sealed record SentenceEdit(int Page, PageQuad Anchor, string? OriginalText, string? Translation,
+    string? OriginalRecognition = null, IReadOnlyList<SentenceLocation>? Locations = null);
+
 public sealed record PageAnnotations(TextAnnotation[] Text, InkAnnotation[] Ink)
 {
     public static PageAnnotations Empty { get; } = new([], []);
 }
 
 public sealed record ProjectState(string OriginalName, int CurrentPage, double Zoom, bool FitToWindow, int Dpi,
-    Dictionary<int, PageOcr> Ocr, Dictionary<int, PageAnnotations> Annotations)
+    Dictionary<int, PageOcr> Ocr, Dictionary<int, PageAnnotations> Annotations,
+    Dictionary<string, SentenceEdit>? SentenceEdits = null)
 {
     public const double MinZoom = .15;
     public const double MaxZoom = 8;
 
     public static ProjectState Create(string originalName) => new(originalName, 0, 1, true, 300, [], []);
 
-    public ProjectState Snapshot() => this with { Ocr = new(Ocr), Annotations = new(Annotations) };
+    public ProjectState Snapshot() => this with
+    {
+        Ocr = new(Ocr), Annotations = new(Annotations),
+        SentenceEdits = SentenceEdits is null ? null : new(SentenceEdits)
+    };
 
     public void Validate(int pageCount)
     {
@@ -41,10 +49,18 @@ public sealed record ProjectState(string OriginalName, int CurrentPage, double Z
 
         foreach (PageOcr page in Ocr.Values)
         {
-            if (page is null || page.Automatic.Concat(page.Manual).Any(line => line is null || !ValidQuad(line.Region) ||
-                line.Words.Any(word => word is null || !ValidQuad(word.Region))))
+            if (page is null || page.Automatic.Concat(page.Manual).Concat(page.Surya ?? []).Any(line =>
+                line is null || !ValidQuad(line.Region) || line.Words.Any(word => word is null || !ValidQuad(word.Region))) ||
+                page.SuryaCoverage?.Any(area => !ValidPoint(new(area.X, area.Y)) ||
+                    !ValidPoint(new(area.Right, area.Bottom)) || area.Width <= 0 || area.Height <= 0) == true)
                 throw new InvalidDataException("工程中含有无效的 OCR 坐标。");
         }
+
+        if (SentenceEdits?.Any(item => string.IsNullOrWhiteSpace(item.Key) || item.Value is null ||
+            !ValidPage(item.Value.Page) || !ValidQuad(item.Value.Anchor) ||
+            item.Value.Locations?.Any(location => location is null || !ValidPage(location.Page) ||
+                location.Regions.Count == 0 || location.Regions.Any(region => !ValidQuad(region))) == true) == true)
+            throw new InvalidDataException("工程中含有无效的句子校订位置。");
 
         bool ValidPage(int page) => page >= 0 && page < pageCount;
         static bool ValidPoint(PagePoint point) => point.X is >= 0 and <= 1 && point.Y is >= 0 and <= 1;

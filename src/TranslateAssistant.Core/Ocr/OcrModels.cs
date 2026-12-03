@@ -29,7 +29,7 @@ public sealed record OcrWord(string Text, PageQuad Region);
 
 public sealed record OcrLine(string Text, PageQuad Region, double Score, OcrWord[] Words, bool IsManual = false);
 
-public sealed record PageOcr(OcrLine[] Automatic, OcrLine[] Manual)
+public sealed record PageOcr(OcrLine[] Automatic, OcrLine[] Manual, OcrLine[]? Surya = null, PageRect[]? SuryaCoverage = null)
 {
     public static PageOcr Empty { get; } = new([], []);
 
@@ -39,8 +39,35 @@ public sealed record PageOcr(OcrLine[] Automatic, OcrLine[] Manual)
         return this with { Manual = [.. Manual.Where(old => !newer.Any(line => Covers(line, old))), .. newer] };
     }
 
-    public IReadOnlyList<OcrLine> VisibleLines() =>
+    internal IReadOnlyList<OcrLine> PaddleLines() =>
         [.. Automatic.Where(old => !Manual.Any(line => Covers(line, old))), .. Manual];
+
+    public IReadOnlyList<OcrLine> VisibleLines()
+    {
+        IReadOnlyList<OcrLine> paddle = PaddleLines();
+        if (Surya is null)
+            return paddle;
+        PageRect[] covered = paddle.Select(line => line.Region.Bounds).ToArray();
+        return [.. paddle, .. Surya.SelectMany(line => OcrComparison.UnmatchedFragments(line, covered))];
+    }
+
+    public PageOcr WithSurya(OcrLine[] lines, PageRect? selection)
+    {
+        if (selection is not { } area)
+            return this with { Surya = lines, SuryaCoverage = null };
+
+        OcrLine[] previous = Surya ?? [];
+        OcrLine[] kept = previous.Where(line => area.Intersect(line.Region.Bounds).Area < line.Region.Bounds.Area * .80 &&
+            !lines.Any(newer => Covers(newer, line))).ToArray();
+        PageRect[]? coverage = Surya switch
+        {
+            null => [area],
+            _ when SuryaCoverage is null => null,
+            _ when SuryaCoverage.Any(old => old.Intersect(area).Area >= area.Area * .99) => SuryaCoverage,
+            _ => [.. SuryaCoverage.Where(old => old.Intersect(area).Area < old.Area * .99), area]
+        };
+        return this with { Surya = [.. kept, .. lines], SuryaCoverage = coverage };
+    }
 
     private static bool Covers(OcrLine replacement, OcrLine old)
     {

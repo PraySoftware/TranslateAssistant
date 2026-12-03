@@ -4,6 +4,36 @@ namespace TranslateAssistant.Core.Ocr;
 
 internal static class OcrLineLayout
 {
+    public static IEnumerable<List<OcrLine>> GroupBlocks(IEnumerable<OcrLine> lines)
+    {
+        var blocks = new List<List<OcrLine>>();
+        foreach (OcrLine line in lines.OrderBy(line => line.Region.Bounds.Y).ThenBy(line => line.Region.Bounds.X))
+        {
+            List<OcrLine>? block = blocks.Where(block => CanFollow(block[^1], line))
+                .MinBy(block => Math.Abs(block[^1].Region.Bounds.X - line.Region.Bounds.X));
+            if (block is null)
+                blocks.Add([line]);
+            else
+                block.Add(line);
+        }
+        return blocks;
+    }
+
+    private static bool CanFollow(OcrLine previous, OcrLine next)
+    {
+        PageRect a = previous.Region.Bounds;
+        PageRect b = next.Region.Bounds;
+        double height = Math.Max(a.Height, b.Height);
+        double verticalGap = b.Y - a.Bottom;
+        double sharedWidth = Math.Min(a.Right, b.Right) - Math.Max(a.X, b.X);
+        return b.Y - a.Y >= height * .55 && verticalGap <= height * 1.1 &&
+            sharedWidth >= Math.Min(a.Width, b.Width) * .60 && Math.Abs(a.X - b.X) <= .065 &&
+            !(char.IsUpper(next.Text.TrimStart()[0]) && IsCapitalHeading(previous.Text));
+    }
+
+    private static bool IsCapitalHeading(string text) => text.Length <= 74 &&
+        text.Count(char.IsUpper) >= 2 && text.All(character => !char.IsLetter(character) || char.IsUpper(character));
+
     public static IEnumerable<OcrLine> JoinRowFragments(IEnumerable<OcrLine> lines)
     {
         var rows = new List<List<OcrLine>>();
@@ -71,5 +101,5 @@ internal static class OcrLineLayout
         destination.Append(text);
     }
 
-    private static bool IsCjk(char value) => value is >= '\u2e80' and <= '\u9fff' or >= '\uf900' and <= '\ufaff';
+    public static bool IsCjk(char value) => value is >= '\u2e80' and <= '\u9fff' or >= '\uf900' and <= '\ufaff';
 }

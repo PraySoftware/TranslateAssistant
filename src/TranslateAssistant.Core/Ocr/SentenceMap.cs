@@ -14,51 +14,18 @@ public sealed class SentenceMap
     {
         var sentences = new List<OcrSentence>();
         foreach (var source in lines.Where(line => !string.IsNullOrWhiteSpace(line.Text)).GroupBy(line => line.IsManual))
-        {
-            var blocks = new List<List<OcrLine>>();
-            foreach (OcrLine line in OcrLineLayout.JoinRowFragments(source).OrderBy(line => line.Region.Bounds.Y).ThenBy(line => line.Region.Bounds.X))
-            {
-                List<OcrLine>? block = blocks.Where(block => CanFollow(block[^1], line))
-                    .MinBy(block => Math.Abs(block[^1].Region.Bounds.X - line.Region.Bounds.X));
-                if (block is null)
-                    blocks.Add([line]);
-                else
-                    block.Add(line);
-            }
-            foreach (List<OcrLine> block in blocks)
+            foreach (List<OcrLine> block in OcrLineLayout.GroupBlocks(OcrLineLayout.JoinRowFragments(source)))
                 AddSentences(block, sentences, source.Key);
-        }
         return new SentenceMap([.. sentences.OrderByDescending(sentence => sentence.IsManual)]);
     }
 
     public OcrSentence? Find(PagePoint point) => sentences.FirstOrDefault(sentence =>
         sentence.Regions.Any(region => region.Contains(point)));
 
-    private static bool CanFollow(OcrLine previous, OcrLine next)
-    {
-        PageRect a = previous.Region.Bounds;
-        PageRect b = next.Region.Bounds;
-        double height = Math.Max(a.Height, b.Height);
-        double verticalGap = b.Y - a.Bottom;
-        double sharedWidth = Math.Min(a.Right, b.Right) - Math.Max(a.X, b.X);
-        return b.Y - a.Y >= height * .55 && verticalGap <= height * 1.1 &&
-            sharedWidth >= Math.Min(a.Width, b.Width) * .60 && Math.Abs(a.X - b.X) <= .065;
-    }
-
     private static void AddSentences(List<OcrLine> block, List<OcrSentence> output, bool manual)
     {
-        var combined = new StringBuilder();
-        var spans = new List<LineSpan>();
-        foreach (OcrLine line in block)
-        {
-            string text = line.Text.Trim();
-            OcrLineLayout.AppendText(combined, text);
-            int start = combined.Length - text.Length;
-            spans.Add(new LineSpan(line, text, start, RegionsForWords(text, line.Words)));
-        }
-
+        (string paragraph, LineSpan[] spans) = BuildParagraph(block);
         var fallback = new HashSet<int>();
-        string paragraph = combined.ToString();
         foreach ((int start, int end, bool complete) in Segments(paragraph))
         {
             var regions = new List<PageQuad>();
@@ -95,7 +62,20 @@ public sealed class SentenceMap
             output.Add(new OcrSentence(span.Text, [span.Line.Region], manual));
     }
 
-    private static bool CoversLetters(string text, int start, int end, WordSpan[] words)
+    internal static (string Text, LineSpan[] Lines) BuildParagraph(IEnumerable<OcrLine> block)
+    {
+        var combined = new StringBuilder();
+        var spans = new List<LineSpan>();
+        foreach (OcrLine line in block)
+        {
+            string text = line.Text.Trim();
+            OcrLineLayout.AppendText(combined, text);
+            spans.Add(new LineSpan(line, text, combined.Length - text.Length, RegionsForWords(text, line.Words)));
+        }
+        return (combined.ToString(), [.. spans]);
+    }
+
+    internal static bool CoversLetters(string text, int start, int end, WordSpan[] words)
     {
         for (int position = start; position < end; position++)
         {
@@ -105,7 +85,7 @@ public sealed class SentenceMap
         return true;
     }
 
-    private static WordSpan[] RegionsForWords(string text, OcrWord[] words)
+    internal static WordSpan[] RegionsForWords(string text, OcrWord[] words)
     {
         var spans = new List<WordSpan>();
         int cursor = 0;
@@ -121,7 +101,7 @@ public sealed class SentenceMap
         return [.. spans];
     }
 
-    private static IEnumerable<(int Start, int End, bool Complete)> Segments(string text)
+    internal static IEnumerable<(int Start, int End, bool Complete)> Segments(string text)
     {
         int start = 0;
         for (int position = 0; position < text.Length; position++)
@@ -131,7 +111,9 @@ public sealed class SentenceMap
                 continue;
             int end = position + 1;
             if (value == '.' && end < text.Length && !char.IsWhiteSpace(text[end]) &&
-                !".?!\"')]}”’」』".Contains(text[end]))
+                !OcrLineLayout.IsCjk(text[end]) && !".?!\"')]}”’」』".Contains(text[end]))
+                continue;
+            if (value == '.' && IsAbbreviation(text, start, position))
                 continue;
             while (end < text.Length && "。！？?!．.\"')]}”’」』".Contains(text[end]))
                 end++;
@@ -146,6 +128,24 @@ public sealed class SentenceMap
             yield return (start, text.Length, false);
     }
 
-    private sealed record LineSpan(OcrLine Line, string Text, int Start, WordSpan[] Words);
-    private readonly record struct WordSpan(int Start, int End, PageQuad Region);
+    private static bool IsAbbreviation(string text, int sentenceStart, int period)
+    {
+        int next = period + 1;
+        while (next < text.Length && char.IsWhiteSpace(text[next]))
+            next++;
+        if (next == text.Length || !char.IsLetterOrDigit(text[next]))
+            return false;
+
+        int wordStart = period;
+        while (wordStart > sentenceStart && (char.IsLetter(text[wordStart - 1]) || text[wordStart - 1] == '.'))
+            wordStart--;
+        return text[wordStart..period].ToLowerInvariant() is "mr" or "mrs" or "ms" or "dr" or "prof" or "e.g" or "i.e" or "fig";
+    }
+
+    internal sealed record LineSpan(OcrLine Line, string Text, int Start, WordSpan[] Words)
+    {
+        public int End => Start + Text.Length;
+    }
+
+    internal readonly record struct WordSpan(int Start, int End, PageQuad Region);
 }

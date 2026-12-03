@@ -16,6 +16,8 @@ public sealed class PageSurface : Control
 {
     private static readonly IBrush Highlight = new SolidColorBrush(Color.FromArgb(67, 145, 109, 223));
     private static readonly IBrush SelectionOutline = new SolidColorBrush(Color.Parse("#7959BD"));
+    private static readonly IBrush DifferenceFill = new SolidColorBrush(Color.FromArgb(53, 208, 45, 63));
+    private static readonly IBrush DifferenceOutline = new SolidColorBrush(Color.Parse("#C62D45"));
     private static readonly IBrush Ink = new SolidColorBrush(Color.Parse("#B63354"));
     private static readonly IBrush Note = new SolidColorBrush(Color.FromArgb(235, 255, 246, 193));
     private static readonly Cursor Crosshair = new(StandardCursorType.Cross);
@@ -23,6 +25,7 @@ public sealed class PageSurface : Control
     private WriteableBitmap? bitmap;
     private PageAnnotations annotations = PageAnnotations.Empty;
     private IReadOnlyList<PageQuad> highlights = [];
+    private IReadOnlyList<PageQuad> disagreements = [];
     private PageTool tool;
     private PagePoint? dragStart;
     private PagePoint? dragEnd;
@@ -61,6 +64,12 @@ public sealed class PageSurface : Control
         InvalidateVisual();
     }
 
+    public void ShowDisagreements(IReadOnlyList<PageQuad> regions)
+    {
+        disagreements = regions;
+        InvalidateVisual();
+    }
+
     public TextAnnotation? FindText(PagePoint point)
     {
         Point screen = ToScreen(point);
@@ -75,19 +84,10 @@ public sealed class PageSurface : Control
         if (bitmap is not null)
             context.DrawImage(bitmap, new Rect(bitmap.Size), box);
 
-        foreach (PageQuad region in highlights)
-        {
-            var shape = new StreamGeometry();
-            using (StreamGeometryContext geometry = shape.Open())
-            {
-                geometry.BeginFigure(ToScreen(region.A), isFilled: true);
-                geometry.LineTo(ToScreen(region.B));
-                geometry.LineTo(ToScreen(region.C));
-                geometry.LineTo(ToScreen(region.D));
-                geometry.EndFigure(isClosed: true);
-            }
-            context.DrawGeometry(Highlight, new Pen(SelectionOutline, 1), shape);
-        }
+        foreach (PageQuad region in disagreements)
+            DrawRegion(context, region, DifferenceFill, DifferenceOutline, highlights.Contains(region) ? 2 : 1);
+        foreach (PageQuad region in highlights.Where(region => !disagreements.Contains(region)))
+            DrawRegion(context, region, Highlight, SelectionOutline, 1);
 
         foreach (InkAnnotation item in annotations.Ink)
             DrawInk(context, item.Points, item.Width);
@@ -107,6 +107,20 @@ public sealed class PageSurface : Control
                 selection.Width * Bounds.Width, selection.Height * Bounds.Height);
             context.DrawRectangle(Highlight, new Pen(SelectionOutline, 1.5), rect);
         }
+    }
+
+    private void DrawRegion(DrawingContext context, PageQuad region, IBrush fill, IBrush outline, double width)
+    {
+        var shape = new StreamGeometry();
+        using (StreamGeometryContext geometry = shape.Open())
+        {
+            geometry.BeginFigure(ToScreen(region.A), isFilled: true);
+            geometry.LineTo(ToScreen(region.B));
+            geometry.LineTo(ToScreen(region.C));
+            geometry.LineTo(ToScreen(region.D));
+            geometry.EndFigure(isClosed: true);
+        }
+        context.DrawGeometry(fill, new Pen(outline, width), shape);
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)

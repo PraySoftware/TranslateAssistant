@@ -61,6 +61,15 @@
       <Setter Property="Foreground" Value="#2C253C" />
       <Setter Property="FontSize" Value="15" />
     </Style>
+    <Style Selector="TabItem.inspectorTab">
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Padding" Value="10,7" />
+      <Setter Property="Foreground" Value="#746B85" />
+    </Style>
+    <Style Selector="TabItem.inspectorTab:selected">
+      <Setter Property="Foreground" Value="#6545B1" />
+    </Style>
   </Window.Styles>
 
   <Grid RowDefinitions="62,*,30">
@@ -167,10 +176,10 @@
         </Border>
       </Grid>
 
-      <Border Grid.Column="2" Name="Inspector" Width="320" Background="#FFFFFF"
+      <Border Grid.Column="2" Name="Inspector" Width="348" Background="#FFFFFF"
               BorderBrush="#E7E2EE" BorderThickness="1,0,0,0">
-        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-          <StackPanel Margin="18,20,18,16" Spacing="10">
+        <Grid RowDefinitions="Auto,*">
+          <StackPanel Margin="16,17,16,8" Spacing="8">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
               <TextBlock Text="文字识别" Classes="readerLabel" VerticalAlignment="Center" />
               <TextBlock Grid.Column="1" Name="OcrPageState" Foreground="#746B85" FontSize="11" VerticalAlignment="Center" />
@@ -187,31 +196,52 @@
                 <ComboBoxItem Content="600 DPI" />
               </ComboBox>
             </Grid>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+              <CheckBox Name="CompareSurya" Content="同时比对 Surya" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Name="ComparePageButton" Classes="quiet" Content="比对本页"
+                      ToolTip.Tip="用 Surya 比对本页已有识别结果" Click="ComparePageClicked" />
+            </Grid>
             <ProgressBar Name="OcrProgress" Foreground="#6545B1" Height="4" IsVisible="False" />
-            <Border Background="#F7F4FC" CornerRadius="11" Padding="12">
+            <Border Name="RegionResult" IsVisible="False" Background="#F7F4FC" CornerRadius="11" Padding="12">
               <StackPanel Spacing="8">
                 <Grid ColumnDefinitions="*,Auto">
-                  <TextBlock Text="识别结果" FontSize="12" FontWeight="SemiBold" Foreground="#503B7C" VerticalAlignment="Center" />
+                  <TextBlock Text="框选结果" FontSize="12" FontWeight="SemiBold" Foreground="#503B7C" VerticalAlignment="Center" />
                   <Button Grid.Column="1" Name="CopyResultButton" Classes="quiet" Padding="8,4"
                           Content="复制" Click="CopyResultClicked" />
                 </Grid>
-                <TextBlock Name="ResultPlaceholder" Text="点击页面文字查看识别结果。" Foreground="#746B85"
-                           TextWrapping="Wrap" FontSize="13" />
                 <TextBox Name="OcrResultText" IsVisible="False" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
                          Background="Transparent" Foreground="#292438" BorderThickness="0" Padding="0"
-                         FontSize="15" MaxHeight="240" MinHeight="0"
+                         FontSize="14" MaxHeight="108" MinHeight="0"
                          VerticalContentAlignment="Top" ScrollViewer.VerticalScrollBarVisibility="Auto" />
               </StackPanel>
             </Border>
-
-            <Border Height="1" Background="#ECE7F1" Margin="0,8" />
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <TextBlock Text="本页批注" Classes="readerLabel" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="1" Name="AnnotationCount" Foreground="#746B85" FontSize="12" VerticalAlignment="Center" />
-            </Grid>
-            <StackPanel Name="AnnotationList" Spacing="7" Margin="0,3,0,0" />
           </StackPanel>
-        </ScrollViewer>
+          <TabControl Grid.Row="1" Name="InspectorTabs" SelectedIndex="0" Margin="14,0,14,8" Padding="0">
+            <TabItem Classes="inspectorTab" Header="句子大纲">
+              <Grid RowDefinitions="Auto,*" Margin="0,9,0,0" RowSpacing="8">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Name="OutlineTitle" Classes="readerLabel" Text="本页大纲" VerticalAlignment="Center" />
+                  <Button Grid.Column="1" Name="OutlineReturn" Classes="quiet" IsVisible="False"
+                          Content="回到本页" Click="ReturnToOutlineClicked" />
+                </Grid>
+                <ScrollViewer Grid.Row="1" Name="OutlineScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                  <StackPanel Name="OutlineList" Spacing="7" Margin="0,0,3,6" />
+                </ScrollViewer>
+              </Grid>
+            </TabItem>
+            <TabItem Classes="inspectorTab" Header="批注">
+              <Grid RowDefinitions="Auto,*" Margin="0,9,0,0" RowSpacing="8">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <TextBlock Text="本页批注" Classes="readerLabel" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Name="AnnotationCount" Foreground="#746B85" FontSize="12" VerticalAlignment="Center" />
+                </Grid>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                  <StackPanel Name="AnnotationList" Spacing="7" Margin="0,0,3,6" />
+                </ScrollViewer>
+              </Grid>
+            </TabItem>
+          </TabControl>
+        </Grid>
       </Border>
     </Grid>
 

@@ -1,15 +1,65 @@
+import io
 import json
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+
+from ocr import surya_worker
 
 
 WORKER = Path(__file__).resolve().parents[1] / "ocr" / "surya_worker.py"
 
 
 class SuryaWorkerTests(unittest.TestCase):
+    def test_startup_replaces_truncated_weights_and_preserves_other_models(self):
+        import numpy as np
+        import requests
+        from safetensors import safe_open
+        from safetensors.numpy import save
+        from surya.settings import settings
+
+        valid = save({"test": np.array([42], dtype=np.int32)})
+        with tempfile.TemporaryDirectory() as directory:
+            cache = Path(directory)
+            detector_path = cache / "text_detection/v1/model.safetensors"
+            recognizer_path = cache / "text_recognition/v2/model.safetensors"
+            for path, weights in ((detector_path, valid[:-1]), (recognizer_path, valid)):
+                path.parent.mkdir(parents=True)
+                path.write_bytes(weights)
+                (path.parent / "manifest.json").write_text('{"files":["model.safetensors"]}', encoding="utf-8")
+            def response_with(weights):
+                response = requests.Response()
+                response.status_code = 200
+                response.raw = io.BytesIO(weights)
+                return response
+
+            def load(path):
+                with safe_open(path, framework="numpy") as weights:
+                    return weights.get_tensor("test").item()
+
+            with (
+                patch.object(settings, "MODEL_CACHE_DIR", directory),
+                patch.object(settings, "DETECTOR_MODEL_CHECKPOINT", "s3://text_detection/v1"),
+                patch.object(settings, "RECOGNITION_MODEL_CHECKPOINT", "s3://text_recognition/v2"),
+                patch("surya.detection.DetectionPredictor", lambda: load(detector_path)),
+                patch("surya.recognition.RecognitionPredictor", lambda: load(recognizer_path)),
+                patch("requests.get", side_effect=[response_with(valid[:-1]), response_with(valid)]) as download,
+            ):
+                with self.assertRaisesRegex(RuntimeError, "Surya 模型权重修复失败"):
+                    surya_worker.create_engine()
+                self.assertEqual(valid[:-1], detector_path.read_bytes())
+                self.assertEqual([], list(detector_path.parent.glob(".repair-*")))
+                self.assertEqual((42, 42), surya_worker.create_engine())
+                self.assertEqual((42, 42), surya_worker.create_engine())
+
+            self.assertEqual(valid, detector_path.read_bytes())
+            self.assertEqual(valid, recognizer_path.read_bytes())
+            self.assertEqual(2, download.call_count)
+            self.assertTrue(all(call.args[0].endswith("/text_detection/v1/model.safetensors") for call in download.call_args_list))
+
     def test_worker_recognizes_bitmap_and_preserves_word_positions(self):
         from PIL import Image, ImageDraw, ImageFont
 

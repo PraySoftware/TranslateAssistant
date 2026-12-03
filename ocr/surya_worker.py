@@ -3,6 +3,8 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 
 FORMATTING_TAGS = re.compile(r"</?(?:b|i|u|del|mark|sub|sup|small|code)>|<br\s*/?>")
@@ -13,8 +15,67 @@ def create_engine():
     os.environ.setdefault("DISABLE_TQDM", "true")
     from surya.detection import DetectionPredictor
     from surya.recognition import RecognitionPredictor
+    from surya.settings import settings
 
-    return DetectionPredictor(), RecognitionPredictor()
+    return (
+        load_predictor(DetectionPredictor, settings.DETECTOR_MODEL_CHECKPOINT),
+        load_predictor(RecognitionPredictor, settings.RECOGNITION_MODEL_CHECKPOINT),
+    )
+
+
+def load_predictor(predictor, checkpoint):
+    from safetensors import SafetensorError, safe_open
+    from surya.common.s3 import S3DownloaderMixin, join_urls
+    from surya.settings import settings
+
+    try:
+        return predictor()
+    except SafetensorError:
+        if not checkpoint.startswith(S3DownloaderMixin.s3_prefix):
+            raise
+
+        weights = Path(S3DownloaderMixin.get_local_path(checkpoint)) / "model.safetensors"
+        if not weights.is_file():
+            raise
+
+        # Surya 0.14 accepts a cached model if its manifest lists existing files.
+        # A failed load can leave the same truncated weights in use on every retry.
+        try:
+            with safe_open(weights, framework="pt"):
+                pass
+        except SafetensorError:
+            model_path = checkpoint.removeprefix(S3DownloaderMixin.s3_prefix)
+            url = join_urls(settings.S3_BASE_URL, f"{model_path}/{weights.name}")
+            try:
+                replace_damaged_weights(weights, url)
+            except (OSError, SafetensorError) as error:
+                raise RuntimeError("Surya 模型权重修复失败，请检查网络连接和可用磁盘空间后重试。") from error
+
+    return predictor()
+
+
+def replace_damaged_weights(weights, url):
+    import requests
+    from safetensors import safe_open
+
+    with TemporaryDirectory(prefix=".repair-", dir=weights.parent) as directory:
+        download = Path(directory) / weights.name
+        with requests.get(url, stream=True, timeout=(20, 60), headers={"Cache-Control": "no-cache"}) as response:
+            response.raise_for_status()
+            if response.status_code != 200:
+                raise OSError(f"Incomplete model download (HTTP {response.status_code})")
+            with download.open("wb") as output:
+                for chunk in response.iter_content(chunk_size=1024 * 1024):
+                    output.write(chunk)
+
+        with safe_open(download, framework="pt"):
+            pass
+        try:
+            download.replace(weights)
+        except PermissionError:
+            # On Windows another worker may have repaired and opened the file first.
+            with safe_open(weights, framework="pt"):
+                pass
 
 
 def recognize(engine, image_path):

@@ -28,6 +28,98 @@ public sealed class DocumentSession : IDisposable
     public CancellationToken Lifetime { get; }
     public bool IsDirty => revision != savedRevision;
 
+    public bool HasConfirmedTranslations
+    {
+        get
+        {
+            lock (gate)
+                return State.SentenceEdits?.Values.Any(edit => !string.IsNullOrWhiteSpace(edit.Translation)) == true;
+        }
+    }
+
+    public byte[] BuildConfirmedTranslationExport()
+    {
+        ProjectState snapshot;
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            snapshot = State.Snapshot();
+        }
+        if (snapshot.SentenceEdits is not { Count: > 0 } edits)
+            return [];
+
+        var outlineByPage = SentenceOutline.Create(snapshot.Ocr).Entries.GroupBy(entry => entry.Page)
+            .ToDictionary(group => group.Key, group => group.ToArray());
+        var editsByPage = edits.ToLookup(pair => pair.Value.Page);
+        var represented = new HashSet<string>(StringComparer.Ordinal);
+        var selected = new HashSet<string>(StringComparer.Ordinal);
+        var superseded = new HashSet<string>(StringComparer.Ordinal);
+        var paragraphs = new List<TranslationParagraph>();
+
+        foreach ((int page, SentenceOutlineEntry[] entries) in outlineByPage)
+        {
+            for (int i = 0; i < entries.Length; i++)
+            {
+                SentenceOutlineEntry entry = entries[i];
+                EditMatch[] matches = FindSentenceEdits(entry, entry.Locations.Select(location => location.Page)
+                    .Distinct().SelectMany(locationPage => editsByPage[locationPage]));
+                represented.UnionWith(matches.Select(match => match.Key));
+                EditMatch? translation = matches.FirstOrDefault() is { WholeSentence: true } whole ? whole :
+                    matches.FirstOrDefault(match => !string.IsNullOrWhiteSpace(match.Edit.Translation));
+                if (translation?.Edit.Translation is { } text && !string.IsNullOrWhiteSpace(text) && selected.Add(translation.Key))
+                    paragraphs.Add(new TranslationParagraph(page, i * 2 + 1, entry.Locations[0].Regions[0].Bounds, translation.Key, text));
+            }
+        }
+
+        // A confirmed whole sentence replaces its saved fragments even if a later OCR run no longer joins them.
+        foreach ((string key, SentenceEdit edit) in edits.Where(pair => !represented.Contains(pair.Key) &&
+            !string.IsNullOrWhiteSpace(pair.Value.Translation)).OrderByDescending(pair => pair.Value.Locations?.Count ?? 1))
+        {
+            if (superseded.Contains(key))
+                continue;
+            if (edit.Locations is { Count: > 1 } locations)
+                foreach (var child in locations.Select(location => location.Page).Distinct().SelectMany(page => editsByPage[page]))
+                {
+                    if (IsSavedFragment(child.Value, locations))
+                        superseded.Add(child.Key);
+                }
+
+            PageRect anchor = edit.Anchor.Bounds;
+            int position = FindTranslationPosition(anchor, outlineByPage.GetValueOrDefault(edit.Page, []));
+            paragraphs.Add(new TranslationParagraph(edit.Page, position, anchor, key, edit.Translation!));
+        }
+
+        return Encoding.UTF8.GetBytes(string.Join("\n\n", paragraphs.Where(paragraph => !superseded.Contains(paragraph.Key))
+            .OrderBy(paragraph => paragraph.Page).ThenBy(paragraph => paragraph.Position).ThenBy(paragraph => paragraph.Anchor.Y)
+            .ThenBy(paragraph => paragraph.Anchor.X).ThenBy(paragraph => paragraph.Key, StringComparer.Ordinal)
+            .Select(paragraph => paragraph.Text)));
+    }
+
+    private static bool IsSavedFragment(SentenceEdit edit, IReadOnlyList<SentenceLocation> locations) =>
+        edit.Locations is { Count: > 0 } saved
+            ? saved.Count < locations.Count && saved.All(location => LocationOverlap(location, locations) >= .79)
+            : locations.Any(location => location.Page == edit.Page && location.Regions.Any(region =>
+                BoundsOverlap(region.Bounds, edit.Anchor.Bounds) >= .79));
+
+    private static int FindTranslationPosition(PageRect anchor, SentenceOutlineEntry[] entries)
+    {
+        if (entries.Length == 0)
+            return 0;
+        int nearest = Enumerable.Range(0, entries.Length).MinBy(index =>
+        {
+            PageRect other = entries[index].Locations[0].Regions[0].Bounds;
+            double gap = Math.Max(0, Math.Max(anchor.X - other.Right, other.X - anchor.Right));
+            return (gap, Math.Abs(anchor.Y - other.Y), Math.Abs(anchor.X - other.X));
+        });
+        PageRect neighbor = entries[nearest].Locations[0].Regions[0].Bounds;
+        bool sameRow = Math.Min(anchor.Bottom, neighbor.Bottom) - Math.Max(anchor.Y, neighbor.Y) >=
+            Math.Min(anchor.Height, neighbor.Height) * .5;
+        bool before = sameRow ? anchor.X < neighbor.X : anchor.Y < neighbor.Y;
+        return nearest * 2 + (before ? 0 : 2);
+    }
+
+    private sealed record TranslationParagraph(int Page, int Position, PageRect Anchor, string Key, string Text);
+
     public static async Task<DocumentSession> ImportAsync(Stream input, string name, CancellationToken token = default)
     {
         DirectoryInfo directory = Directory.CreateTempSubdirectory("translate-assistant-pdf-");
@@ -142,11 +234,11 @@ public sealed class DocumentSession : IDisposable
         }
     }
 
-    private EditMatch[] FindSentenceEdits(SentenceOutlineEntry sentence)
-    {
-        if (State.SentenceEdits is not { } edits)
-            return [];
+    private EditMatch[] FindSentenceEdits(SentenceOutlineEntry sentence) =>
+        State.SentenceEdits is { } edits ? FindSentenceEdits(sentence, edits) : [];
 
+    private static EditMatch[] FindSentenceEdits(SentenceOutlineEntry sentence, IEnumerable<KeyValuePair<string, SentenceEdit>> edits)
+    {
         var matches = new List<EditMatch>();
         foreach ((string key, SentenceEdit edit) in edits)
         {

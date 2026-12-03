@@ -55,12 +55,16 @@ def serve(protocol):
     engine = None
     for raw in sys.stdin.buffer:
         try:
-            image_path = json.loads(raw)["path"]
-            if not isinstance(image_path, str) or not image_path:
-                raise ValueError("path must be a non-empty string")
+            request = json.loads(raw)
+            prepare = request.get("command") == "prepare"
+            if not prepare:
+                image_path = request["path"]
+                if not isinstance(image_path, str) or not image_path:
+                    raise ValueError("path must be a non-empty string")
             if engine is None:
                 engine = create_engine()
-            response = json.dumps(recognize(engine, image_path), ensure_ascii=False, allow_nan=False)
+            reply = {"ready": True} if prepare else recognize(engine, image_path)
+            response = json.dumps(reply, ensure_ascii=False, allow_nan=False)
         except Exception as error:
             response = json.dumps({"error": str(error) or type(error).__name__}, ensure_ascii=False)
         print(response, file=protocol, flush=True)

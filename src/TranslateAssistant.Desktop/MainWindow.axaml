@@ -140,6 +140,10 @@
       <Setter Property="CornerRadius" Value="7" />
       <Setter Property="Padding" Value="2" />
     </Style>
+    <Style Selector="ProgressBar.startupProgress">
+      <Setter Property="Foreground" Value="{StaticResource ReaderAccent}" />
+      <Setter Property="Height" Value="3" />
+    </Style>
     <Style Selector="Button.outlineReading">
       <Setter Property="Padding" Value="7,6" />
       <Setter Property="CornerRadius" Value="5" />
@@ -169,7 +173,8 @@
     </Style>
   </Window.Styles>
 
-  <Grid RowDefinitions="62,*,30">
+  <Grid>
+  <Grid Name="ReaderWorkspace" RowDefinitions="62,*,30" IsVisible="False">
     <Border Background="#FFFFFF" BorderBrush="#E7E2EE" BorderThickness="0,0,0,1" Padding="18,0">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
         <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
@@ -187,6 +192,8 @@
           <Button Name="OpenFileButton" Classes="secondary" Content="打开" Click="OpenFileClicked" ToolTip.Tip="打开 PDF 或工程" />
           <Button Name="SaveAsButton" Classes="quiet" Content="另存为" Click="SaveAsClicked" />
           <Button Name="SaveButton" Classes="primary" Content="保存工程" Click="SaveClicked" />
+          <Button Name="ExportTranslationButton" Classes="quiet" Content="导出译文" Click="ExportTranslationClicked"
+                  ToolTip.Tip="按文档顺序导出已确认的译文为 TXT" />
           <Border Width="1" Background="#E8E2EE" Height="22" Margin="4,0" />
           <Button Name="InspectorButton" Classes="quiet readerNav" Click="ToggleInspectorClicked"
                   ToolTip.Tip="隐藏右侧栏" AutomationProperties.Name="显示或隐藏右侧栏">
@@ -351,5 +358,28 @@
       <TextBlock Name="StatusText" Text="打开文件以开始" Foreground="#615A73" FontSize="12"
                  VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
     </Border>
+  </Grid>
+  <Border Name="StartupPanel" Background="#F0EDF4" Padding="32">
+    <Border Background="White" BorderBrush="{StaticResource ReaderDivider}" BorderThickness="1" CornerRadius="14"
+            Width="470" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center"
+            BoxShadow="0 6 28 0 #192A1D42">
+      <StackPanel Spacing="14">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="13">
+          <Border Width="46" Height="46" Background="{StaticResource ReaderAccent}" CornerRadius="11">
+            <PathIcon Data="{StaticResource DocumentIcon}" Foreground="White" Width="22" Height="22" />
+          </Border>
+          <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+            <TextBlock Text="正在启动 TranslateAssistant" FontSize="17" FontWeight="SemiBold" />
+            <TextBlock Text="首次准备 OCR 需要联网下载安装包和模型。" Foreground="{StaticResource ReaderMuted}" />
+          </StackPanel>
+        </Grid>
+        <StackPanel Name="PaddleStartupRow" Spacing="5" />
+        <Border Height="1" Background="{StaticResource ReaderDivider}" />
+        <StackPanel Name="SuryaStartupRow" Spacing="5" />
+        <Button Name="StartupRetry" Classes="primary" IsVisible="False" Content="重试"
+                HorizontalAlignment="Right" Click="StartupRetryClicked" />
+      </StackPanel>
+    </Border>
+  </Border>
   </Grid>
 </Window>

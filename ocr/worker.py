@@ -7,6 +7,7 @@ from pathlib import Path
 
 def create_engine():
     os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")
+    os.environ.setdefault("PADDLE_PDX_MODEL_SOURCE", "BOS")
     from paddleocr import PaddleOCR
 
     detection_name = "PP-OCRv5_mobile_det"
@@ -59,26 +60,39 @@ def recognize(engine, image_path):
     return {"lines": lines}
 
 
-def serve():
+def serve(protocol):
+    engine = None
+    for raw in sys.stdin.buffer:
+        try:
+            request = json.loads(raw)
+            prepare = request.get("command") == "prepare"
+            if not prepare:
+                image_path = request["path"]
+                if not isinstance(image_path, str) or not image_path:
+                    raise ValueError("path must be a non-empty string")
+            if engine is None:
+                engine = create_engine()
+            reply = {"ready": True} if prepare else recognize(engine, image_path)
+            response = json.dumps(reply, ensure_ascii=False, allow_nan=False)
+        except Exception as error:
+            response = json.dumps({"error": str(error) or type(error).__name__}, ensure_ascii=False)
+        print(response, file=protocol, flush=True)
+
+
+def main():
+    options = argparse.ArgumentParser()
+    options.add_argument("--warmup", action="store_true", help="Load and cache OCR models")
+    warmup = options.parse_args().warmup
     # Keep native runtime diagnostics off the protocol stream, too.
-    with os.fdopen(os.dup(sys.stdout.fileno()), "w", encoding="utf-8", buffering=1) as protocol:
+    with os.fdopen(
+        os.dup(sys.stdout.fileno()), "w", encoding="utf-8", errors="backslashreplace"
+    ) as protocol:
         os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
-        engine = None
-        for raw in sys.stdin:
-            try:
-                request = json.loads(raw)
-                if engine is None:
-                    engine = create_engine()
-                reply = recognize(engine, request["path"])
-            except Exception as error:
-                reply = {"error": str(error) or type(error).__name__}
-            print(json.dumps(reply, ensure_ascii=False, allow_nan=False), file=protocol, flush=True)
+        if warmup:
+            create_engine()
+        else:
+            serve(protocol)
 
 
 if __name__ == "__main__":
-    options = argparse.ArgumentParser()
-    options.add_argument("--warmup", action="store_true", help="Load and cache OCR models")
-    if options.parse_args().warmup:
-        create_engine()
-    else:
-        serve()
+    main()

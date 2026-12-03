@@ -41,10 +41,11 @@ public sealed partial class MainWindow : Window
     public MainWindow(string? initialPath)
     {
         InitializeComponent();
+        initialProjectPath = initialPath;
         ocr = new OcrProcessor(worker);
         surya = new OcrProcessor(suryaWorker);
-        CompareSurya.IsChecked = suryaWorker.HasConfiguredRuntime;
-        ToolTip.SetTip(CompareSurya, "在本机运行 Surya，与 PaddleOCR 对照。首次使用需要准备独立的 Surya 环境。");
+        CompareSurya.IsChecked = suryaWorker.ConfiguredRuntime is not null;
+        ToolTip.SetTip(CompareSurya, "用本机 Surya 对照 PaddleOCR 的识别结果。");
         PageCanvas.PagePositionClicked += InspectPosition;
         PageCanvas.AreaSelected += RecognizeSelection;
         PageCanvas.TextPositionClicked += AddOrEditText;
@@ -53,8 +54,7 @@ public sealed partial class MainWindow : Window
         Closing += WindowClosing;
         SetControls();
         RebuildOverlays();
-        if (initialPath is not null)
-            Opened += async (_, _) => await OpenDocument(() => OpenPath(initialPath));
+        Opened += StartOcrSetup;
     }
 
     private int CurrentPage => session?.State.CurrentPage ?? 0;
@@ -432,9 +432,9 @@ public sealed partial class MainWindow : Window
                 OcrLine[]? alternateLines = null;
                 if (useSurya && comparisonFailure is null)
                 {
-                    StatusText.Text = $"Surya 正在比对第 {page + 1} 页（{index + 1}/{pages.Length}，{dpi} DPI）…";
                     try
                     {
+                        StatusText.Text = $"Surya 正在比对第 {page + 1} 页（{index + 1}/{pages.Length}，{dpi} DPI）…";
                         alternateLines = await surya.RecognizeAsync(owner.Document, page, area, dpi, job.Token);
                         if (!ReferenceEquals(session, owner) || !owner.TryApplySurya(page, alternateLines, selection, job.Token))
                             break;
@@ -559,6 +559,7 @@ public sealed partial class MainWindow : Window
             EmptyState.IsVisible = !hasDocument;
             OpenFileButton.IsEnabled = !busyWithFile && !closing;
             SaveButton.IsEnabled = SaveAsButton.IsEnabled = editable;
+            SetTranslationControls();
             PreviousButton.IsEnabled = hasDocument && page > 0;
             NextButton.IsEnabled = hasDocument && page + 1 < pages;
             PageNumber.IsEnabled = ZoomInButton.IsEnabled = ZoomOutButton.IsEnabled = FitButton.IsEnabled = hasDocument;
@@ -595,7 +596,7 @@ public sealed partial class MainWindow : Window
     protected override async void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (e.Handled)
+        if (e.Handled || !ReaderWorkspace.IsVisible)
             return;
         if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0)
         {
@@ -656,6 +657,7 @@ public sealed partial class MainWindow : Window
         }
         runningOcr?.Cancel();
         rendering?.Cancel();
+        await StopOcrSetup();
         session?.Dispose();
         session = null;
         PageCanvas.ShowImage(null);

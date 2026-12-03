@@ -9,6 +9,81 @@ namespace TranslateAssistant.Tests;
 public class SentenceEditTests
 {
     [Fact]
+    public async Task ExportWritesConfirmedTranslationsInOutlineOrderAsExactUtf8Paragraphs()
+    {
+        using var session = await OpenTwoPageSession();
+        session.TryApplyOcr(1, [Line("onto the next page.", .12), Line("The final sentence.", .4),
+            Line("Original only.", .58), Line("Blank translation.", .7)], false, default);
+        session.TryApplyOcr(0, [Line("The first sentence.", .2), Line("A sentence continues", .88)], false, default);
+        var entries = SentenceOutline.Create(session.State.Ocr).Entries;
+        session.ConfirmSentenceTranslation(entries[4], "  \t");
+        session.ConfirmSentenceOriginal(entries[3], "Updated original only.");
+        session.ConfirmSentenceTranslation(entries[2], "最后一句。🌱");
+        session.ConfirmSentenceTranslation(entries[1], "  跨页译文。\r\n（注）  ");
+        session.ConfirmSentenceTranslation(entries[0], "第一句。");
+
+        Assert.True(session.HasConfirmedTranslations);
+        Assert.Equal(Encoding.UTF8.GetBytes("第一句。\n\n  跨页译文。\r\n（注）  \n\n最后一句。🌱"),
+            session.BuildConfirmedTranslationExport());
+    }
+
+    [Fact]
+    public async Task ExportRetainsAnOrphanedTranslationAtItsSavedPositionAfterOcrRefresh()
+    {
+        using var session = await OpenTwoPageSession();
+        OcrLine before = Line("Earlier.", .18);
+        OcrLine missing = Line("Missing from the refreshed OCR.", .42);
+        OcrLine after = Line("Later.", .66);
+        session.TryApplyOcr(0, [before, missing, after], false, default);
+        var entries = SentenceOutline.Create(session.State.Ocr).Entries;
+        session.ConfirmSentenceTranslation(entries[2], "末项");
+        session.ConfirmSentenceTranslation(entries[0], "首项");
+        session.ConfirmSentenceTranslation(entries[1], "仍保留");
+        session.TryApplyOcr(0, [before, after], false, default);
+
+        Assert.Equal("首项\n\n仍保留\n\n末项", Encoding.UTF8.GetString(session.BuildConfirmedTranslationExport()));
+        session.TryApplyOcr(0, [], false, default);
+        Assert.Equal("首项\n\n仍保留\n\n末项", Encoding.UTF8.GetString(session.BuildConfirmedTranslationExport()));
+    }
+
+    [Fact]
+    public async Task ExportUsesASingleTranslationForJoinedFragmentsAndKeepsTheWholeEditAfterOcrDisappears()
+    {
+        using var session = await OpenTwoPageSession();
+        OcrLine beginning = Line("A cross-page sentence starts", .88);
+        OcrLine ending = Line("and ends here.", .12);
+        session.TryApplyOcr(0, [beginning], false, default);
+        var head = Assert.Single(SentenceOutline.Create(session.State.Ocr).Entries);
+        session.ConfirmSentenceTranslation(head, "前半段");
+        session.TryApplyOcr(0, [], false, default);
+        session.TryApplyOcr(1, [ending], false, default);
+        var tail = Assert.Single(SentenceOutline.Create(session.State.Ocr).Entries);
+        session.ConfirmSentenceTranslation(tail, "后半段");
+        session.TryApplyOcr(0, [beginning], false, default);
+        var joined = Assert.Single(SentenceOutline.Create(session.State.Ocr).Entries);
+
+        Assert.Equal("前半段", Encoding.UTF8.GetString(session.BuildConfirmedTranslationExport()));
+        session.ConfirmSentenceTranslation(joined, "整句译文");
+        Assert.Equal("整句译文", Encoding.UTF8.GetString(session.BuildConfirmedTranslationExport()));
+        session.TryApplyOcr(0, [], false, default);
+        session.TryApplyOcr(1, [], false, default);
+        Assert.Equal("整句译文", Encoding.UTF8.GetString(session.BuildConfirmedTranslationExport()));
+    }
+
+    [Fact]
+    public async Task ExportIsEmptyWithoutNonblankConfirmedTranslations()
+    {
+        using var session = await OpenTwoPageSession();
+        session.TryApplyOcr(0, [Line("The original sentence.", .2)], false, default);
+        var entry = Assert.Single(SentenceOutline.Create(session.State.Ocr).Entries);
+        session.ConfirmSentenceOriginal(entry, "The corrected sentence.");
+        session.ConfirmSentenceTranslation(entry, " \t\n");
+
+        Assert.False(session.HasConfirmedTranslations);
+        Assert.Empty(session.BuildConfirmedTranslationExport());
+    }
+
+    [Fact]
     public async Task ConfirmingOneFieldPreservesTheOtherConfirmedValue()
     {
         using var files = new TestFiles();

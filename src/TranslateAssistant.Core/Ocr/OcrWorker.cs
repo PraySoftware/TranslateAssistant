@@ -11,11 +11,22 @@ public sealed class OcrWorker(string scriptPath, string? pythonPath = null, stri
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private readonly SemaphoreSlim gate = new(1);
     private Process? process;
+    private string? installedPython;
     private bool disposed;
 
-    public bool HasConfiguredRuntime => pythonPath is not null || ConfiguredPython() is not null || File.Exists(LocalPython());
+    public string? ConfiguredRuntime => pythonPath ?? ConfiguredPython() ?? (File.Exists(LocalPython()) ? LocalPython() : null);
 
-    internal async Task<WorkerLine[]> RecognizeAsync(string bitmapPath, CancellationToken token)
+    public void UseInstalledRuntime(string interpreter) => installedPython = Path.GetFullPath(interpreter);
+
+    public async Task PrepareAsync(CancellationToken token) =>
+        await SendAsync(new { command = "prepare" }, reply => reply.Ready == true
+            ? true : throw new InvalidDataException($"{engineName} 没有确认模型已就绪。"), token);
+
+    internal Task<WorkerLine[]> RecognizeAsync(string bitmapPath, CancellationToken token) =>
+        SendAsync(new { path = bitmapPath }, reply => reply.Lines
+            ?? throw new InvalidDataException($"{engineName} 响应缺少识别结果。"), token);
+
+    private async Task<T> SendAsync<T>(object request, Func<WorkerReply, T> readResult, CancellationToken token)
     {
         await gate.WaitAsync(token);
         try
@@ -27,16 +38,16 @@ public sealed class OcrWorker(string scriptPath, string? pythonPath = null, stri
                 process = Start();
             }
 
-            string payload = JsonSerializer.Serialize(new { path = bitmapPath });
+            string payload = JsonSerializer.Serialize(request);
             await process.StandardInput.WriteLineAsync(payload.AsMemory(), token);
             await process.StandardInput.FlushAsync(token);
             string reply = await process.StandardOutput.ReadLineAsync(token)
-                ?? throw new IOException($"{engineName} 进程意外退出。请检查其 Python 环境。");
+                ?? throw new IOException($"{engineName} 进程意外退出，请重试识别。");
             WorkerReply response = JsonSerializer.Deserialize<WorkerReply>(reply, JsonOptions)
                 ?? throw new InvalidDataException($"{engineName} 返回了空响应。");
             if (response.Error is not null)
                 throw new InvalidOperationException(response.Error);
-            return response.Lines ?? throw new InvalidDataException($"{engineName} 响应缺少识别结果。");
+            return readResult(response);
         }
         catch
         {
@@ -56,7 +67,7 @@ public sealed class OcrWorker(string scriptPath, string? pythonPath = null, stri
 
         var start = new ProcessStartInfo
         {
-            FileName = pythonPath ?? LocatePython(),
+            FileName = ConfiguredRuntime ?? installedPython ?? (OperatingSystem.IsWindows() ? "python.exe" : "python3"),
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardInput = true,
@@ -82,21 +93,13 @@ public sealed class OcrWorker(string scriptPath, string? pythonPath = null, stri
         catch (Win32Exception error)
         {
             child.Dispose();
-            throw new IOException($"找不到 {engineName} 的 Python。请安装依赖或设置 {pythonVariable}。", error);
+            throw new IOException($"无法启动 {engineName} 的 Python。", error);
         }
         catch
         {
             child.Dispose();
             throw;
         }
-    }
-
-    private string LocatePython()
-    {
-        if (ConfiguredPython() is { } configured)
-            return configured;
-        string local = LocalPython();
-        return File.Exists(local) ? local : OperatingSystem.IsWindows() ? "python.exe" : "python3";
     }
 
     private string LocalPython()
@@ -146,7 +149,7 @@ public sealed class OcrWorker(string scriptPath, string? pythonPath = null, stri
         }
     }
 
-    private sealed record WorkerReply(WorkerLine[]? Lines, string? Error);
+    private sealed record WorkerReply(WorkerLine[]? Lines, string? Error, bool? Ready);
     internal sealed record WorkerLine(string Text, double Score, double[][] Region, WorkerWord[] Words);
     internal sealed record WorkerWord(string Text, double[][] Region);
 }

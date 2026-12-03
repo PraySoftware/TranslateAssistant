@@ -1,0 +1,98 @@
+using TranslateAssistant.Core;
+using TranslateAssistant.Core.Ocr;
+using TranslateAssistant.Core.Pdf;
+
+namespace TranslateAssistant.Tests;
+
+public class OcrTests
+{
+    [Fact]
+    public void SentenceSpanningTwoLinesCanBeSelectedFromEitherLine()
+    {
+        var map = SentenceMap.Create([Line("This sentence wraps", .1, .2, .5), Line("onto the next line.", .1, .23, .4)]);
+        var first = map.Find(new PagePoint(.25, .21));
+        Assert.Equal("This sentence wraps onto the next line.", first!.Text);
+        Assert.Same(first, map.Find(new PagePoint(.25, .24)));
+        Assert.Equal(2, first.Regions.Count);
+        Assert.Null(map.Find(new PagePoint(.25, .226)));
+    }
+
+    [Fact]
+    public void WordsDisambiguateTwoSentencesOnOneLine()
+    {
+        var line = Line("One ends. Two starts.", .1, .2, .4) with
+        {
+            Words = [Word("One", .1), Word("ends", .18), Word("Two", .31), Word("starts", .41)]
+        };
+        var map = SentenceMap.Create([line]);
+        Assert.Equal("One ends.", map.Find(new PagePoint(.20, .21))!.Text);
+        Assert.Equal("Two starts.", map.Find(new PagePoint(.33, .21))!.Text);
+    }
+
+    [Fact]
+    public void MissingWordGeometryReturnsTheRecognizedFragment()
+    {
+        var map = SentenceMap.Create([Line("One ends. Two starts.", .1, .2, .4)]);
+        Assert.Equal("One ends. Two starts.", map.Find(new PagePoint(.20, .21))!.Text);
+    }
+
+    [Fact]
+    public void ParallelColumnsAreReadIndependently()
+    {
+        var map = SentenceMap.Create([
+            Line("The left column", .1, .2, .33), Line("The right column", .55, .2, .33),
+            Line("continues here.", .1, .23, .25), Line("stays separate.", .55, .23, .25)]);
+        Assert.Equal("The left column continues here.", map.Find(new PagePoint(.15, .21))!.Text);
+        Assert.Equal("The right column stays separate.", map.Find(new PagePoint(.60, .24))!.Text);
+    }
+
+    [Fact]
+    public void AdjacentTilesStitchARepeatedPhraseOnce()
+    {
+        OcrLine left = Line("A long sentence crosses", .1, .2, .45);
+        OcrLine right = Line("sentence crosses this boundary.", .36, .2, .5);
+        var lines = OcrMerge.FromTiles([new TileLine(left, true), new TileLine(right, true)]);
+        Assert.Equal("A long sentence crosses this boundary.", Assert.Single(lines).Text);
+        Assert.Equal("A long sentence crosses this boundary.", SentenceMap.Create(lines).Find(new PagePoint(.8, .21))!.Text);
+    }
+
+    [Fact]
+    public void AWordRepeatedInOverlappingTilesKeepsTheUnclippedRecognition()
+    {
+        OcrLine clipped = Line("alignment", .20, .2, .27) with { Score = .99 };
+        OcrLine complete = Line("alignment", .19, .2, .30) with { Score = .93 };
+        var lines = OcrMerge.FromTiles([new TileLine(clipped, true), new TileLine(complete, false)]);
+        Assert.Equal(complete.Region, Assert.Single(lines).Region);
+    }
+
+    [Fact]
+    public void ManualCorrectionWinsWithoutDiscardingUnrelatedLines()
+    {
+        OcrLine existing = Line("A misspelled sentense.", .1, .2, .45);
+        OcrLine unrelated = Line("Another sentence.", .1, .5, .4);
+        OcrLine manual = Line("A misspelled sentence.", .1, .2, .45);
+        var page = new PageOcr([existing, unrelated], []).WithSelection([manual]);
+        var map = SentenceMap.Create(page.VisibleLines());
+        Assert.Equal("A misspelled sentence.", map.Find(new PagePoint(.2, .21))!.Text);
+        Assert.Equal("Another sentence.", map.Find(new PagePoint(.2, .51))!.Text);
+        Assert.Equal(2, page.VisibleLines().Count);
+    }
+
+    [Fact]
+    public void SixHundredDpiTilesCoverThePageWithoutFullSizeBitmaps()
+    {
+        var tiles = OcrProcessor.Tiles(new PageSize(595, 842), PageRect.FullPage, 600).ToArray();
+        Assert.True(tiles.Length > 1);
+        Assert.All(tiles, tile => Assert.InRange(tile.Width * tile.Height, 1, 5_760_000));
+        Assert.Equal(4959, tiles.Max(tile => tile.X + tile.Width));
+        Assert.Equal(7017, tiles.Max(tile => tile.Y + tile.Height));
+        Assert.Contains(tiles, tile => tile.X == 0 && tile.Y == 0);
+        Assert.Contains(tiles, tile => tile.X > 0 && tile.X < tiles[0].Width && tile.Y == 0);
+    }
+
+    private static OcrLine Line(string text, double x, double y, double width) =>
+        new(text, PageQuad.FromRect(new PageRect(x, y, width, .023)), .98, []);
+
+    private static OcrWord Word(string text, double x) =>
+        new(text, PageQuad.FromRect(new PageRect(x, .2, .065, .023)));
+}

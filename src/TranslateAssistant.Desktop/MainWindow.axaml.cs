@@ -308,7 +308,7 @@ public sealed partial class MainWindow : Window
             var area = new RasterArea(pixelWidth, pixelHeight, 0, 0, pixelWidth, pixelHeight);
             PixelRaster raster = await Task.Run(() => owner.Document.Render(page, area), request.Token);
             request.Token.ThrowIfCancellationRequested();
-            PageCanvas.ShowImage(CreateBitmap(raster));
+            PageCanvas.ShowImage(CreateBitmap(raster), raster);
         }
         catch (Exception error) when (request.IsCancellationRequested || error is OperationCanceledException) { }
         catch (Exception error)

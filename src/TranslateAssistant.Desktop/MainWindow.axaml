@@ -138,10 +138,16 @@
       <Setter Property="BorderBrush" Value="{StaticResource ReaderDivider}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="7" />
-      <Setter Property="Padding" Value="8,6" />
+      <Setter Property="Padding" Value="2" />
+    </Style>
+    <Style Selector="Button.outlineReading">
+      <Setter Property="Padding" Value="7,6" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="Cursor" Value="Hand" />
     </Style>
     <Style Selector="Border.outlineReadingRule">
       <Setter Property="Height" Value="1" />
+      <Setter Property="Margin" Value="6,0" />
       <Setter Property="Background" Value="{StaticResource ReaderDivider}" />
     </Style>
     <Style Selector="TextBlock.outlineField, TextBlock.outlineSummary">

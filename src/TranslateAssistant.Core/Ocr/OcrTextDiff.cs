@@ -7,7 +7,7 @@ internal static class OcrTextDiff
 {
     internal readonly record struct LocatedLine(int Page, int Start, OcrLine Line);
 
-    internal sealed record Result(OcrTextDifference[] Paddle, OcrTextDifference[] Surya, Dictionary<int, PageQuad[]> Regions);
+    internal sealed record Result(OcrTextDifference[] Paddle, OcrTextDifference[] Surya, Dictionary<int, OcrHighlight[]> Regions);
 
     internal static Result Compare(List<LocatedLine> paddle, List<LocatedLine> surya)
     {
@@ -15,34 +15,36 @@ internal static class OcrTextDiff
         var second = surya.ToLookup(line => line.Page);
         var paddleDifferences = new List<OcrTextDifference>();
         var suryaDifferences = new List<OcrTextDifference>();
-        var regions = new Dictionary<int, PageQuad[]>();
+        var regions = new Dictionary<int, OcrHighlight[]>();
         foreach (int page in first.Select(group => group.Key).Union(second.Select(group => group.Key)))
         {
             var left = new TokenRun([.. first[page].SelectMany(line => Tokenize(line, surya: false))]);
             var right = new TokenRun([.. second[page].SelectMany(line => Tokenize(line, surya: true))]);
-            var preferred = new List<PageQuad>();
-            var alternate = new List<PageQuad>();
+            var preferred = new List<OcrHighlight>();
+            var alternate = new List<OcrHighlight>();
             foreach (var (paddleToken, suryaToken) in Align(left, right))
             {
                 if (paddleToken is { } a)
                 {
                     paddleDifferences.Add(a.Offset);
-                    preferred.Add(a.Region);
+                    if (a.HasWordBox || suryaToken is not { HasWordBox: true })
+                        preferred.Add(new(a.Region, a.SingleGlyph));
                 }
                 if (suryaToken is { } b)
                 {
                     suryaDifferences.Add(b.Offset);
-                    if (paddleToken is null || paddleToken.Value.Region.Bounds.Area == 0)
-                        alternate.Add(b.Region);
+                    if (paddleToken is null || paddleToken.Value.Region.Bounds.Area == 0 ||
+                        (!paddleToken.Value.HasWordBox && b.HasWordBox))
+                        alternate.Add(new(b.Region, b.SingleGlyph));
                 }
             }
 
-            var pageRegions = new List<PageQuad>();
-            foreach (PageQuad quad in preferred.Concat(alternate))
+            var pageRegions = new List<OcrHighlight>();
+            foreach (OcrHighlight hint in preferred.Concat(alternate))
             {
-                PageRect bounds = quad.Bounds;
-                if (bounds.Area > 0 && !pageRegions.Any(region => ContainsMost(region.Bounds, bounds)))
-                    pageRegions.Add(quad);
+                PageRect bounds = hint.Region.Bounds;
+                if (bounds.Area > 0 && !pageRegions.Any(region => ContainsMost(region.Region.Bounds, bounds)))
+                    pageRegions.Add(hint);
             }
             if (pageRegions.Count != 0)
                 regions[page] = [.. pageRegions];
@@ -171,15 +173,31 @@ internal static class OcrTextDiff
             while (word < words.Length && words[word].End <= start)
                 word++;
             PageQuad region = SliceQuad(line.Region, (double)first / (graphemes.Length - 1), (double)i / (graphemes.Length - 1));
-            if (word < words.Length && words[word].Start <= start && end <= words[word].End)
+            bool hasWordBox = false;
+            if (word < words.Length && words[word].Start <= start)
             {
-                var source = words[word];
-                int a = Array.BinarySearch(graphemes, source.Start);
-                int b = Array.BinarySearch(graphemes, source.End);
-                if (a >= 0 && b > a)
-                    region = SliceQuad(source.Region, (double)(first - a) / (b - a), (double)(i - a) / (b - a));
+                int last = word;
+                while (words[last].End < end && last + 1 < words.Length && words[last + 1].Start < end)
+                    last++;
+                if (words[last].End >= end &&
+                    WordSlice(words[word], start, Math.Min(end, words[word].End)) is { } leading &&
+                    WordSlice(words[last], Math.Max(start, words[last].Start), end) is { } trailing)
+                {
+                    region = new PageQuad(leading.A, trailing.B, trailing.C, leading.D);
+                    hasWordBox = true;
+                }
             }
-            yield return new Token(new OcrTextDifference(located.Start + start, end - start), normalized, region);
+            bool singleGlyph = (i == first + 1 && value.IsAscii) || (math && value.Value == '\\') ||
+                (i == first + 1 && value.Value is >= 0x0370 and <= 0x052F or >= 0x2000 and <= 0x22FF);
+            yield return new Token(new OcrTextDifference(located.Start + start, end - start), normalized, region, hasWordBox, singleGlyph);
+        }
+
+        PageQuad? WordSlice(SentenceMap.WordSpan wordSpan, int start, int end)
+        {
+            int a = Array.BinarySearch(graphemes, wordSpan.Start), b = Array.BinarySearch(graphemes, wordSpan.End);
+            int first = Array.BinarySearch(graphemes, start), last = Array.BinarySearch(graphemes, end);
+            return a >= 0 && b > a && first >= a && last > first
+                ? SliceQuad(wordSpan.Region, (double)(first - a) / (b - a), (double)(last - a) / (b - a)) : null;
         }
 
         static bool PartOfWord(Rune value) => Rune.IsLetterOrDigit(value) && value.Value is not
@@ -196,7 +214,7 @@ internal static class OcrTextDiff
             new(a.X + (b.X - a.X) * fraction, a.Y + (b.Y - a.Y) * fraction);
     }
 
-    private readonly record struct Token(OcrTextDifference Offset, string Normalized, PageQuad Region);
+    private readonly record struct Token(OcrTextDifference Offset, string Normalized, PageQuad Region, bool HasWordBox, bool SingleGlyph);
     private readonly record struct Alignment((int Changes, int Matches, double Distance) Score, int Paddle, int Surya, bool Matched);
 
     private sealed class TokenRun

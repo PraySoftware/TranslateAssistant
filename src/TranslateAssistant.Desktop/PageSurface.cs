@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using TranslateAssistant.Core;
 using TranslateAssistant.Core.Ocr;
+using TranslateAssistant.Core.Pdf;
 using TranslateAssistant.Core.Projects;
 
 namespace TranslateAssistant.Desktop;
@@ -23,9 +24,11 @@ public sealed class PageSurface : Control
     private static readonly Cursor Crosshair = new(StandardCursorType.Cross);
 
     private WriteableBitmap? bitmap;
+    private PixelRaster? raster;
     private PageAnnotations annotations = PageAnnotations.Empty;
     private IReadOnlyList<PageQuad> highlights = [];
     private IReadOnlyList<PageQuad> disagreements = [];
+    private IReadOnlyList<OcrHighlight> disagreementHints = [];
     private PageTool tool;
     private PagePoint? dragStart;
     private PagePoint? dragEnd;
@@ -49,10 +52,12 @@ public sealed class PageSurface : Control
         }
     }
 
-    public void ShowImage(WriteableBitmap? image)
+    public void ShowImage(WriteableBitmap? image, PixelRaster? displayedRaster = null)
     {
         WriteableBitmap? old = bitmap;
         bitmap = image;
+        raster = displayedRaster;
+        FitDisagreements();
         InvalidateVisual();
         old?.Dispose();
     }
@@ -64,11 +69,17 @@ public sealed class PageSurface : Control
         InvalidateVisual();
     }
 
-    public void ShowDisagreements(IReadOnlyList<PageQuad> regions)
+    public void ShowDisagreements(IReadOnlyList<OcrHighlight> regions)
     {
-        disagreements = regions;
+        if (disagreementHints.SequenceEqual(regions))
+            return;
+        disagreementHints = regions;
+        FitDisagreements();
         InvalidateVisual();
     }
+
+    private void FitDisagreements() => disagreements = raster is { } pixels
+        ? disagreementHints.Select(hint => hint.FitTo(pixels)).Distinct().ToArray() : [];
 
     public TextAnnotation? FindText(PagePoint point)
     {

@@ -11,8 +11,9 @@ public sealed record OcrComparison(OcrAgreement Agreement, string PaddleText, st
 {
     public IReadOnlyList<OcrTextDifference> PaddleDifferences { get; init; } = [];
     public IReadOnlyList<OcrTextDifference> SuryaDifferences { get; init; } = [];
-    private IReadOnlyDictionary<int, PageQuad[]> Regions { get; init; } = new Dictionary<int, PageQuad[]>();
-    public IReadOnlyList<PageQuad> DifferenceRegions(int page) => Regions.GetValueOrDefault(page) ?? [];
+    private IReadOnlyDictionary<int, OcrHighlight[]> Regions { get; init; } = new Dictionary<int, OcrHighlight[]>();
+    public IReadOnlyList<OcrHighlight> DifferenceHighlights(int page) => Regions.GetValueOrDefault(page) ?? [];
+    public IReadOnlyList<PageQuad> DifferenceRegions(int page) => DifferenceHighlights(page).Select(highlight => highlight.Region).ToArray();
 
     public static OcrComparison Compare(SentenceOutlineEntry entry, IReadOnlyDictionary<int, PageOcr> pages)
     {
@@ -122,7 +123,8 @@ public sealed record OcrComparison(OcrAgreement Agreement, string PaddleText, st
             double left = Math.Max(bounds.X, matches.Min(region => region.X));
             double right = Math.Min(bounds.Right, matches.Max(region => region.Right));
             var words = SentenceMap.RegionsForWords(line.Text, line.Words);
-            (int start, int end) = right - left >= bounds.Width * .86 ? (0, line.Text.Length) : Slice(line, words, left, right);
+            bool wholeLine = right - left >= bounds.Width * .86;
+            (int start, int end) = wholeLine ? (0, line.Text.Length) : Slice(line, words, left, right);
             while (start < end && char.IsWhiteSpace(line.Text[start]))
                 start++;
             while (end > start && char.IsWhiteSpace(line.Text[end - 1]))
@@ -132,7 +134,8 @@ public sealed record OcrComparison(OcrAgreement Agreement, string PaddleText, st
 
             var clippedWords = words.Where(word => start <= word.Start && word.End <= end)
                 .Select(word => new OcrWord(line.Text[word.Start..word.End], word.Region)).ToArray();
-            PageQuad region = OcrTextDiff.SliceQuad(line.Region, (left - bounds.X) / bounds.Width, (right - bounds.X) / bounds.Width);
+            PageQuad region = wholeLine ? line.Region :
+                OcrTextDiff.SliceQuad(line.Region, (left - bounds.X) / bounds.Width, (right - bounds.X) / bounds.Width);
             fragments.Add(line with { Text = line.Text[start..end], Region = region, Words = clippedWords });
         }
 

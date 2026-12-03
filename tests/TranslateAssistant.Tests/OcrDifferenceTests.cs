@@ -1,10 +1,51 @@
 using TranslateAssistant.Core;
 using TranslateAssistant.Core.Ocr;
+using TranslateAssistant.Core.Pdf;
 
 namespace TranslateAssistant.Tests;
 
 public class OcrDifferenceTests
 {
+    [Fact]
+    public void WordSplitAcrossOcrBoxesUsesTheirCombinedPosition()
+    {
+        var paddle = Line("Wide brulée was served.", .10, .78) with
+        {
+            Words = [new("Wide", Area(.10, .15)), new("brul", Area(.28, .12)), new("é", Area(.40, .02)),
+                new("e", Area(.42, .03)), new("was", Area(.50, .10)), new("served.", Area(.66, .22))]
+        };
+        var surya = paddle with { Text = "Wide brûlée was served." };
+
+        var bounds = Assert.Single(Compare(paddle, surya).DifferenceRegions(0)).Bounds;
+        Assert.Equal(.28, bounds.X, 6);
+        Assert.Equal(.45, bounds.Right, 6);
+    }
+
+    [Fact]
+    public void ShiftedSymbolBoxFitsTheActualGlyphRatherThanTheAdjacentLetter()
+    {
+        const int size = 100;
+        byte[] pixels = Enumerable.Repeat((byte)255, size * size * 4).ToArray();
+        Paint(25, 30, 33, 43); // End of the preceding word.
+        Paint(33, 40, 32, 42); // The symbol starts near the right of the OCR box.
+        Paint(42, 49, 33, 42); // The following glyph.
+        var raster = new PixelRaster(size, size, size * 4, pixels);
+        var hint = new OcrHighlight(PageQuad.FromRect(new(.28, .27, .08, .20)), SingleGlyph: true);
+
+        PageRect fitted = hint.FitTo(raster).Bounds;
+
+        Assert.InRange(fitted.X, .30, .33);
+        Assert.InRange(fitted.Right, .40, .42);
+        Assert.InRange(fitted.Y, .29, .32);
+        Assert.InRange(fitted.Bottom, .42, .45);
+
+        void Paint(int left, int right, int top, int bottom)
+        {
+            for (int y = top; y < bottom; y++)
+            for (int x = left; x < right; x++)
+                Array.Clear(pixels, (y * size + x) * 4, 3);
+        }
+    }
     [Fact]
     public void ReplacementUsesOnlyTheAffectedWordAndItsPaddleBox()
     {

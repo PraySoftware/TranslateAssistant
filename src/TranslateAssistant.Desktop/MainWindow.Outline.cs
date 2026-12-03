@@ -61,8 +61,8 @@ public sealed partial class MainWindow
         if (selected is not null)
             highlight = ComparisonFor(selected).Agreement == OcrAgreement.Different
                 ? [] : selected.Locations.FirstOrDefault(location => location.Page == page)?.Regions ?? [];
-        IReadOnlyList<PageQuad> red = index?.Entries.Where(entry => entry.Locations.Any(location => location.Page == page))
-            .SelectMany(entry => ComparisonFor(entry).DifferenceRegions(page))
+        IReadOnlyList<OcrHighlight> red = index?.Entries.Where(entry => entry.Locations.Any(location => location.Page == page))
+            .SelectMany(entry => ComparisonFor(entry).DifferenceHighlights(page))
             .Distinct().ToArray() ?? [];
         PageCanvas.ShowDisagreements(red);
         PageCanvas.ShowOverlays(CurrentAnnotations, highlight);
@@ -191,13 +191,25 @@ public sealed partial class MainWindow
             }
             editor.Children.Add(locations);
         }
-        if (comparison.Agreement == OcrAgreement.Different)
+        bool compared = comparison.Agreement != OcrAgreement.Unchecked;
+        if (compared || !string.IsNullOrWhiteSpace(comparison.PaddleText))
         {
-            var readings = new StackPanel { Spacing = 5 };
-            readings.Children.Add(EngineReading("PaddleOCR", comparison.PaddleText, comparison.PaddleDifferences));
-            readings.Children.Add(new Border { Classes = { "outlineReadingRule" } });
-            readings.Children.Add(EngineReading("Surya", comparison.SuryaText, comparison.SuryaDifferences));
-            editor.Children.Add(new Border { Classes = { "outlineReadings" }, Child = readings });
+            var readings = new StackPanel();
+            readings.Children.Add(EngineReading("PaddleOCR", comparison.PaddleText, comparison.PaddleDifferences, FillOriginal));
+            if (compared)
+            {
+                readings.Children.Add(new Border { Classes = { "outlineReadingRule" } });
+                readings.Children.Add(EngineReading("Surya", comparison.SuryaText, comparison.SuryaDifferences, FillOriginal));
+            }
+            editor.Children.Add(new StackPanel
+            {
+                Spacing = 4,
+                Children =
+                {
+                    new TextBlock { Text = "点击结果填入原文", Classes = { "outlineMeta" } },
+                    new Border { Classes = { "outlineReadings" }, Child = readings }
+                }
+            });
         }
         editor.Children.Add(EditorField("原文", original, copy, confirmOriginal));
         editor.Children.Add(EditorField("译文", translation, confirmTranslation));
@@ -229,6 +241,16 @@ public sealed partial class MainWindow
         };
         UpdateDraft();
         return new Border { Classes = { "outlineEditor" }, Child = editor };
+
+        void FillOriginal(string engine, string text)
+        {
+            if (!ReferenceEquals(session, owner))
+                return;
+            original.Text = text;
+            original.Focus();
+            original.CaretIndex = text.Length;
+            StatusText.Text = $"已填入 {engine} 结果";
+        }
 
         void UpdateDraft()
         {
@@ -297,7 +319,8 @@ public sealed partial class MainWindow
         VerticalContentAlignment = VerticalAlignment.Top
     };
 
-    private static Grid EngineReading(string engine, string reading, IReadOnlyList<OcrTextDifference> differences)
+    private static Button EngineReading(string engine, string reading, IReadOnlyList<OcrTextDifference> differences,
+        Action<string, string> fillOriginal)
     {
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("58,*"), ColumnSpacing = 5 };
         row.Children.Add(new TextBlock { Text = engine, Classes = { "outlineEngine" }, FontWeight = FontWeight.SemiBold,
@@ -307,7 +330,16 @@ public sealed partial class MainWindow
         WriteDifferences(block, string.IsNullOrWhiteSpace(reading) ? "未识别到文字" : reading, differences);
         Grid.SetColumn(block, 1);
         row.Children.Add(block);
-        return row;
+        var button = new Button
+        {
+            Content = row, IsEnabled = !string.IsNullOrWhiteSpace(reading), Classes = { "quiet", "outlineReading" },
+            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch
+        };
+        string label = $"将 {engine} 结果填入原文";
+        AutomationProperties.SetName(button, label);
+        ToolTip.SetTip(button, label);
+        button.Click += (_, _) => fillOriginal(engine, reading);
+        return button;
     }
 
     private static void WriteSummary(TextBlock block, string text, SentenceOutlineEntry entry, OcrComparison comparison)

@@ -400,12 +400,9 @@ public sealed partial class MainWindow : Window
         using var job = CancellationTokenSource.CreateLinkedTokenSource(owner.Lifetime);
         runningOcr = job;
         bool korean = settings.KoreanOcr;
-        OcrEngine primaryEngine = korean ? OcrEngine.Surya : OcrEngine.Paddle;
-        OcrProcessor primary = korean ? surya : ocr;
-        string engineName = korean ? "Surya" : "PaddleOCR";
-        bool compareCurrentPage = currentPageOnly && !korean;
-        bool compareWithSurya = !korean && (compareCurrentPage || settings.CompareWithSurya);
-        bool compareDocument = selection is null && !currentPageOnly && compareWithSurya;
+        bool compareCurrentPage = currentPageOnly;
+        bool compareWithSurya = korean || compareCurrentPage || settings.CompareWithSurya;
+        bool compareIndependently = korean || (selection is null && !currentPageOnly && compareWithSurya);
         int first = CurrentPage;
         if (selection is null && PageCanvas.Tool == PageTool.Select)
             PageCanvas.Tool = PageTool.Browse;
@@ -434,9 +431,9 @@ public sealed partial class MainWindow : Window
         OcrProgress.IsIndeterminate = pages.Length == 1;
         try
         {
-            if (compareDocument)
+            if (compareIndependently)
             {
-                await RecognizeComparedDocument();
+                await RecognizeWithBothEngines();
                 return;
             }
             for (int index = 0; index < pages.Length; index++)
@@ -447,9 +444,10 @@ public sealed partial class MainWindow : Window
                     : [];
                 if (primaryLines.Length == 0)
                 {
-                    StatusText.Text = $"{engineName} 正在识别第 {page + 1} 页（{index + 1}/{pages.Length}，{dpi} DPI）…";
-                    primaryLines = await primary.RecognizeAsync(owner.Document, page, area, dpi, job.Token);
-                    if (!ReferenceEquals(session, owner) || !owner.TryApplyOcr(page, primaryLines, selection.HasValue, job.Token, primaryEngine))
+                    StatusText.Text = $"PaddleOCR 正在识别第 {page + 1} 页（{index + 1}/{pages.Length}，{dpi} DPI）…";
+                    OcrProcessor paddle = await GetPaddleProcessorAsync(korean: false, job.Token);
+                    primaryLines = await paddle.RecognizeAsync(owner.Document, page, area, dpi, job.Token);
+                    if (!ReferenceEquals(session, owner) || !owner.TryApplyOcr(page, primaryLines, selection.HasValue, job.Token))
                         break;
                     PublishOutlineChange(page);
                 }
@@ -525,10 +523,13 @@ public sealed partial class MainWindow : Window
             SetControls();
         }
 
-        async Task RecognizeComparedDocument()
+        async Task RecognizeWithBothEngines()
         {
             var paddlePages = new HashSet<int>();
             var suryaPages = new HashSet<int>();
+            Task<OcrProcessor>? paddleProcessor = null;
+            OcrLine[]? boxedPaddle = null;
+            OcrLine[]? boxedSurya = null;
             OcrProgress.Maximum = pages.Length * 2;
             OcrProgress.IsIndeterminate = false;
             UpdateProgress();
@@ -537,22 +538,29 @@ public sealed partial class MainWindow : Window
             if (!ReferenceEquals(session, owner))
                 return;
 
+            if (publishedSelection && CurrentPage == first)
+                ShowBoxedReadings(paddleFailure, suryaFailure);
             StatusText.Text = (job.IsCancellationRequested, paddleFailure, suryaFailure) switch
             {
                 (true, _, _) => "识别已停止，已完成的结果已保留",
                 (_, { } paddleError, { } suryaError) => $"双引擎识别中断，已完成的结果已保留。PaddleOCR：{paddleError}；Surya：{suryaError}",
                 (_, { } paddleError, _) => $"Surya 结果已保留，PaddleOCR 识别失败。{paddleError}",
                 (_, _, { } suryaError) => $"PaddleOCR 结果已保留，Surya 比对失败。{suryaError}",
+                _ when selection.HasValue => foundSelection ? "框选双引擎比对完成" : "选区内未识别到文字，可以重新框选",
+                _ when currentPageOnly => "本页双引擎比对完成",
                 _ => $"双引擎识别与比对完成，共 {pages.Length} 页"
             };
 
             async Task<bool> RecognizePage(int page, bool alternate)
             {
-                OcrLine[] lines = await (alternate ? surya : ocr).RecognizeAsync(owner.Document, page, area, dpi, job.Token);
+                OcrProcessor processor = alternate ? surya : await (paddleProcessor ??= GetPaddleProcessorAsync(korean, job.Token));
+                OcrLine[] lines = await processor.RecognizeAsync(owner.Document, page, area, dpi, job.Token, korean: korean && !alternate);
                 if (!ReferenceEquals(session, owner))
                     return false;
-                bool applied = alternate ? owner.TryApplySurya(page, lines, null, job.Token, comparisonPending: !paddlePages.Contains(page)) :
-                    owner.TryApplyOcr(page, lines, isSelection: false, job.Token, comparisonPending: !suryaPages.Contains(page));
+                bool pending = !(alternate ? paddlePages : suryaPages).Contains(page);
+                bool applied = korean ? owner.TryApplyKoreanComparison(page, lines, alternate ? OcrEngine.Surya : OcrEngine.Paddle,
+                    selection, pending, job.Token) : alternate ? owner.TryApplySurya(page, lines, null, job.Token, comparisonPending: pending) :
+                    owner.TryApplyOcr(page, lines, isSelection: false, job.Token, comparisonPending: pending);
                 if (!applied)
                     return false;
 
@@ -563,8 +571,40 @@ public sealed partial class MainWindow : Window
                 UpdateProgress();
                 PublishOutlineChange(page);
                 if (page == CurrentPage)
+                {
+                    if (selection.HasValue)
+                    {
+                        if (alternate)
+                            boxedSurya = lines;
+                        else
+                            boxedPaddle = lines;
+                        ShowBoxedReadings();
+                    }
                     SetControls();
+                }
                 return true;
+            }
+
+            void ShowBoxedReadings(string? paddleFailure = null, string? suryaFailure = null)
+            {
+                publishedSelection = true;
+                OcrLine[] shownLines = boxedPaddle is { Length: > 0 } ? boxedPaddle : boxedSurya ?? [];
+                foundSelection = shownLines.Length > 0;
+                highlight = shownLines.Select(line => line.Region).ToArray();
+                inspectorShown = true;
+                InspectorTabs.SelectedIndex = 0;
+                if (foundSelection && PageCanvas.Tool == PageTool.Select)
+                    PageCanvas.Tool = PageTool.Browse;
+                SetResult($"PaddleOCR\n{BoxedText(boxedPaddle, paddleFailure)}\n\nSurya\n{BoxedText(boxedSurya, suryaFailure)}");
+                RefreshSentenceOutline();
+
+                static string BoxedText(OcrLine[]? lines, string? failure) => lines switch
+                {
+                    null => failure is null ? "尚无结果" : "识别失败",
+                    { Length: 0 } => "未识别到文字",
+                    _ => string.Join(Environment.NewLine, lines.OrderBy(line => line.Region.Bounds.Y)
+                        .ThenBy(line => line.Region.Bounds.X).Select(line => line.Text))
+                };
             }
 
             void UpdateProgress()
@@ -639,10 +679,10 @@ public sealed partial class MainWindow : Window
         FitButton.Classes.Set("active", session?.State.FitToWindow == true);
         OcrButton.IsEnabled = SelectMode.IsEnabled = editable && !hasJob;
         if (session is { } document)
-            ToolTip.SetTip(OcrButton, $"{document.State.Dpi} DPI，{(settings.KoreanOcr ? "使用 Surya 识别韩文" :
+            ToolTip.SetTip(OcrButton, $"{document.State.Dpi} DPI，{(settings.KoreanOcr ? "使用 PaddleOCR 和 Surya 识别并比对韩文" :
                 settings.CompareWithSurya ? "识别并比对 Surya" : "使用 PaddleOCR")}");
-        ComparePageButton.Content = settings.KoreanOcr ? "识别本页" : "比对本页";
-        ToolTip.SetTip(ComparePageButton, settings.KoreanOcr ? "用 Surya 识别本页韩文" : "用 Surya 比对本页已有识别结果");
+        ComparePageButton.Content = "比对本页";
+        ToolTip.SetTip(ComparePageButton, settings.KoreanOcr ? "用 PaddleOCR 和 Surya 重新识别并比对本页韩文" : "用 Surya 比对本页已有识别结果");
         ComparePageButton.IsEnabled = editable && !hasJob && (settings.KoreanOcr || session?.State.Ocr.ContainsKey(page) == true);
         ComparePageButton.IsVisible = !hasJob;
         CancelOcrButton.IsVisible = hasJob;
@@ -758,6 +798,7 @@ public sealed partial class MainWindow : Window
         session = null;
         PageCanvas.ShowImage(null);
         await worker.DisposeAsync();
+        await koreanPaddleWorker.DisposeAsync();
         await suryaWorker.DisposeAsync();
         canClose = true;
         Close();

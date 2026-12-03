@@ -51,8 +51,8 @@ public sealed record ProjectState(string OriginalName, int CurrentPage, double Z
         {
             if (page is null || page.Automatic.Concat(page.Manual).Concat(page.Surya ?? []).Any(line =>
                 line is null || !ValidQuad(line.Region) || line.Words.Any(word => word is null || !ValidQuad(word.Region))) ||
-                page.SuryaCoverage?.Any(area => !ValidPoint(new(area.X, area.Y)) ||
-                    !ValidPoint(new(area.Right, area.Bottom)) || area.Width <= 0 || area.Height <= 0) == true)
+                page.SuryaCoverage?.Any(area => !ValidArea(area)) == true ||
+                page.PendingComparisonRegions?.Any(area => !ValidArea(area)) == true)
                 throw new InvalidDataException("工程中含有无效的 OCR 坐标。");
         }
 
@@ -65,5 +65,7 @@ public sealed record ProjectState(string OriginalName, int CurrentPage, double Z
         bool ValidPage(int page) => page >= 0 && page < pageCount;
         static bool ValidPoint(PagePoint point) => point.X is >= 0 and <= 1 && point.Y is >= 0 and <= 1;
         static bool ValidQuad(PageQuad quad) => ValidPoint(quad.A) && ValidPoint(quad.B) && ValidPoint(quad.C) && ValidPoint(quad.D);
+        static bool ValidArea(PageRect area) => area.Width > 0 && area.Height > 0 &&
+            ValidPoint(new(area.X, area.Y)) && ValidPoint(new(area.Right, area.Bottom));
     }
 }

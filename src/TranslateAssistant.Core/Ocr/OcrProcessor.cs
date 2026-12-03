@@ -8,7 +8,7 @@ public sealed class OcrProcessor(OcrWorker worker)
     private const int Overlap = 384;
     private const int EdgeTolerance = 24;
 
-    public async Task<OcrLine[]> RecognizeAsync(PdfDocument pdf, int page, PageRect region, int dpi, CancellationToken token)
+    public async Task<OcrLine[]> RecognizeAsync(PdfDocument pdf, int page, PageRect region, int dpi, CancellationToken token, bool korean = false)
     {
         token.ThrowIfCancellationRequested();
         PageSize size = await Task.Run(() => pdf.GetPageSize(page), token);
@@ -32,7 +32,7 @@ public sealed class OcrProcessor(OcrWorker worker)
                     using var file = File.Create(imagePath);
                     raster.WriteBmp(file);
                 }, token);
-                var result = await worker.RecognizeAsync(imagePath, token);
+                var result = await worker.RecognizeAsync(imagePath, token, korean);
                 foreach (var line in result)
                 {
                     if (string.IsNullOrWhiteSpace(line.Text) || !TryMap(line.Region, tile, out PageQuad polygon))

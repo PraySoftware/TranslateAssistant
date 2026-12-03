@@ -29,15 +29,20 @@ public sealed class OcrRuntimeInstaller
         this.http = http;
     }
 
-    public async Task<string> EnsureAsync(OcrEngine engine, IProgress<string>? progress, CancellationToken token)
+    public Task<string> EnsureAsync(OcrEngine engine, IProgress<string>? progress, CancellationToken token) => engine switch
+    {
+        OcrEngine.Paddle => EnsureRuntimeAsync("Paddle", "PaddleOCR", "requirements.txt", progress, token),
+        OcrEngine.Surya => EnsureRuntimeAsync("Surya", "Surya OCR", "surya-requirements.txt", progress, token),
+        _ => throw new ArgumentOutOfRangeException(nameof(engine))
+    };
+
+    public Task<string> EnsureKoreanPaddleAsync(IProgress<string>? progress, CancellationToken token) =>
+        EnsureRuntimeAsync("PaddleKorean", "PaddleOCR-VL", "paddle-korean-requirements.txt", progress, token);
+
+    private async Task<string> EnsureRuntimeAsync(string profile, string name, string requirementName,
+        IProgress<string>? progress, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        var (name, requirementName) = engine switch
-        {
-            OcrEngine.Paddle => ("PaddleOCR", "requirements.txt"),
-            OcrEngine.Surya => ("Surya OCR", "surya-requirements.txt"),
-            _ => throw new ArgumentOutOfRangeException(nameof(engine))
-        };
         var requirements = Path.Combine(ocrDirectory, requirementName);
         if (!File.Exists(requirements))
             throw new FileNotFoundException($"找不到 {name} 的依赖清单。", requirements);
@@ -48,15 +53,15 @@ public sealed class OcrRuntimeInstaller
         var requirementsBytes = await File.ReadAllBytesAsync(requirements, token).ConfigureAwait(false);
         var requirementsHash = Convert.ToHexString(SHA256.HashData(requirementsBytes));
         var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
-            $"{InstallRecipeVersion}/{OcrRuntimeUv.Version}/{PythonVersion}/{engine}/{requirementsHash}")));
-        string environmentKey = $"{engine.ToString().ToLowerInvariant()}-{fingerprint[..16]}";
+            $"{InstallRecipeVersion}/{OcrRuntimeUv.Version}/{PythonVersion}/{profile}/{requirementsHash}")));
+        string environmentKey = $"{profile.ToLowerInvariant()}-{fingerprint[..16]}";
         string readyFile = Path.Combine(environmentRoot, environmentKey + ".ready");
 
         if (ReadReady() is { } cached)
             return cached;
 
         Directory.CreateDirectory(environmentRoot);
-        await using var environmentLock = await AcquireLockAsync(Path.Combine(root, $"{engine}.lock"), token).ConfigureAwait(false);
+        await using var environmentLock = await AcquireLockAsync(Path.Combine(root, $"{profile}.lock"), token).ConfigureAwait(false);
         if (ReadReady() is { } installed)
             return installed;
 
@@ -86,7 +91,7 @@ public sealed class OcrRuntimeInstaller
             await File.WriteAllBytesAsync(snapshot, requirementsBytes, token).ConfigureAwait(false);
 
             progress?.Report($"正在下载和安装 {name} 的依赖…");
-            string[] indexes = engine == OcrEngine.Surya && !OperatingSystem.IsMacOS() ? ["--index", TorchCpu] : [];
+            string[] indexes = profile == "Surya" && !OperatingSystem.IsMacOS() ? ["--index", TorchCpu] : [];
             await tool.RunAsync(["pip", "install", "--python", python, "--default-index", PyPi, .. indexes,
                 "-r", snapshot], token).ConfigureAwait(false);
             await tool.RunAsync(["pip", "check", "--python", python], token).ConfigureAwait(false);

@@ -72,7 +72,8 @@ public sealed partial class MainWindow
             // Leave room for surrounding strokes, then keep only words overlapping the original selection.
             PageRect crop = new PageRect(area.X - .004, area.Y - .005, area.Width + .008, area.Height + .010)
                 .Intersect(PageRect.FullPage);
-            OcrProcessor processor = language is DictionaryLanguage.Auto or DictionaryLanguage.Korean ? surya : ocr;
+            OcrProcessor processor = preparedPaddleProfile != false || language is DictionaryLanguage.Auto or DictionaryLanguage.Korean
+                ? surya : ocr;
             OcrLine[] lines = await processor.RecognizeAsync(owner.Document, page, crop, dpi, token);
             return OcrSelectionText.Read(new PageOcr(lines, []), area);
         });

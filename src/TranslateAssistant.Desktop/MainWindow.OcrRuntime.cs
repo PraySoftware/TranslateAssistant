@@ -12,7 +12,13 @@ public sealed partial class MainWindow
     private readonly CancellationTokenSource runtimeLifetime = new();
     private readonly RuntimeSetup paddleRuntime = new("PaddleOCR");
     private readonly RuntimeSetup suryaRuntime = new("Surya");
+    private readonly OcrWorker koreanPaddleWorker = new(Path.Combine(AppContext.BaseDirectory, "ocr", "worker.py"),
+        engineName: "PaddleOCR-VL", pythonVariable: "TRANSLATE_ASSISTANT_PADDLE_KOREAN_PYTHON",
+        environmentDirectory: ".paddle-korean-venv");
+    private readonly SemaphoreSlim paddlePreparation = new(1);
     private readonly string? initialProjectPath;
+    private OcrRuntimeInstaller? runtimeInstaller;
+    private bool? preparedPaddleProfile;
     private Task? startupTask;
     private bool openingWorkspace;
 
@@ -128,9 +134,12 @@ public sealed partial class MainWindow
 
         string scripts = Path.Combine(AppContext.BaseDirectory, "ocr");
         var installer = storage is null ? new OcrRuntimeInstaller(scripts) : new OcrRuntimeInstaller(scripts, storage);
-        worker.Storage = suryaWorker.Storage = storage;
+        runtimeInstaller = installer;
+        worker.Storage = suryaWorker.Storage = koreanPaddleWorker.Storage = storage;
+        bool korean = settings.KoreanOcr;
         startupTask = Task.WhenAll(
-            PrepareRuntime(paddleRuntime, OcrEngine.Paddle, worker, PaddleStartupRow, installer),
+            PrepareRuntime(paddleRuntime, OcrEngine.Paddle, korean ? koreanPaddleWorker : worker,
+                PaddleStartupRow, installer, korean),
             PrepareRuntime(suryaRuntime, OcrEngine.Surya, suryaWorker, SuryaStartupRow, installer));
         await startupTask;
         if (closing)
@@ -148,7 +157,7 @@ public sealed partial class MainWindow
     }
 
     private async Task PrepareRuntime(RuntimeSetup state, OcrEngine engine, OcrWorker target, StackPanel row,
-        OcrRuntimeInstaller installer)
+        OcrRuntimeInstaller installer, bool korean = false)
     {
         if (state.Ready)
             return;
@@ -158,34 +167,23 @@ public sealed partial class MainWindow
         ShowRuntimeSetup(state, row);
         try
         {
-            if (target.ConfiguredRuntime is null)
+            IProgress<string> progress = new Progress<string>(stage =>
             {
-                var progress = new Progress<string>(stage =>
-                {
-                    if (state.Stage is null || state.LoadingModels || closing)
-                        return;
-                    state.Stage = stage;
-                    ShowRuntimeSetup(state, row);
-                });
-                target.UseInstalledRuntime(await installer.EnsureAsync(engine, progress, runtimeLifetime.Token));
-            }
-            target.UseDevice(!settings.UseGpuAcceleration ? OcrDevice.Cpu : engine switch
-            {
-                OcrEngine.Paddle when OperatingSystem.IsWindows() => OcrDevice.DirectMl,
-                OcrEngine.Surya when OperatingSystem.IsMacOS() => OcrDevice.Mps,
-                _ => OcrDevice.Cpu
-            });
-            state.LoadingModels = true;
-            state.Stage = "正在加载模型，首次需要下载…";
-            ShowRuntimeSetup(state, row);
-            var modelProgress = new Progress<string>(stage =>
-            {
-                if (closing || !state.LoadingModels)
+                if (state.Stage is null || closing)
                     return;
                 state.Stage = stage;
                 ShowRuntimeSetup(state, row);
             });
-            await target.PrepareAsync(runtimeLifetime.Token, modelProgress);
+            if (engine == OcrEngine.Paddle)
+                await EnsurePaddleProfileAsync(korean, progress, runtimeLifetime.Token);
+            else
+            {
+                if (target.ConfiguredRuntime is null)
+                    target.UseInstalledRuntime(await installer.EnsureAsync(engine, progress, runtimeLifetime.Token));
+                target.UseDevice(settings.UseGpuAcceleration && OperatingSystem.IsMacOS() ? OcrDevice.Mps : OcrDevice.Cpu);
+                progress.Report("正在加载 Surya 模型，首次需要下载…");
+                await target.PrepareAsync(runtimeLifetime.Token, progress);
+            }
             state.Device = target.Device;
             state.Ready = true;
         }
@@ -197,18 +195,63 @@ public sealed partial class MainWindow
         finally
         {
             state.Stage = null;
-            state.LoadingModels = false;
             if (!closing)
                 ShowRuntimeSetup(state, row);
+        }
+    }
+
+    private async Task<OcrProcessor> GetPaddleProcessorAsync(bool korean, CancellationToken token)
+    {
+        IProgress<string> progress = new Progress<string>(stage =>
+        {
+            if (!closing && !token.IsCancellationRequested && runningOcr is not null)
+                StatusText.Text = stage;
+        });
+        await EnsurePaddleProfileAsync(korean, progress, token);
+        return korean ? new OcrProcessor(koreanPaddleWorker) : ocr;
+    }
+
+    private async Task EnsurePaddleProfileAsync(bool korean, IProgress<string> progress, CancellationToken token)
+    {
+        await paddlePreparation.WaitAsync(token);
+        try
+        {
+            if (preparedPaddleProfile == korean)
+                return;
+
+            if (preparedPaddleProfile is { } previous)
+            {
+                await (previous ? koreanPaddleWorker : worker).ReleaseProcessAsync(token);
+                preparedPaddleProfile = null;
+            }
+
+            OcrWorker target = korean ? koreanPaddleWorker : worker;
+            if (target.ConfiguredRuntime is null)
+            {
+                var installer = runtimeInstaller ?? throw new InvalidOperationException("OCR 存储尚未准备好。");
+                string python = korean ? await installer.EnsureKoreanPaddleAsync(progress, token) :
+                    await installer.EnsureAsync(OcrEngine.Paddle, progress, token);
+                target.UseInstalledRuntime(python);
+            }
+            target.UseDevice(!korean && settings.UseGpuAcceleration && OperatingSystem.IsWindows() ?
+                OcrDevice.DirectMl : OcrDevice.Cpu);
+            progress.Report(korean ? "正在准备 PaddleOCR-VL 韩文模型，首次需要下载…" : "正在加载 PaddleOCR 模型…");
+            await target.PrepareAsync(token, progress, korean: korean);
+            preparedPaddleProfile = korean;
+        }
+        finally
+        {
+            paddlePreparation.Release();
         }
     }
 
     private void ShowRuntimeSetup(RuntimeSetup state, StackPanel row)
     {
         string detail = state.Stage ?? (state.Ready ? $"已就绪 · {DeviceLabel(state.Device)}" : "准备失败");
+        string engineName = ReferenceEquals(state, paddleRuntime) && settings.KoreanOcr ? "PaddleOCR-VL" : state.Name;
         var name = new TextBlock
         {
-            Text = state.Name, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center
+            Text = engineName, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center
         };
         var status = new TextBlock
         {
@@ -254,7 +297,6 @@ public sealed partial class MainWindow
         public string Name { get; } = name;
         public bool Ready { get; set; }
         public OcrDevice Device { get; set; }
-        public bool LoadingModels { get; set; }
         public string? Stage { get; set; }
         public string? Error { get; set; }
     }

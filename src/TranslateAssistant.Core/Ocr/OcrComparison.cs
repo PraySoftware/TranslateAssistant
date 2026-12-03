@@ -36,7 +36,9 @@ public sealed record OcrComparison(OcrAgreement Agreement, string PaddleText, st
             IReadOnlyList<OcrLine> primary = page.PrimaryLines();
             OcrLine[] primarySurya = primary.Where(line => line.Engine == OcrEngine.Surya).ToArray();
             bool usesPrimarySurya = primarySurya.Any(line => regions.Any(region => IntersectsText(line.Region.Bounds, region)));
-            showUncomparedSurya |= usesPrimarySurya || page.ComparisonPending;
+            bool comparisonPending = page.ComparisonPending || page.PendingComparisonRegions?.Any(area =>
+                regions.Any(region => IntersectsText(area, region))) == true;
+            showUncomparedSurya |= usesPrimarySurya || comparisonPending;
             Read(primary.Where(line => line.Engine == OcrEngine.Paddle), regions, location.Page, paddle, paddleLines);
             if (page.Surya is null || (page.SuryaCoverage is { } coverage && regions.Any(region =>
                 !coverage.Any(area => area.Intersect(region).Area >= region.Area * .84))))
@@ -46,7 +48,7 @@ public sealed record OcrComparison(OcrAgreement Agreement, string PaddleText, st
                 continue;
             }
 
-            if (usesPrimarySurya || page.ComparisonPending)
+            if (usesPrimarySurya || comparisonPending)
                 covered = false;
             Read(page.SuryaLines(primarySurya), regions, location.Page, surya, suryaLines);
         }
@@ -113,6 +115,37 @@ public sealed record OcrComparison(OcrAgreement Agreement, string PaddleText, st
         {
             PageRect shared = source.Intersect(word);
             return shared.Width >= word.Width * .53 && shared.Height > Math.Min(source.Height, word.Height) * .36;
+        }
+    }
+
+    internal static IEnumerable<OcrLine> OutsideSelection(OcrLine line, PageRect selection)
+    {
+        PageRect bounds = line.Region.Bounds;
+        if (!IntersectsText(bounds, selection))
+            return [line];
+        if (SentenceMap.RegionsForWords(line.Text, line.Words).Length > 0)
+            return UnmatchedFragments(line, [selection]);
+
+        PageRect shared = bounds.Intersect(selection);
+        double left = (shared.X - bounds.X) / bounds.Width;
+        double right = (shared.Right - bounds.X) / bounds.Width;
+        int[] characters = StringInfo.ParseCombiningCharacters(line.Text);
+        var fragments = new List<OcrLine>(2);
+        AddFragment(0, left);
+        AddFragment(right, 1);
+        return fragments;
+
+        void AddFragment(double start, double end)
+        {
+            string text = line.Text[Offset(start)..Offset(end)].Trim();
+            if (text.Length > 0)
+                fragments.Add(line with { Text = text, Region = OcrTextDiff.SliceQuad(line.Region, start, end), Words = [] });
+        }
+
+        int Offset(double position)
+        {
+            int index = Math.Clamp((int)Math.Round(position * characters.Length), 0, characters.Length);
+            return index == characters.Length ? line.Text.Length : characters[index];
         }
     }
 

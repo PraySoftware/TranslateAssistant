@@ -195,17 +195,18 @@ public sealed partial class MainWindow
             editor.Children.Add(locations);
         }
         bool compared = comparison.Agreement != OcrAgreement.Unchecked;
-        bool showPaddle = compared || !string.IsNullOrWhiteSpace(comparison.PaddleText);
-        bool showSurya = compared || (comparison.ShowUncomparedSurya && !string.IsNullOrWhiteSpace(comparison.SuryaText));
+        bool showPaddle = settings.KoreanOcr || compared || !string.IsNullOrWhiteSpace(comparison.PaddleText);
+        bool showSurya = settings.KoreanOcr || compared || (comparison.ShowUncomparedSurya && !string.IsNullOrWhiteSpace(comparison.SuryaText));
+        string missing = compared ? "该条目未匹配到文字" : "尚无比对结果";
         if (showPaddle || showSurya)
         {
             var readings = new StackPanel();
             if (showPaddle)
-                readings.Children.Add(EngineReading("PaddleOCR", comparison.PaddleText, comparison.PaddleDifferences, FillOriginal));
+                readings.Children.Add(EngineReading("PaddleOCR", comparison.PaddleText, comparison.PaddleDifferences, missing, FillOriginal));
             if (showPaddle && showSurya)
                 readings.Children.Add(new Border { Classes = { "outlineReadingRule" } });
             if (showSurya)
-                readings.Children.Add(EngineReading("Surya", comparison.SuryaText, comparison.SuryaDifferences, FillOriginal));
+                readings.Children.Add(EngineReading("Surya", comparison.SuryaText, comparison.SuryaDifferences, missing, FillOriginal));
             editor.Children.Add(new StackPanel
             {
                 Spacing = 4,
@@ -326,14 +327,14 @@ public sealed partial class MainWindow
     };
 
     private static Button EngineReading(string engine, string reading, IReadOnlyList<OcrTextDifference> differences,
-        Action<string, string> fillOriginal)
+        string missing, Action<string, string> fillOriginal)
     {
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("58,*"), ColumnSpacing = 5 };
         row.Children.Add(new TextBlock { Text = engine, Classes = { "outlineEngine" }, FontWeight = FontWeight.SemiBold,
             Margin = new Thickness(0, 1, 0, 0) });
         var block = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, LineHeight = 17,
             Classes = { "outlineField" } };
-        WriteDifferences(block, string.IsNullOrWhiteSpace(reading) ? "该条目未匹配到文字" : reading, differences);
+        WriteDifferences(block, string.IsNullOrWhiteSpace(reading) ? missing : reading, differences);
         Grid.SetColumn(block, 1);
         row.Children.Add(block);
         var button = new Button

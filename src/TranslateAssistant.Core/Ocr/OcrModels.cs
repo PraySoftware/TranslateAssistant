@@ -40,6 +40,34 @@ public sealed record PageOcr(OcrLine[] Automatic, OcrLine[] Manual, OcrLine[]? S
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ComparisonPending { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PageRect[]? PendingComparisonRegions { get; init; }
+
+    internal PageOcr WithKoreanComparison(OcrLine[] lines, OcrEngine engine, PageRect? selection, bool pending)
+    {
+        PageOcr prior = this;
+        if (pending)
+        {
+            prior = selection is { } region ? this with
+            {
+                Automatic = KeepOutside(Automatic, region),
+                Manual = KeepOutside(Manual, region),
+                Surya = Surya is null ? null : KeepOutside(Surya, region)
+            } : this with { Automatic = [], Manual = [], Surya = null, SuryaCoverage = null };
+        }
+
+        PageOcr result = engine == OcrEngine.Surya ? prior.WithSurya(lines, selection) :
+            selection is null ? prior with { Automatic = lines } : prior.WithSelection(lines);
+        if (selection is not { } area)
+            return result with { ComparisonPending = pending, PendingComparisonRegions = null };
+
+        PageRect[] otherRegions = (PendingComparisonRegions ?? []).Where(region => area.Intersect(region).Area < region.Area * .99).ToArray();
+        return result with { PendingComparisonRegions = pending ? [.. otherRegions, area] : otherRegions.Length == 0 ? null : otherRegions };
+
+        static OcrLine[] KeepOutside(OcrLine[] previous, PageRect region) =>
+            [.. previous.SelectMany(line => OcrComparison.OutsideSelection(line, region))];
+    }
+
     public PageOcr WithSelection(IEnumerable<OcrLine> lines)
     {
         var newer = lines.Select(line => line with { IsManual = true }).ToArray();

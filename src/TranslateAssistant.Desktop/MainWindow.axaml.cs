@@ -50,6 +50,13 @@ public sealed partial class MainWindow : Window
         PageCanvas.InkCompleted += AddInk;
         PageScroll.ScrollChanged += (_, _) => PositionDictionaryPanel();
         PageScroll.AddHandler(PointerWheelChangedEvent, ZoomWithWheel, RoutingStrategies.Tunnel);
+        AddHandler(GotFocusEvent, (_, _) => QueueShortcutHints(), handledEventsToo: true);
+        AddHandler(LostFocusEvent, (_, _) => QueueShortcutHints(), handledEventsToo: true);
+        AddHandler(KeyDownEvent, ConfirmSentenceShortcut, RoutingStrategies.Tunnel);
+        ToolTip.SetTip(OpenFileButton, $"打开 PDF 或工程 · {OpenShortcut.Keys}");
+        ToolTip.SetTip(SaveButton, $"保存工程 · {SaveShortcut.Keys}");
+        ToolTip.SetTip(SaveAsButton, $"另存为 · {SaveAsShortcut}");
+        ToolTip.SetTip(SettingsButton, $"设置 · {SettingsShortcut.Keys}");
         Closing += WindowClosing;
         SetControls();
         RebuildOverlays();
@@ -566,10 +573,12 @@ public sealed partial class MainWindow : Window
         PreviousButton.IsEnabled = hasDocument && page > 0;
         NextButton.IsEnabled = hasDocument && page + 1 < pages;
         PageNumber.IsEnabled = ZoomInButton.IsEnabled = ZoomOutButton.IsEnabled = FitButton.IsEnabled = hasDocument;
+        FitButton.Classes.Set("active", session?.State.FitToWindow == true);
         OcrButton.IsEnabled = SelectMode.IsEnabled = editable && !hasJob;
         if (session is { } document)
             ToolTip.SetTip(OcrButton, settings.CompareWithSurya ? $"{document.State.Dpi} DPI，识别并比对 Surya" : $"{document.State.Dpi} DPI，使用 PaddleOCR");
         ComparePageButton.IsEnabled = editable && !hasJob && session?.State.Ocr.ContainsKey(page) == true;
+        ComparePageButton.IsVisible = !hasJob;
         CancelOcrButton.IsVisible = hasJob;
         OcrButton.IsVisible = !hasJob;
         OcrProgress.IsVisible = hasJob;
@@ -591,20 +600,30 @@ public sealed partial class MainWindow : Window
         OcrPageState.Text = hasJob ? "识别中" : pageOcr is null ? "本页未识别" :
             pageOcr.Surya is not null ? (pageOcr.SuryaCoverage is null ? "本页已比对" : "部分区域已比对") :
             pageOcr.Automatic.Length + pageOcr.Manual.Length > 0 ? "本页有识别结果" : "本页未找到文字";
+        RefreshShortcutHints();
     }
 
     protected override async void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (e.Handled || !ReaderWorkspace.IsVisible)
+        if (e.Handled || !ReaderWorkspace.IsVisible || busyWithFile || closing)
             return;
-        if (e.Key == Key.Escape && DictionaryPanel.IsVisible)
+        if (e.Key == Key.F1 && e.KeyModifiers == KeyModifiers.None)
         {
-            DismissDictionary();
+            e.Handled = true;
+            await ShowShortcutHelp();
+            return;
+        }
+        if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None && (DictionaryPanel.IsVisible || runningOcr is not null))
+        {
+            if (DictionaryPanel.IsVisible)
+                DismissDictionary();
+            else
+                runningOcr?.Cancel();
             e.Handled = true;
             return;
         }
-        if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0)
+        if (HasCommandModifier(e.KeyModifiers))
         {
             if (e.Key == Key.O)
             {
@@ -616,27 +635,26 @@ public sealed partial class MainWindow : Window
                 e.Handled = true;
                 await SaveProject((e.KeyModifiers & KeyModifiers.Shift) != 0);
             }
+            else if (e.Key == Key.OemComma && (e.KeyModifiers & KeyModifiers.Shift) == 0)
+            {
+                e.Handled = true;
+                await ShowSettings();
+            }
             return;
         }
         if (session is null || e.KeyModifiers != KeyModifiers.None || e.Source is TextBox { IsReadOnly: false })
             return;
+        int tool = Array.FindIndex(ToolShortcuts, shortcut => shortcut.Key == e.Key);
+        if (tool >= 0)
+        {
+            e.Handled = true;
+            SetTool(ToolShortcuts[tool].Tool);
+            return;
+        }
         switch (e.Key)
         {
             case Key.Escape:
-            case Key.V:
                 SetTool(PageTool.Browse);
-                break;
-            case Key.R:
-                SetTool(PageTool.Select);
-                break;
-            case Key.D:
-                SetTool(PageTool.Lookup);
-                break;
-            case Key.T:
-                SetTool(PageTool.Text);
-                break;
-            case Key.P:
-                SetTool(PageTool.Ink);
                 break;
             case Key.PageUp:
                 await GoTo(CurrentPage - 1);

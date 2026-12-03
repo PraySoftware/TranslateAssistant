@@ -85,6 +85,7 @@ public sealed partial class MainWindow
         dictionaryRequest = request;
         loadingDictionaryLanguages = [];
         DictionaryPanel.IsVisible = true;
+        QueueShortcutHints();
         PositionDictionaryPanel();
         DictionaryEntries.Children.Clear();
         DictionaryEntryScroll.Offset = default;
@@ -259,6 +260,7 @@ public sealed partial class MainWindow
         dictionaryMovedTo = null;
         DictionaryPanel.IsVisible = false;
         PageCanvas.ShowLookupSelection(null);
+        QueueShortcutHints();
     }
 
     private void DictionaryBoundsChanged(object? sender, SizeChangedEventArgs e) => PositionDictionaryPanel();

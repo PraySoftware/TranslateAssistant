@@ -24,6 +24,8 @@ public sealed partial class MainWindow
     private bool sentenceExpanded;
     private TextBox? sentenceInput;
     private TextBox? translationInput;
+    private Button? sentenceConfirmButton;
+    private Button? translationConfirmButton;
     private bool refreshOutlineAfterEdit;
 
     private bool IsEditingSentence => sentenceInput?.IsKeyboardFocusWithin == true || translationInput?.IsKeyboardFocusWithin == true;
@@ -52,6 +54,7 @@ public sealed partial class MainWindow
     {
         refreshOutlineAfterEdit = false;
         sentenceInput = translationInput = null;
+        sentenceConfirmButton = translationConfirmButton = null;
         var index = CurrentOutline();
         SentenceOutlineEntry? selected = index?.Entries.FirstOrDefault(entry => entry.Id == selectedSentenceId);
         if (selectedSentenceId is not null && selected is null)
@@ -173,8 +176,8 @@ public sealed partial class MainWindow
         var translation = MakeEditor(draft?.Translation ?? confirmedTranslation, "输入翻译文本");
         sentenceInput = original;
         translationInput = translation;
-        var confirmOriginal = MakeConfirmation("确认原文");
-        var confirmTranslation = MakeConfirmation("确认译文");
+        var confirmOriginal = sentenceConfirmButton = MakeConfirmation("确认原文");
+        var confirmTranslation = translationConfirmButton = MakeConfirmation("确认译文");
         var copy = new Button { Content = "复制", Classes = { "quiet" }, FontSize = 11, Padding = new Thickness(6, 4) };
         ToolTip.SetTip(copy, "复制原文");
         copy.Click += async (_, _) => await CopyText(original.Text);
@@ -266,13 +269,14 @@ public sealed partial class MainWindow
                 sentenceDrafts.Remove(key);
             else
                 sentenceDrafts[key] = new SentenceDraft(pendingOriginal, pendingTranslation);
+            QueueShortcutHints();
         }
     }
 
     private static Button MakeConfirmation(string label)
     {
         var button = new Button { Content = label, Classes = { "primary" }, FontSize = 11, Padding = new Thickness(8, 4) };
-        ToolTip.SetTip(button, "确认后可随工程保存");
+        ToolTip.SetTip(button, $"{label} · {ConfirmShortcut(label).Keys}");
         return button;
     }
 

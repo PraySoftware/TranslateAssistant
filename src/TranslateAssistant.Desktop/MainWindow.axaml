@@ -54,6 +54,12 @@
     <Style Selector="Button.readerNav:disabled PathIcon">
       <Setter Property="Foreground" Value="#B6ADBF" />
     </Style>
+    <Style Selector="Button.readerNav.active">
+      <Setter Property="Background" Value="{StaticResource ReaderSelected}" />
+    </Style>
+    <Style Selector="Button.readerNav.active PathIcon">
+      <Setter Property="Foreground" Value="{StaticResource ReaderAccent}" />
+    </Style>
     <Style Selector="ToggleButton.readerTool PathIcon">
       <Setter Property="Foreground" Value="#615572" />
     </Style>
@@ -176,20 +182,21 @@
   </Window.Styles>
 
   <Grid>
-  <Grid Name="ReaderWorkspace" RowDefinitions="62,*,30" IsVisible="False">
-    <Border Background="#FFFFFF" BorderBrush="#E7E2EE" BorderThickness="0,0,0,1" Padding="18,0">
+  <Grid Name="ReaderWorkspace" RowDefinitions="62,*,36" IsVisible="False">
+    <Border Background="#FFFFFF" BorderBrush="{StaticResource ReaderDivider}" BorderThickness="0,0,0,1" Padding="18,0">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
-        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-          <Border Background="#6545B1" CornerRadius="10" Width="34" Height="34">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="11" VerticalAlignment="Center">
+          <Border Background="{StaticResource ReaderAccent}" CornerRadius="10" Width="34" Height="34">
             <PathIcon Data="{StaticResource DocumentIcon}" Foreground="#FFFFFF" Width="18" Height="18"
                       HorizontalAlignment="Center" VerticalAlignment="Center" />
           </Border>
-          <Grid RowDefinitions="Auto,Auto" RowSpacing="1" VerticalAlignment="Center">
+          <Grid Grid.Column="1" RowDefinitions="Auto,Auto" RowSpacing="1" VerticalAlignment="Center">
             <TextBlock Name="DocumentName" TextTrimming="CharacterEllipsis" FontSize="15"
-                       FontWeight="SemiBold" Foreground="#292438" MaxWidth="400" />
-            <TextBlock Grid.Row="1" Name="DocumentStatus" Foreground="#746B85" FontSize="11" />
+                       FontWeight="SemiBold" Foreground="{StaticResource ReaderInk}" />
+            <TextBlock Grid.Row="1" Name="DocumentStatus" Foreground="{StaticResource ReaderMuted}" FontSize="11"
+                       TextTrimming="CharacterEllipsis" />
           </Grid>
-        </StackPanel>
+        </Grid>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <Button Name="OpenFileButton" Classes="secondary" Content="打开" Click="OpenFileClicked" ToolTip.Tip="打开 PDF 或工程" />
           <Button Name="SaveAsButton" Classes="quiet" Content="另存为" Click="SaveAsClicked" />
@@ -207,7 +214,7 @@
     </Border>
 
     <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto">
-      <Border Name="ToolRail" Background="#FDFCFD" BorderBrush="#E7E2EE" BorderThickness="0,0,1,0"
+      <Border Name="ToolRail" Background="#FDFCFD" BorderBrush="{StaticResource ReaderDivider}" BorderThickness="0,0,1,0"
               Width="73" Padding="8,14">
         <StackPanel Spacing="7">
           <ToggleButton Name="BrowseMode" Classes="readerTool" Click="ModeClicked" IsChecked="True"
@@ -268,24 +275,33 @@
           <Button Classes="primary" Content="选择文件" HorizontalAlignment="Center" Click="OpenFileClicked" />
         </StackPanel>
 
-        <Border Grid.Row="1" Name="ReaderBar" Background="#FDFCFD" BorderBrush="#E7E2EE" BorderThickness="0,1,0,0" Padding="10,7">
-          <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Center">
-            <Button Name="PreviousButton" Classes="quiet readerNav" Click="PreviousClicked" ToolTip.Tip="上一页" AutomationProperties.Name="上一页">
-              <PathIcon Data="{StaticResource BackIcon}" Width="15" Height="15" />
-            </Button>
-            <TextBox Name="PageNumber" Width="43" Height="31" Padding="2" TextAlignment="Center"
-                     BorderBrush="#DAD2E5" CornerRadius="7" KeyDown="PageNumberKeyDown" AutomationProperties.Name="页码" />
-            <TextBlock Name="PageCount" Text="/ 0" Foreground="#746B85" VerticalAlignment="Center" />
-            <Button Name="NextButton" Classes="quiet readerNav" Click="NextClicked" ToolTip.Tip="下一页" AutomationProperties.Name="下一页">
-              <PathIcon Data="{StaticResource NextIcon}" Width="15" Height="15" />
-            </Button>
-            <Border Width="1" Height="20" Background="#E8E2EE" Margin="5,0" />
-            <Button Name="ZoomOutButton" Classes="quiet readerNav" Content="−" ToolTip.Tip="缩小" Click="ZoomOutClicked" />
-            <TextBlock Name="ZoomValue" Text="100%" Width="48" TextAlignment="Center" VerticalAlignment="Center" />
-            <Button Name="ZoomInButton" Classes="quiet readerNav" Content="+" ToolTip.Tip="放大" Click="ZoomInClicked" />
-            <Button Name="FitButton" Classes="quiet readerNav" ToolTip.Tip="适合窗口" AutomationProperties.Name="适合窗口" Click="FitClicked">
-              <PathIcon Data="{StaticResource FitIcon}" Width="16" Height="16" />
-            </Button>
+        <Border Grid.Row="1" Name="ReaderBar" Background="#FDFCFD" BorderBrush="{StaticResource ReaderDivider}" BorderThickness="0,1,0,0" Padding="10,5">
+          <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
+            <Border Background="{StaticResource ReaderInset}" BorderBrush="{StaticResource ReaderDivider}" BorderThickness="1"
+                    CornerRadius="9" Padding="3,1">
+              <StackPanel Orientation="Horizontal" Spacing="4">
+                <Button Name="PreviousButton" Classes="quiet readerNav" Click="PreviousClicked" ToolTip.Tip="上一页" AutomationProperties.Name="上一页">
+                  <PathIcon Data="{StaticResource BackIcon}" Width="15" Height="15" />
+                </Button>
+                <TextBox Name="PageNumber" Width="43" Height="31" Padding="2" TextAlignment="Center"
+                         BorderBrush="{StaticResource ReaderInputBorder}" CornerRadius="7" KeyDown="PageNumberKeyDown" AutomationProperties.Name="页码" />
+                <TextBlock Name="PageCount" Text="/ 0" Foreground="{StaticResource ReaderMuted}" VerticalAlignment="Center" />
+                <Button Name="NextButton" Classes="quiet readerNav" Click="NextClicked" ToolTip.Tip="下一页" AutomationProperties.Name="下一页">
+                  <PathIcon Data="{StaticResource NextIcon}" Width="15" Height="15" />
+                </Button>
+              </StackPanel>
+            </Border>
+            <Border Background="{StaticResource ReaderInset}" BorderBrush="{StaticResource ReaderDivider}" BorderThickness="1"
+                    CornerRadius="9" Padding="3,1">
+              <StackPanel Orientation="Horizontal" Spacing="3">
+                <Button Name="ZoomOutButton" Classes="quiet readerNav" Content="−" ToolTip.Tip="缩小" Click="ZoomOutClicked" />
+                <TextBlock Name="ZoomValue" Text="100%" Width="48" TextAlignment="Center" VerticalAlignment="Center" />
+                <Button Name="ZoomInButton" Classes="quiet readerNav" Content="+" ToolTip.Tip="放大" Click="ZoomInClicked" />
+                <Button Name="FitButton" Classes="quiet readerNav" ToolTip.Tip="适合窗口" AutomationProperties.Name="适合窗口" Click="FitClicked">
+                  <PathIcon Data="{StaticResource FitIcon}" Width="16" Height="16" />
+                </Button>
+              </StackPanel>
+            </Border>
           </StackPanel>
         </Border>
       </Grid>
@@ -298,14 +314,14 @@
               <TextBlock Text="文字识别" Classes="readerLabel" VerticalAlignment="Center" />
               <TextBlock Grid.Column="1" Name="OcrPageState" Foreground="{StaticResource ReaderMuted}" FontSize="11" VerticalAlignment="Center" />
             </Grid>
-            <Grid Margin="0,2,0,4">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="7" Margin="0,2,0,2">
               <Button Name="OcrButton" Classes="primary" Content="识别整份 PDF" Click="RecognizeClicked"
                       HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-              <Button Name="CancelOcrButton" Classes="secondary" Content="停止识别" Click="CancelOcrClicked"
+              <Button Name="ComparePageButton" Grid.Column="1" Classes="secondary" Content="比对本页"
+                      ToolTip.Tip="用 Surya 比对本页已有识别结果" Click="ComparePageClicked" />
+              <Button Name="CancelOcrButton" Grid.ColumnSpan="2" Classes="secondary" Content="停止识别" Click="CancelOcrClicked"
                       HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="False" />
             </Grid>
-            <Button Name="ComparePageButton" Classes="quiet" Content="比对本页" HorizontalAlignment="Right"
-                    ToolTip.Tip="用 Surya 比对本页已有识别结果" Click="ComparePageClicked" />
             <ProgressBar Name="OcrProgress" Foreground="#6545B1" Height="4" IsVisible="False" />
             <Border Name="RegionResult" IsVisible="False" Background="#F7F4FC" CornerRadius="11" Padding="12">
               <StackPanel Spacing="8">
@@ -400,9 +416,22 @@
       </Canvas>
     </Grid>
 
-    <Border Grid.Row="2" Background="#FAF8FC" BorderBrush="#E7E2EE" BorderThickness="0,1,0,0" Padding="16,0">
-      <TextBlock Name="StatusText" Text="打开文件以开始" Foreground="#615A73" FontSize="12"
-                 VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+    <Border Grid.Row="2" Background="#FAF8FC" BorderBrush="{StaticResource ReaderDivider}" BorderThickness="0,1,0,0" Padding="16,0,12,0">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14">
+        <TextBlock Name="StatusText" Text="打开文件以开始" Foreground="{StaticResource ReaderMuted}" FontSize="12"
+                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <StackPanel Grid.Column="1" Name="ShortcutHints" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center" IsVisible="False" />
+        <Border Grid.Column="2" BorderBrush="{StaticResource ReaderDivider}" BorderThickness="1,0,0,0"
+                Padding="8,0,0,0" VerticalAlignment="Center">
+          <Button Name="ShortcutHelpButton" Classes="quiet" Padding="5,3" Click="ShortcutHelpClicked"
+                  AutomationProperties.Name="查看全部快捷键" ToolTip.Tip="查看全部快捷键 · F1">
+            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+              <Border Classes="shortcutKeycap"><TextBlock Text="F1" Classes="shortcutKey" /></Border>
+              <TextBlock Text="快捷键" Classes="shortcutLabel" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </Border>
+      </Grid>
     </Border>
   </Grid>
   <Border Name="StartupPanel" Background="#F0EDF4" Padding="32">

@@ -9,7 +9,9 @@ public sealed partial class MainWindow
     private readonly AppSettingsStore settingsStore = new();
     private AppSettings settings = new();
 
-    private async void SettingsClicked(object? sender, RoutedEventArgs e)
+    private async void SettingsClicked(object? sender, RoutedEventArgs e) => await ShowSettings();
+
+    private async Task ShowSettings()
     {
         if (busyWithFile || closing)
             return;

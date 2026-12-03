@@ -43,7 +43,7 @@
             <ComboBox Grid.Row="1" Grid.Column="1" Name="SelectionDpi" AutomationProperties.Name="框选识别默认分辨率" />
             <CheckBox Grid.Row="2" Grid.ColumnSpan="2" Name="Compare" Content="默认使用 Surya 比对识别结果" />
             <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Name="KoreanComparisonNotice" IsVisible="False"
-                       VerticalAlignment="Center" Text="韩文模式使用 PaddleOCR-VL 与 Surya 交叉比对" TextWrapping="Wrap" />
+                       VerticalAlignment="Center" Text="韩文模式使用 PP-OCRv5 韩文模型与 Surya 交叉比对" TextWrapping="Wrap" />
             <TextBlock Grid.Row="3" Text="OCR 识别语言" VerticalAlignment="Center" />
             <ComboBox Grid.Row="3" Grid.Column="1" Name="OcrLanguage" AutomationProperties.Name="OCR 识别语言" />
           </Grid>

@@ -310,9 +310,11 @@
               BorderBrush="#E7E2EE" BorderThickness="1,0,0,0">
         <Grid RowDefinitions="Auto,*">
           <StackPanel Margin="16,17,16,8" Spacing="8">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
               <TextBlock Text="文字识别" Classes="readerLabel" VerticalAlignment="Center" />
               <TextBlock Grid.Column="1" Name="OcrPageState" Foreground="{StaticResource ReaderMuted}" FontSize="11" VerticalAlignment="Center" />
+              <Button Grid.Column="2" Classes="quiet" Padding="8,3" FontSize="11" Content="日志"
+                      AutomationProperties.Name="查看 OCR 日志" ToolTip.Tip="查看 OCR 日志" Click="OcrLogClicked" />
             </Grid>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="7" Margin="0,2,0,2">
               <Button Name="OcrButton" Classes="primary" Content="识别整份 PDF" Click="RecognizeClicked"
@@ -466,8 +468,11 @@
         <StackPanel Name="PaddleStartupRow" Spacing="5" />
         <Border Height="1" Background="{StaticResource ReaderDivider}" />
         <StackPanel Name="SuryaStartupRow" Spacing="5" />
-        <Button Name="StartupRetry" Classes="primary" IsVisible="False" Content="重试"
-                HorizontalAlignment="Right" Click="StartupRetryClicked" />
+        <Grid ColumnDefinitions="*,Auto">
+          <Button Name="StartupLogButton" Classes="quiet" Padding="8,5" Content="查看 OCR 日志" Click="OcrLogClicked" />
+          <Button Grid.Column="1" Name="StartupRetry" Classes="primary" IsVisible="False" Content="重试"
+                  Click="StartupRetryClicked" />
+        </Grid>
       </StackPanel>
     </Border>
   </Border>

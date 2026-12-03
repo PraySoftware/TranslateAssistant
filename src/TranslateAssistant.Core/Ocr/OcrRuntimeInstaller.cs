@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -16,6 +17,8 @@ public sealed class OcrRuntimeInstaller
     private readonly string dataDirectory;
     private readonly HttpClient http;
     private readonly OcrStorage? storage;
+
+    public OcrDiagnosticLog? Diagnostics { get; set; }
 
     public OcrRuntimeInstaller(string ocrDirectory) : this(ocrDirectory, DefaultDataDirectory(), Downloads) { }
 
@@ -36,10 +39,30 @@ public sealed class OcrRuntimeInstaller
         _ => throw new ArgumentOutOfRangeException(nameof(engine))
     };
 
-    public Task<string> EnsureKoreanPaddleAsync(IProgress<string>? progress, CancellationToken token) =>
-        EnsureRuntimeAsync("PaddleKorean", "PaddleOCR-VL", "paddle-korean-requirements.txt", progress, token);
-
     private async Task<string> EnsureRuntimeAsync(string profile, string name, string requirementName,
+        IProgress<string>? progress, CancellationToken token)
+    {
+        var elapsed = Stopwatch.StartNew();
+        Diagnostics?.Write($"{name} installer", $"checking Python {PythonVersion} runtime in {dataDirectory}");
+        try
+        {
+            string python = await InstallRuntimeAsync(profile, name, requirementName, progress, token).ConfigureAwait(false);
+            Diagnostics?.Write($"{name} installer", $"runtime ready after {elapsed.ElapsedMilliseconds} ms: {python}");
+            return python;
+        }
+        catch (OperationCanceledException)
+        {
+            Diagnostics?.Write($"{name} installer", $"setup canceled after {elapsed.ElapsedMilliseconds} ms");
+            throw;
+        }
+        catch (Exception error)
+        {
+            Diagnostics?.Write($"{name} installer", $"setup failed after {elapsed.ElapsedMilliseconds} ms ({error.GetType().Name}): {error.Message}");
+            throw;
+        }
+    }
+
+    private async Task<string> InstallRuntimeAsync(string profile, string name, string requirementName,
         IProgress<string>? progress, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
@@ -51,6 +74,11 @@ public sealed class OcrRuntimeInstaller
         var root = Path.Combine(dataDirectory, asset.Platform);
         var environmentRoot = Path.Combine(root, "venvs");
         var requirementsBytes = await File.ReadAllBytesAsync(requirements, token).ConfigureAwait(false);
+        if (profile == "Paddle" && OperatingSystem.IsMacOS())
+        {
+            // Windows already has the CPU provider in its DirectML wheel. Keep its existing runtime receipt valid.
+            requirementsBytes = [.. requirementsBytes, .. "\nonnxruntime==1.24.4\n"u8];
+        }
         var requirementsHash = Convert.ToHexString(SHA256.HashData(requirementsBytes));
         var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
             $"{InstallRecipeVersion}/{OcrRuntimeUv.Version}/{PythonVersion}/{profile}/{requirementsHash}")));
@@ -65,12 +93,12 @@ public sealed class OcrRuntimeInstaller
         if (ReadReady() is { } installed)
             return installed;
 
-        var tool = new OcrRuntimeUv(root, asset, http, storage);
+        var tool = new OcrRuntimeUv(root, asset, http, storage, Diagnostics, name);
         string basePython;
         await using (await AcquireLockAsync(Path.Combine(root, "python.lock"), token).ConfigureAwait(false))
         {
             await tool.EnsureAsync(progress, token).ConfigureAwait(false);
-            progress?.Report("正在准备 Python 3.12…");
+            Report("正在准备 Python 3.12…");
             await tool.RunAsync(["python", "install", PythonVersion, "--no-bin", "--no-registry"], token).ConfigureAwait(false);
             basePython = (await tool.RunAsync(["python", "find", PythonVersion, "--managed-python", "--no-project",
                 "--no-python-downloads"], token).ConfigureAwait(false)).Trim();
@@ -85,12 +113,12 @@ public sealed class OcrRuntimeInstaller
         var pendingReceipt = directory + ".pending";
         try
         {
-            progress?.Report($"正在创建 {name} 的独立环境…");
+            Report($"正在创建 {name} 的独立环境…");
             await tool.RunAsync(["venv", "--python", basePython, directory], token).ConfigureAwait(false);
             var snapshot = Path.Combine(directory, "requirements.txt");
             await File.WriteAllBytesAsync(snapshot, requirementsBytes, token).ConfigureAwait(false);
 
-            progress?.Report($"正在下载和安装 {name} 的依赖…");
+            Report($"正在下载和安装 {name} 的依赖…");
             string[] indexes = profile == "Surya" && !OperatingSystem.IsMacOS() ? ["--index", TorchCpu] : [];
             await tool.RunAsync(["pip", "install", "--python", python, "--default-index", PyPi, .. indexes,
                 "-r", snapshot], token).ConfigureAwait(false);
@@ -109,6 +137,12 @@ public sealed class OcrRuntimeInstaller
                 TryRemove(() => Directory.Delete(directory, recursive: true));
             TryRemove(() => File.Delete(pendingReceipt));
             throw;
+        }
+
+        void Report(string stage)
+        {
+            Diagnostics?.Write($"{name} installer", stage);
+            progress?.Report(stage);
         }
 
         string? ReadReady()

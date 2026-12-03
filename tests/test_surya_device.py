@@ -5,6 +5,7 @@ import subprocess
 import sys
 import textwrap
 import unittest
+from contextlib import redirect_stderr
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -25,6 +26,20 @@ def prepare_reply():
 
 
 class SuryaDeviceTests(unittest.TestCase):
+    def test_prepare_failure_diagnostics_keep_stack_without_private_payload(self):
+        stderr = io.StringIO()
+        with (
+            patch.object(surya_worker, "create_engine", side_effect=RuntimeError("private payload")),
+            redirect_stderr(stderr),
+        ):
+            self.assertEqual({"error": "private payload"}, prepare_reply())
+        event = json.loads(stderr.getvalue())
+        self.assertEqual("Surya", event["engine"])
+        self.assertEqual("prepare", event["stage"])
+        self.assertEqual("RuntimeError", event["error_type"])
+        self.assertIn("serve", event["frames"][0])
+        self.assertNotIn("private payload", stderr.getvalue())
+
     def test_unavailable_accelerator_returns_prepare_error_before_downloads(self):
         for device, backend in (("cuda", torch.cuda), ("mps", torch.backends.mps)):
             with (

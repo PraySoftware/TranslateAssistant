@@ -43,6 +43,7 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         settings = settingsStore.Load();
+        ocrDiagnostics = OpenOcrDiagnostics(settings);
         initialProjectPath = initialPath;
         ocr = new OcrProcessor(worker);
         surya = new OcrProcessor(suryaWorker);
@@ -428,6 +429,10 @@ public sealed partial class MainWindow : Window
             [first, .. Enumerable.Range(0, owner.Document.PageCount).Where(page => page != first)];
         int dpi = selection.HasValue ? settings.SelectionOcrDpi : owner.State.Dpi;
         PageRect area = selection ?? PageRect.FullPage;
+        var jobClock = Stopwatch.StartNew();
+        string scope = selection.HasValue ? "框选" : currentPageOnly ? "本页" : "整份文档";
+        ocrDiagnostics.Write("识别任务", $"{scope} · 起始页 {first + 1} · {pages.Length} 页 · {dpi} DPI · " +
+            $"{(korean ? "韩文" : "中、日、英")} · {(compareWithSurya ? "PaddleOCR + Surya" : "PaddleOCR")}");
         OcrProgress.Maximum = pages.Length;
         OcrProgress.Value = 0;
         OcrProgress.IsIndeterminate = pages.Length == 1;
@@ -468,6 +473,7 @@ public sealed partial class MainWindow : Window
                     catch (Exception error) when (!job.IsCancellationRequested && error is not OperationCanceledException)
                     {
                         comparisonFailure = error.Message;
+                        ocrDiagnostics.Write("Surya OCR", $"第 {page + 1} 页比对失败 · {error.GetType().Name}");
                     }
                 }
                 OcrProgress.Value = index + 1;
@@ -505,11 +511,13 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception error)
         {
+            ocrDiagnostics.Write("识别任务", $"失败 · {error.GetType().Name}");
             if (ReferenceEquals(session, owner))
                 StatusText.Text = $"识别失败。{error.Message}";
         }
         finally
         {
+            ocrDiagnostics.Write("识别任务", $"{(job.IsCancellationRequested ? "已停止" : "已结束")} · {jobClock.Elapsed.TotalSeconds:F1} 秒");
             if (ReferenceEquals(runningOcr, job))
             {
                 runningOcr = null;
@@ -558,6 +566,7 @@ public sealed partial class MainWindow : Window
                     page => RecognizePage(page, alternate: false), page => RecognizePage(page, alternate: true), job.Token,
                     (engine, error) =>
                     {
+                        ocrDiagnostics.Write(engine == OcrEngine.Paddle ? "PaddleOCR" : "Surya OCR", "识别中断");
                         OcrPassActivity activity = engine == OcrEngine.Paddle ? paddleActivity : suryaActivity;
                         activity.Fail(error);
                         UpdateProgress();
@@ -573,6 +582,8 @@ public sealed partial class MainWindow : Window
                 return;
 
             var (paddleFailure, suryaFailure) = failures;
+            ocrDiagnostics.Write("识别任务", $"双引擎完成页数 · PaddleOCR {paddlePages.Count}/{pages.Length} · " +
+                $"Surya {suryaPages.Count}/{pages.Length}");
             if (publishedSelection && CurrentPage == first)
                 ShowBoxedReadings(paddleFailure, suryaFailure);
             StatusText.Text = (job.IsCancellationRequested, paddleFailure, suryaFailure) switch
@@ -912,7 +923,6 @@ public sealed partial class MainWindow : Window
         session = null;
         PageCanvas.ShowImage(null);
         await worker.DisposeAsync();
-        await koreanPaddleWorker.DisposeAsync();
         await suryaWorker.DisposeAsync();
         canClose = true;
         Close();

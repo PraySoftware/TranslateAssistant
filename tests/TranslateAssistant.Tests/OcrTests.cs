@@ -120,6 +120,22 @@ public class OcrTests
         Assert.Contains(tiles, tile => tile.X > 0 && tile.X < tiles[0].Width && tile.Y == 0);
     }
 
+    [Fact]
+    public void WidePaddleTilesKeepKoreanLinesTogetherWithinTheRasterLimit()
+    {
+        var tiles = OcrProcessor.Tiles(new PageSize(595, 842), PageRect.FullPage, 600, preferFullWidth: true).ToArray();
+        Assert.True(tiles.Length > 1);
+        Assert.All(tiles, tile =>
+        {
+            Assert.Equal(0, tile.X);
+            Assert.Equal(4959, tile.Width);
+            Assert.InRange(tile.Width * tile.Height, 1, 5_760_000);
+        });
+        Assert.Equal(0, tiles[0].Y);
+        Assert.Equal(7017, tiles[^1].Y + tiles[^1].Height);
+        Assert.InRange(tiles[1].Y, 1, tiles[0].Height - 1);
+    }
+
     private static OcrLine Line(string text, double x, double y, double width) =>
         new(text, PageQuad.FromRect(new PageRect(x, y, width, .023)), .98, []);
 

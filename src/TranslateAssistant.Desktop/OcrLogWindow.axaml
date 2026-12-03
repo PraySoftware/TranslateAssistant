@@ -1,0 +1,25 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="TranslateAssistant.Desktop.OcrLogWindow"
+        Title="OCR 日志" Width="800" Height="500" MinWidth="460" MinHeight="285"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="White" Foreground="{StaticResource ReaderInk}" FontSize="13">
+  <Grid Margin="22" RowDefinitions="Auto,*,Auto" RowSpacing="12">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <StackPanel Spacing="4" VerticalAlignment="Center">
+        <TextBlock Text="OCR 日志" FontSize="18" FontWeight="SemiBold" />
+        <TextBlock Name="LogLocation" FontSize="12" Foreground="{StaticResource ReaderMuted}"
+                   TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+        <Button Name="RefreshButton" Classes="secondary" Content="刷新" Click="RefreshClicked" />
+        <Button Name="ExportButton" Classes="primary" Content="导出日志" Click="ExportClicked" IsEnabled="False" />
+      </StackPanel>
+    </Grid>
+    <TextBox Grid.Row="1" Name="LogText" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+             ScrollViewer.VerticalScrollBarVisibility="Auto" Padding="12" FontSize="12"
+             Background="{StaticResource ReaderInset}" BorderBrush="{StaticResource ReaderDivider}"
+             BorderThickness="1" CornerRadius="8" AutomationProperties.Name="OCR 日志内容" />
+    <TextBlock Grid.Row="2" Name="LogStatus" Foreground="{StaticResource ReaderMuted}" FontSize="12" TextWrapping="Wrap" />
+  </Grid>
+</Window>

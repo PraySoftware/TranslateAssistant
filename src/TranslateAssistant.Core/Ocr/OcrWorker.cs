@@ -18,15 +18,16 @@ public sealed class OcrWorker(string scriptPath, string? pythonPath = null, stri
 
     public void UseInstalledRuntime(string interpreter) => installedPython = Path.GetFullPath(interpreter);
 
-    public async Task PrepareAsync(CancellationToken token) =>
-        await SendAsync(new { command = "prepare" }, reply => reply.Ready == true
-            ? true : throw new InvalidDataException($"{engineName} 没有确认模型已就绪。"), token);
+    public async Task PrepareAsync(CancellationToken token, IProgress<string>? progress = null) =>
+        await SendAsync(new { command = "prepare", reportProgress = progress is not null }, reply => reply.Ready == true
+            ? true : throw new InvalidDataException($"{engineName} 没有确认模型已就绪。"), token, progress);
 
     internal Task<WorkerLine[]> RecognizeAsync(string bitmapPath, CancellationToken token) =>
         SendAsync(new { path = bitmapPath }, reply => reply.Lines
             ?? throw new InvalidDataException($"{engineName} 响应缺少识别结果。"), token);
 
-    private async Task<T> SendAsync<T>(object request, Func<WorkerReply, T> readResult, CancellationToken token)
+    private async Task<T> SendAsync<T>(object request, Func<WorkerReply, T> readResult, CancellationToken token,
+        IProgress<string>? progress = null)
     {
         await gate.WaitAsync(token);
         try
@@ -41,13 +42,18 @@ public sealed class OcrWorker(string scriptPath, string? pythonPath = null, stri
             string payload = JsonSerializer.Serialize(request);
             await process.StandardInput.WriteLineAsync(payload.AsMemory(), token);
             await process.StandardInput.FlushAsync(token);
-            string reply = await process.StandardOutput.ReadLineAsync(token)
-                ?? throw new IOException($"{engineName} 进程意外退出，请重试识别。");
-            WorkerReply response = JsonSerializer.Deserialize<WorkerReply>(reply, JsonOptions)
-                ?? throw new InvalidDataException($"{engineName} 返回了空响应。");
-            if (response.Error is not null)
-                throw new InvalidOperationException(response.Error);
-            return readResult(response);
+            while (true)
+            {
+                string reply = await process.StandardOutput.ReadLineAsync(token)
+                    ?? throw new IOException($"{engineName} 进程意外退出，请重试识别。");
+                WorkerReply response = JsonSerializer.Deserialize<WorkerReply>(reply, JsonOptions)
+                    ?? throw new InvalidDataException($"{engineName} 返回了空响应。");
+                if (response.Error is not null)
+                    throw new InvalidOperationException(response.Error);
+                if (response.Progress is not { } stage)
+                    return readResult(response);
+                progress?.Report(stage);
+            }
         }
         catch
         {
@@ -149,7 +155,7 @@ public sealed class OcrWorker(string scriptPath, string? pythonPath = null, stri
         }
     }
 
-    private sealed record WorkerReply(WorkerLine[]? Lines, string? Error, bool? Ready);
+    private sealed record WorkerReply(WorkerLine[]? Lines, string? Error, bool? Ready, string? Progress);
     internal sealed record WorkerLine(string Text, double Score, double[][] Region, WorkerWord[] Words);
     internal sealed record WorkerWord(string Text, double[][] Region);
 }

@@ -161,7 +161,8 @@ public sealed class DocumentSession : IDisposable
         }
     }
 
-    public bool TryApplyOcr(int page, OcrLine[] lines, bool isSelection, CancellationToken token)
+    public bool TryApplyOcr(int page, OcrLine[] lines, bool isSelection, CancellationToken token,
+        OcrEngine engine = OcrEngine.Paddle, bool comparisonPending = false)
     {
         lock (gate)
         {
@@ -170,19 +171,33 @@ public sealed class DocumentSession : IDisposable
             if (isSelection && lines.Length == 0)
                 return true;
             PageOcr prior = State.Ocr.GetValueOrDefault(page, PageOcr.Empty);
-            State.Ocr[page] = isSelection ? prior.WithSelection(lines) : prior with { Automatic = lines };
+            if (engine == OcrEngine.Surya)
+            {
+                lines = [.. lines.Select(line => line with { Engine = OcrEngine.Surya })];
+                if (!isSelection)
+                    prior = prior with
+                    {
+                        Manual = [.. prior.Manual.Where(line => line.Engine == OcrEngine.Surya ||
+                            !lines.Any(newer => OcrComparison.IntersectsText(newer.Region.Bounds, line.Region.Bounds)))],
+                        Surya = null,
+                        SuryaCoverage = null
+                    };
+            }
+            State.Ocr[page] = isSelection ? prior.WithSelection(lines) : prior with { Automatic = lines, ComparisonPending = comparisonPending };
             revision++;
             return true;
         }
     }
 
-    public bool TryApplySurya(int page, OcrLine[] lines, PageRect? selection, CancellationToken token)
+    public bool TryApplySurya(int page, OcrLine[] lines, PageRect? selection, CancellationToken token, bool comparisonPending = false)
     {
         lock (gate)
         {
             if (disposed || token.IsCancellationRequested)
                 return false;
             PageOcr prior = State.Ocr.GetValueOrDefault(page, PageOcr.Empty);
+            if (selection is null)
+                prior = prior with { ComparisonPending = comparisonPending };
             State.Ocr[page] = prior.WithSurya(lines, selection);
             revision++;
             return true;

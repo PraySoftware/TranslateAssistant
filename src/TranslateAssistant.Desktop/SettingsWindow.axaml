@@ -36,12 +36,14 @@
       <StackPanel Margin="24,16,24,18" Spacing="15">
         <StackPanel Spacing="6">
           <TextBlock Text="文字识别" Classes="section" />
-          <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="7" ColumnSpacing="12">
+          <Grid RowDefinitions="Auto,Auto,Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="7" ColumnSpacing="12">
             <TextBlock Text="整页识别默认分辨率" VerticalAlignment="Center" />
             <ComboBox Grid.Column="1" Name="PageDpi" AutomationProperties.Name="整页识别默认分辨率" />
             <TextBlock Grid.Row="1" Text="框选识别默认分辨率" VerticalAlignment="Center" />
             <ComboBox Grid.Row="1" Grid.Column="1" Name="SelectionDpi" AutomationProperties.Name="框选识别默认分辨率" />
             <CheckBox Grid.Row="2" Grid.ColumnSpan="2" Name="Compare" Content="默认使用 Surya 比对识别结果" />
+            <TextBlock Grid.Row="3" Text="OCR 识别语言" VerticalAlignment="Center" />
+            <ComboBox Grid.Row="3" Grid.Column="1" Name="OcrLanguage" AutomationProperties.Name="OCR 识别语言" />
           </Grid>
           <Border Name="ProjectRow" Background="{StaticResource ReaderInset}" Margin="-8,2,-8,0" Padding="8,8" CornerRadius="8">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
@@ -49,6 +51,20 @@
               <ComboBox Grid.Column="1" Name="ProjectDpi" AutomationProperties.Name="当前文档整页分辨率" />
             </Grid>
           </Border>
+        </StackPanel>
+
+        <Border Height="1" Background="{StaticResource ReaderDivider}" />
+        <StackPanel Spacing="6">
+          <TextBlock Text="OCR 运行环境" Classes="section" />
+          <CheckBox Name="Accelerate" Content="启用 GPU 加速（重启后生效）" />
+          <TextBlock Name="CurrentOcrDevice" Foreground="{StaticResource ReaderMuted}" TextWrapping="Wrap" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <StackPanel Spacing="2" VerticalAlignment="Center">
+              <TextBlock Text="模型与 Python 存储位置" />
+              <TextBlock Name="OcrStoragePath" Foreground="{StaticResource ReaderMuted}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <Button Grid.Column="1" Classes="secondary" Content="选择目录" Click="ChooseOcrStorageClicked" />
+          </Grid>
         </StackPanel>
 
         <Border Height="1" Background="{StaticResource ReaderDivider}" />

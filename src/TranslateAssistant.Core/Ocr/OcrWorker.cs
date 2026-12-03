@@ -5,6 +5,8 @@ using System.Text.Json;
 
 namespace TranslateAssistant.Core.Ocr;
 
+public enum OcrDevice { Cpu, DirectMl, Mps }
+
 public sealed class OcrWorker(string scriptPath, string? pythonPath = null, string engineName = "PaddleOCR",
     string pythonVariable = "TRANSLATE_ASSISTANT_PYTHON", string environmentDirectory = ".venv") : IAsyncDisposable
 {
@@ -15,8 +17,12 @@ public sealed class OcrWorker(string scriptPath, string? pythonPath = null, stri
     private bool disposed;
 
     public string? ConfiguredRuntime => pythonPath ?? ConfiguredPython() ?? (File.Exists(LocalPython()) ? LocalPython() : null);
+    public OcrStorage? Storage { get; set; }
+    public OcrDevice Device { get; private set; }
 
     public void UseInstalledRuntime(string interpreter) => installedPython = Path.GetFullPath(interpreter);
+
+    public void UseDevice(OcrDevice device) => Device = device;
 
     public async Task PrepareAsync(CancellationToken token, IProgress<string>? progress = null) =>
         await SendAsync(new { command = "prepare", reportProgress = progress is not null }, reply => reply.Ready == true
@@ -33,26 +39,17 @@ public sealed class OcrWorker(string scriptPath, string? pythonPath = null, stri
         try
         {
             ObjectDisposedException.ThrowIf(disposed, this);
-            if (process is null || process.HasExited)
+            try
             {
-                Stop();
-                process = Start();
+                return await ExchangeAsync(request, readResult, token, progress).ConfigureAwait(false);
             }
-
-            string payload = JsonSerializer.Serialize(request);
-            await process.StandardInput.WriteLineAsync(payload.AsMemory(), token);
-            await process.StandardInput.FlushAsync(token);
-            while (true)
+            catch (Exception error) when (Device != OcrDevice.Cpu && !token.IsCancellationRequested && error is not OperationCanceledException)
             {
-                string reply = await process.StandardOutput.ReadLineAsync(token)
-                    ?? throw new IOException($"{engineName} 进程意外退出，请重试识别。");
-                WorkerReply response = JsonSerializer.Deserialize<WorkerReply>(reply, JsonOptions)
-                    ?? throw new InvalidDataException($"{engineName} 返回了空响应。");
-                if (response.Error is not null)
-                    throw new InvalidOperationException(response.Error);
-                if (response.Progress is not { } stage)
-                    return readResult(response);
-                progress?.Report(stage);
+                Trace.WriteLine($"{engineName} {Device}: {error.Message}");
+                Stop();
+                Device = OcrDevice.Cpu;
+                progress?.Report("GPU 加速不可用，正在切换到 CPU…");
+                return await ExchangeAsync(request, readResult, token, progress).ConfigureAwait(false);
             }
         }
         catch
@@ -63,6 +60,32 @@ public sealed class OcrWorker(string scriptPath, string? pythonPath = null, stri
         finally
         {
             gate.Release();
+        }
+    }
+
+    private async Task<T> ExchangeAsync<T>(object request, Func<WorkerReply, T> readResult, CancellationToken token,
+        IProgress<string>? progress)
+    {
+        if (process is null || process.HasExited)
+        {
+            Stop();
+            process = Start();
+        }
+
+        string payload = JsonSerializer.Serialize(request);
+        await process.StandardInput.WriteLineAsync(payload.AsMemory(), token);
+        await process.StandardInput.FlushAsync(token);
+        while (true)
+        {
+            string reply = await process.StandardOutput.ReadLineAsync(token)
+                ?? throw new IOException($"{engineName} 进程意外退出，请重试识别。");
+            WorkerReply response = JsonSerializer.Deserialize<WorkerReply>(reply, JsonOptions)
+                ?? throw new InvalidDataException($"{engineName} 返回了空响应。");
+            if (response.Error is not null)
+                throw new InvalidOperationException(response.Error);
+            if (response.Progress is not { } stage)
+                return readResult(response);
+            progress?.Report(stage);
         }
     }
 
@@ -86,6 +109,13 @@ public sealed class OcrWorker(string scriptPath, string? pythonPath = null, stri
         start.ArgumentList.Add("-u");
         start.ArgumentList.Add(scriptPath);
         start.Environment["PYTHONIOENCODING"] = "utf-8";
+        start.Environment["TRANSLATE_ASSISTANT_OCR_DEVICE"] = Device switch
+        {
+            OcrDevice.DirectMl => "dml",
+            OcrDevice.Mps => "mps",
+            _ => "cpu"
+        };
+        Storage?.ApplyTo(start);
 
         var child = new Process { StartInfo = start };
         child.ErrorDataReceived += (_, data) => { if (data.Data is not null) Trace.WriteLine(data.Data); };

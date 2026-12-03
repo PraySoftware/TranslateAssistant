@@ -22,7 +22,7 @@ internal sealed record OcrRuntimeAsset(string Platform, string Archive, string E
     };
 }
 
-internal sealed class OcrRuntimeUv(string root, OcrRuntimeAsset asset, HttpClient http)
+internal sealed class OcrRuntimeUv(string root, OcrRuntimeAsset asset, HttpClient http, OcrStorage? storage = null)
 {
     internal const string Version = "0.13.9";
     private const string Release = "https://github.com/astral-sh/uv/releases/download/" + Version;
@@ -36,7 +36,8 @@ internal sealed class OcrRuntimeUv(string root, OcrRuntimeAsset asset, HttpClien
         progress?.Report("正在下载 OCR 环境安装工具…");
         var tools = Path.GetDirectoryName(executable)!;
         Directory.CreateDirectory(tools);
-        var staging = Directory.CreateTempSubdirectory("translate-assistant-uv-");
+        var staging = storage?.CreateTemporarySubdirectory("translate-assistant-uv-") ??
+            Directory.CreateTempSubdirectory("translate-assistant-uv-");
         var stagedExecutable = Path.Combine(tools, $"{Guid.NewGuid():N}.tmp");
         try
         {
@@ -123,6 +124,7 @@ internal sealed class OcrRuntimeUv(string root, OcrRuntimeAsset asset, HttpClien
         start.Environment.Remove("PYTHONPATH");
         start.Environment["UV_CACHE_DIR"] = Path.Combine(root, "cache");
         start.Environment["UV_PYTHON_INSTALL_DIR"] = Path.Combine(root, "python");
+        storage?.ApplyTo(start);
 
         using var process = Process.Start(start) ?? throw new IOException("无法启动 OCR 环境安装工具。");
         Task<string> output = process.StandardOutput.ReadToEndAsync();

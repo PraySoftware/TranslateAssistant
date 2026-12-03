@@ -10,10 +10,10 @@ public static class OcrSelectionText
         if (!(region.Area > 0))
             return string.Empty;
 
-        var paddle = page.PaddleLines();
-        var surya = page.Surya ?? [];
-        string text = ReadLines(preferSurya ? surya : paddle, region);
-        return text.Length > 0 ? text : ReadLines(preferSurya ? paddle : surya, region);
+        var primary = page.PrimaryLines();
+        var surya = page.SuryaLines(primary.Where(line => line.Engine == OcrEngine.Surya).ToArray());
+        string text = ReadLines(preferSurya ? surya : primary, region);
+        return text.Length > 0 ? text : ReadLines(preferSurya ? primary : surya, region);
     }
 
     private static string ReadLines(IReadOnlyList<OcrLine> lines, PageRect region)

@@ -1,0 +1,132 @@
+using TranslateAssistant.Core.Dictionary;
+using TranslateAssistant.Core.Settings;
+
+namespace TranslateAssistant.Tests;
+
+public class AppSettingsTests
+{
+    [Fact]
+    public void MissingFileLoadsDocumentedDefaultsWithoutCreatingAFile()
+    {
+        using var files = new TestFiles();
+        string path = files.PathFor("settings.json");
+
+        AppSettings settings = new AppSettingsStore(path).Load();
+
+        Assert.Equal(300, settings.PageOcrDpi);
+        Assert.Equal(600, settings.SelectionOcrDpi);
+        Assert.False(settings.CompareWithSurya);
+        Assert.Equal(DictionaryLanguage.Auto, settings.DictionaryLanguage);
+        Assert.True(settings.FitPageOnOpen);
+        Assert.True(settings.ShowInspectorOnOpen);
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task SaveCreatesTheDirectoryAndRoundTripsEverySettingAcrossInstances()
+    {
+        using var files = new TestFiles();
+        string directory = files.PathFor("preferences");
+        string path = Path.Combine(directory, "settings.json");
+        var settings = new AppSettings
+        {
+            PageOcrDpi = 600,
+            SelectionOcrDpi = 300,
+            CompareWithSurya = true,
+            DictionaryLanguage = DictionaryLanguage.Japanese,
+            FitPageOnOpen = false,
+            ShowInspectorOnOpen = false
+        };
+
+        await new AppSettingsStore(path).SaveAsync(settings);
+
+        Assert.Equal(settings, new AppSettingsStore(path).Load());
+        AppSettings changed = settings with { PageOcrDpi = 300, DictionaryLanguage = DictionaryLanguage.Korean };
+        await new AppSettingsStore(path).SaveAsync(changed);
+        Assert.Equal(changed, new AppSettingsStore(path).Load());
+        Assert.Equal(path, Assert.Single(Directory.GetFiles(directory)));
+    }
+
+    [Fact]
+    public void PartialSettingsKeepValidFieldsAndDefaultMissingAndInvalidOnes()
+    {
+        using var files = new TestFiles();
+        string path = files.PathFor("settings.json");
+        File.WriteAllText(path, """
+            { "PAGEOCRDPI": 600, "selectionOcrDpi": 1200, "compareWithSurya": true,
+              "dictionaryLanguage": "Nonexistent", "fitPageOnOpen": "true", "futureSetting": "ignored" }
+            """);
+
+        AppSettings settings = new AppSettingsStore(path).Load();
+
+        Assert.Equal(600, settings.PageOcrDpi);
+        Assert.Equal(600, settings.SelectionOcrDpi);
+        Assert.True(settings.CompareWithSurya);
+        Assert.Equal(DictionaryLanguage.Auto, settings.DictionaryLanguage);
+        Assert.True(settings.FitPageOnOpen);
+        Assert.True(settings.ShowInspectorOnOpen);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("{ \"pageOcrDpi\": ")]
+    [InlineData("null")]
+    [InlineData("[]")]
+    public void CorruptSettingsDefaultWithoutRewritingTheFile(string content)
+    {
+        using var files = new TestFiles();
+        string path = files.PathFor("settings.json");
+        File.WriteAllText(path, content);
+
+        Assert.Equal(new AppSettings(), new AppSettingsStore(path).Load());
+        Assert.Equal(content, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public async Task InvalidValuesAreNormalizedWhenSavingAndValidSettingsSurvive()
+    {
+        using var files = new TestFiles();
+        var store = new AppSettingsStore(files.PathFor("settings.json"));
+        await store.SaveAsync(new AppSettings
+        {
+            PageOcrDpi = 0,
+            SelectionOcrDpi = 400,
+            DictionaryLanguage = (DictionaryLanguage)99,
+            FitPageOnOpen = false
+        });
+
+        Assert.Equal(new AppSettings { FitPageOnOpen = false }, store.Load());
+    }
+
+    [Fact]
+    public async Task CanceledSavePreservesTheExistingFile()
+    {
+        using var files = new TestFiles();
+        string path = files.PathFor("settings.json");
+        var store = new AppSettingsStore(path);
+        var saved = new AppSettings { CompareWithSurya = true };
+        await store.SaveAsync(saved);
+        using var canceled = new CancellationTokenSource();
+        canceled.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.SaveAsync(new AppSettings(), canceled.Token));
+
+        Assert.Equal(saved, store.Load());
+        Assert.Equal(path, Assert.Single(Directory.GetFiles(Path.GetDirectoryName(path)!)));
+    }
+
+    [Fact]
+    public async Task FailedReplacementLeavesExistingDestinationAndRemovesTheTemporaryFile()
+    {
+        using var files = new TestFiles();
+        string destination = Directory.CreateDirectory(files.PathFor("settings.json")).FullName;
+        string existing = Path.Combine(destination, "existing.txt");
+        File.WriteAllText(existing, "keep");
+
+        var failure = await Record.ExceptionAsync(() => new AppSettingsStore(destination).SaveAsync(new AppSettings()));
+
+        Assert.True(failure is IOException or UnauthorizedAccessException);
+        Assert.Equal("keep", File.ReadAllText(existing));
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(destination)!));
+    }
+}

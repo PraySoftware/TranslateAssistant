@@ -30,7 +30,6 @@ public sealed partial class MainWindow : Window
     private CancellationTokenSource? runningOcr;
     private IReadOnlyList<PageQuad> highlight = [];
     private bool busyWithFile;
-    private bool updatingControls;
     private bool inspectorShown = true;
     private bool closing;
     private bool canClose;
@@ -41,11 +40,10 @@ public sealed partial class MainWindow : Window
     public MainWindow(string? initialPath)
     {
         InitializeComponent();
+        settings = settingsStore.Load();
         initialProjectPath = initialPath;
         ocr = new OcrProcessor(worker);
         surya = new OcrProcessor(suryaWorker);
-        CompareSurya.IsChecked = suryaWorker.ConfiguredRuntime is not null;
-        ToolTip.SetTip(CompareSurya, "用本机 Surya 对照 PaddleOCR 的识别结果。");
         PageCanvas.PagePositionClicked += InspectPosition;
         PageCanvas.AreaSelected += RegionSelected;
         PageCanvas.TextPositionClicked += AddOrEditText;
@@ -126,7 +124,10 @@ public sealed partial class MainWindow : Window
             runningOcr?.Cancel();
             runningOcr = null;
             sentenceDrafts.Clear();
+            if (next.ProjectPath is null)
+                next.SetView(0, 1, settings.FitPageOnOpen, settings.PageOcrDpi);
             session = next;
+            inspectorShown = settings.ShowInspectorOnOpen;
             outlineDirty = true;
             InspectorTabs.SelectedIndex = 0;
             previous?.Dispose();
@@ -266,15 +267,6 @@ public sealed partial class MainWindow : Window
             await RenderPage();
     }
 
-    private void DpiChanged(object? sender, SelectionChangedEventArgs e)
-    {
-        if (!updatingControls && session is { } owner)
-        {
-            owner.SetView(CurrentPage, owner.State.Zoom, owner.State.FitToWindow, DpiChoice.SelectedIndex == 1 ? 600 : 300);
-            SetControls();
-        }
-    }
-
     private async Task RenderPage(bool resetPage = false)
     {
         if (session is not { } owner)
@@ -351,7 +343,7 @@ public sealed partial class MainWindow : Window
         PageCanvas.Tool = tool;
         StatusText.Text = tool switch
         {
-            PageTool.Select => "拖动框选要识别的区域（600 DPI）",
+            PageTool.Select => $"拖动框选要识别的区域（{settings.SelectionOcrDpi} DPI）",
             PageTool.Lookup => "拖动框选单词或短语，在浮动面板中查词",
             PageTool.Text => "点击页面以添加或编辑文本批注",
             PageTool.Ink => "在页面上拖动以绘制笔迹",
@@ -400,7 +392,7 @@ public sealed partial class MainWindow : Window
             return;
         using var job = CancellationTokenSource.CreateLinkedTokenSource(owner.Lifetime);
         runningOcr = job;
-        bool useSurya = compareCurrentPage || CompareSurya.IsChecked == true;
+        bool useSurya = compareCurrentPage || settings.CompareWithSurya;
         int first = CurrentPage;
         if (selection is null && PageCanvas.Tool == PageTool.Select)
             PageCanvas.Tool = PageTool.Browse;
@@ -422,7 +414,7 @@ public sealed partial class MainWindow : Window
         }
         int[] pages = selection.HasValue || compareCurrentPage ? [first] :
             [first, .. Enumerable.Range(0, owner.Document.PageCount).Where(page => page != first)];
-        int dpi = selection.HasValue ? 600 : owner.State.Dpi;
+        int dpi = selection.HasValue ? settings.SelectionOcrDpi : owner.State.Dpi;
         PageRect area = selection ?? PageRect.FullPage;
         OcrProgress.Maximum = pages.Length;
         OcrProgress.Value = 0;
@@ -555,57 +547,50 @@ public sealed partial class MainWindow : Window
 
     private void SetControls()
     {
-        updatingControls = true;
-        try
-        {
-            bool hasDocument = session is not null;
-            bool hasJob = runningOcr is not null;
-            bool editable = hasDocument && !busyWithFile && !closing;
-            int page = CurrentPage;
-            int pages = session?.Document.PageCount ?? 0;
-            PageScroll.IsVisible = hasDocument;
-            ToolRail.IsVisible = ReaderBar.IsVisible = hasDocument;
-            Inspector.IsVisible = hasDocument && inspectorShown;
-            InspectorButton.IsEnabled = hasDocument;
-            ToolTip.SetTip(InspectorButton, inspectorShown ? "隐藏右侧栏" : "显示右侧栏");
-            PageCanvas.IsEnabled = editable;
-            EmptyState.IsVisible = !hasDocument;
-            OpenFileButton.IsEnabled = !busyWithFile && !closing;
-            SaveButton.IsEnabled = SaveAsButton.IsEnabled = editable;
-            SetTranslationControls();
-            PreviousButton.IsEnabled = hasDocument && page > 0;
-            NextButton.IsEnabled = hasDocument && page + 1 < pages;
-            PageNumber.IsEnabled = ZoomInButton.IsEnabled = ZoomOutButton.IsEnabled = FitButton.IsEnabled = hasDocument;
-            OcrButton.IsEnabled = SelectMode.IsEnabled = DpiChoice.IsEnabled = editable && !hasJob;
-            CompareSurya.IsEnabled = editable && !hasJob;
-            ComparePageButton.IsEnabled = editable && !hasJob && session?.State.Ocr.ContainsKey(page) == true;
-            CancelOcrButton.IsVisible = hasJob;
-            OcrButton.IsVisible = !hasJob;
-            OcrProgress.IsVisible = hasJob;
-            BrowseMode.IsEnabled = TextMode.IsEnabled = InkMode.IsEnabled = editable;
-            DictionaryMode.IsEnabled = editable;
-            BrowseMode.IsChecked = PageCanvas.Tool == PageTool.Browse;
-            SelectMode.IsChecked = PageCanvas.Tool == PageTool.Select;
-            DictionaryMode.IsChecked = PageCanvas.Tool == PageTool.Lookup;
-            TextMode.IsChecked = PageCanvas.Tool == PageTool.Text;
-            InkMode.IsChecked = PageCanvas.Tool == PageTool.Ink;
-            DpiChoice.SelectedIndex = session?.State.Dpi == 600 ? 1 : 0;
-            PageNumber.Text = hasDocument ? (page + 1).ToString(CultureInfo.CurrentCulture) : "—";
-            PageCount.Text = $"/ {pages}";
-            DocumentName.Text = session?.State.OriginalName ?? "TranslateAssistant";
-            ToolTip.SetTip(DocumentName, DocumentName.Text);
-            DocumentStatus.IsVisible = hasDocument;
-            DocumentStatus.Text = session?.IsDirty == true ? "有未保存的更改" :
-                session?.ProjectPath is { } project ? Path.GetFileName(project) : "PDF 文档";
-            PageOcr? pageOcr = session?.State.Ocr.GetValueOrDefault(page);
-            OcrPageState.Text = hasJob ? "识别中" : pageOcr is null ? "本页未识别" :
-                pageOcr.Surya is not null ? (pageOcr.SuryaCoverage is null ? "本页已比对" : "部分区域已比对") :
-                pageOcr.Automatic.Length + pageOcr.Manual.Length > 0 ? "本页有识别结果" : "本页未找到文字";
-        }
-        finally
-        {
-            updatingControls = false;
-        }
+        bool hasDocument = session is not null;
+        bool hasJob = runningOcr is not null;
+        bool editable = hasDocument && !busyWithFile && !closing;
+        int page = CurrentPage;
+        int pages = session?.Document.PageCount ?? 0;
+        PageScroll.IsVisible = hasDocument;
+        ToolRail.IsVisible = ReaderBar.IsVisible = hasDocument;
+        Inspector.IsVisible = hasDocument && inspectorShown;
+        InspectorButton.IsEnabled = hasDocument;
+        ToolTip.SetTip(InspectorButton, inspectorShown ? "隐藏右侧栏" : "显示右侧栏");
+        PageCanvas.IsEnabled = editable;
+        EmptyState.IsVisible = !hasDocument;
+        OpenFileButton.IsEnabled = !busyWithFile && !closing;
+        SettingsButton.IsEnabled = !busyWithFile && !closing;
+        SaveButton.IsEnabled = SaveAsButton.IsEnabled = editable;
+        SetTranslationControls();
+        PreviousButton.IsEnabled = hasDocument && page > 0;
+        NextButton.IsEnabled = hasDocument && page + 1 < pages;
+        PageNumber.IsEnabled = ZoomInButton.IsEnabled = ZoomOutButton.IsEnabled = FitButton.IsEnabled = hasDocument;
+        OcrButton.IsEnabled = SelectMode.IsEnabled = editable && !hasJob;
+        if (session is { } document)
+            ToolTip.SetTip(OcrButton, settings.CompareWithSurya ? $"{document.State.Dpi} DPI，识别并比对 Surya" : $"{document.State.Dpi} DPI，使用 PaddleOCR");
+        ComparePageButton.IsEnabled = editable && !hasJob && session?.State.Ocr.ContainsKey(page) == true;
+        CancelOcrButton.IsVisible = hasJob;
+        OcrButton.IsVisible = !hasJob;
+        OcrProgress.IsVisible = hasJob;
+        BrowseMode.IsEnabled = TextMode.IsEnabled = InkMode.IsEnabled = editable;
+        DictionaryMode.IsEnabled = editable;
+        BrowseMode.IsChecked = PageCanvas.Tool == PageTool.Browse;
+        SelectMode.IsChecked = PageCanvas.Tool == PageTool.Select;
+        DictionaryMode.IsChecked = PageCanvas.Tool == PageTool.Lookup;
+        TextMode.IsChecked = PageCanvas.Tool == PageTool.Text;
+        InkMode.IsChecked = PageCanvas.Tool == PageTool.Ink;
+        PageNumber.Text = hasDocument ? (page + 1).ToString(CultureInfo.CurrentCulture) : "—";
+        PageCount.Text = $"/ {pages}";
+        DocumentName.Text = session?.State.OriginalName ?? "TranslateAssistant";
+        ToolTip.SetTip(DocumentName, DocumentName.Text);
+        DocumentStatus.IsVisible = hasDocument;
+        DocumentStatus.Text = session?.IsDirty == true ? "有未保存的更改" :
+            session?.ProjectPath is { } project ? Path.GetFileName(project) : "PDF 文档";
+        PageOcr? pageOcr = session?.State.Ocr.GetValueOrDefault(page);
+        OcrPageState.Text = hasJob ? "识别中" : pageOcr is null ? "本页未识别" :
+            pageOcr.Surya is not null ? (pageOcr.SuryaCoverage is null ? "本页已比对" : "部分区域已比对") :
+            pageOcr.Automatic.Length + pageOcr.Manual.Length > 0 ? "本页有识别结果" : "本页未找到文字";
     }
 
     protected override async void OnKeyDown(KeyEventArgs e)

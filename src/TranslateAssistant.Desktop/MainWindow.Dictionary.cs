@@ -37,11 +37,20 @@ public sealed partial class MainWindow
             return;
 
         int page = CurrentPage;
+        int dpi = settings.SelectionOcrDpi;
         PageOcr? savedOcr = owner.State.Ocr.GetValueOrDefault(page);
         dictionarySelection = area;
         dictionaryMovedTo = null;
         PageCanvas.ShowLookupSelection(area);
         DictionaryQuery.Text = string.Empty;
+        DictionaryLanguageChoice.SelectedIndex = settings.DictionaryLanguage switch
+        {
+            DictionaryLanguage.Chinese => 1,
+            DictionaryLanguage.Japanese => 2,
+            DictionaryLanguage.Korean => 3,
+            DictionaryLanguage.English => 4,
+            _ => 0
+        };
         await LookupDictionary(async (language, token) =>
         {
             SetDictionaryStatus("正在读取选区文字…", busy: true);
@@ -64,7 +73,7 @@ public sealed partial class MainWindow
             PageRect crop = new PageRect(area.X - .004, area.Y - .005, area.Width + .008, area.Height + .010)
                 .Intersect(PageRect.FullPage);
             OcrProcessor processor = language is DictionaryLanguage.Auto or DictionaryLanguage.Korean ? surya : ocr;
-            OcrLine[] lines = await processor.RecognizeAsync(owner.Document, page, crop, 600, token);
+            OcrLine[] lines = await processor.RecognizeAsync(owner.Document, page, crop, dpi, token);
             return OcrSelectionText.Read(new PageOcr(lines, []), area);
         });
     }

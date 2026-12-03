@@ -197,6 +197,7 @@
           <Button Name="ExportTranslationButton" Classes="quiet" Content="导出译文" Click="ExportTranslationClicked"
                   ToolTip.Tip="按文档顺序导出已确认的译文为 TXT" />
           <Border Width="1" Background="#E8E2EE" Height="22" Margin="4,0" />
+          <Button Name="SettingsButton" Classes="quiet" Content="设置" Click="SettingsClicked" />
           <Button Name="InspectorButton" Classes="quiet readerNav" Click="ToggleInspectorClicked"
                   ToolTip.Tip="隐藏右侧栏" AutomationProperties.Name="显示或隐藏右侧栏">
             <PathIcon Data="{StaticResource PanelIcon}" Width="18" Height="18" />
@@ -297,23 +298,14 @@
               <TextBlock Text="文字识别" Classes="readerLabel" VerticalAlignment="Center" />
               <TextBlock Grid.Column="1" Name="OcrPageState" Foreground="{StaticResource ReaderMuted}" FontSize="11" VerticalAlignment="Center" />
             </Grid>
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,2,0,4">
+            <Grid Margin="0,2,0,4">
               <Button Name="OcrButton" Classes="primary" Content="识别整份 PDF" Click="RecognizeClicked"
                       HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
               <Button Name="CancelOcrButton" Classes="secondary" Content="停止识别" Click="CancelOcrClicked"
                       HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="False" />
-              <ComboBox Grid.Column="1" Name="DpiChoice" Width="94" Height="34" SelectedIndex="0"
-                        BorderBrush="#DAD2E5" CornerRadius="8" SelectionChanged="DpiChanged"
-                        ToolTip.Tip="整份 OCR 分辨率" AutomationProperties.Name="整份 OCR 分辨率">
-                <ComboBoxItem Content="300 DPI" />
-                <ComboBoxItem Content="600 DPI" />
-              </ComboBox>
             </Grid>
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-              <CheckBox Name="CompareSurya" Content="同时比对 Surya" VerticalAlignment="Center" />
-              <Button Grid.Column="1" Name="ComparePageButton" Classes="quiet" Content="比对本页"
-                      ToolTip.Tip="用 Surya 比对本页已有识别结果" Click="ComparePageClicked" />
-            </Grid>
+            <Button Name="ComparePageButton" Classes="quiet" Content="比对本页" HorizontalAlignment="Right"
+                    ToolTip.Tip="用 Surya 比对本页已有识别结果" Click="ComparePageClicked" />
             <ProgressBar Name="OcrProgress" Foreground="#6545B1" Height="4" IsVisible="False" />
             <Border Name="RegionResult" IsVisible="False" Background="#F7F4FC" CornerRadius="11" Padding="12">
               <StackPanel Spacing="8">

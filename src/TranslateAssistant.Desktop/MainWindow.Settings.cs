@@ -18,8 +18,9 @@ public sealed partial class MainWindow
 
         DocumentSession? document = session;
         int? projectDpi = document?.ProjectPath is not null ? document.State.Dpi : null;
+        string paddleDevice = preparedPaddleProfile == true ? "PaddleOCR-VL CPU" : $"PaddleOCR {DeviceLabel(worker.Device)}";
         var dialog = new SettingsWindow(settings, projectDpi,
-            $"当前设备 · PaddleOCR {DeviceLabel(worker.Device)} · Surya {DeviceLabel(suryaWorker.Device)}");
+            $"当前设备 · {paddleDevice} · Surya {DeviceLabel(suryaWorker.Device)}");
         if (await dialog.ShowDialog<SettingsResult?>(this) is not { } result)
             return;
 

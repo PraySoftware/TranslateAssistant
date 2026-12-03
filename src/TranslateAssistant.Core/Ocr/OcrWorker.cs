@@ -24,12 +24,13 @@ public sealed class OcrWorker(string scriptPath, string? pythonPath = null, stri
 
     public void UseDevice(OcrDevice device) => Device = device;
 
-    public async Task PrepareAsync(CancellationToken token, IProgress<string>? progress = null) =>
-        await SendAsync(new { command = "prepare", reportProgress = progress is not null }, reply => reply.Ready == true
+    public async Task PrepareAsync(CancellationToken token, IProgress<string>? progress = null, bool korean = false) =>
+        await SendAsync(korean ? new { command = "prepare", reportProgress = progress is not null, korean = true } :
+            new { command = "prepare", reportProgress = progress is not null }, reply => reply.Ready == true
             ? true : throw new InvalidDataException($"{engineName} 没有确认模型已就绪。"), token, progress);
 
-    internal Task<WorkerLine[]> RecognizeAsync(string bitmapPath, CancellationToken token) =>
-        SendAsync(new { path = bitmapPath }, reply => reply.Lines
+    internal Task<WorkerLine[]> RecognizeAsync(string bitmapPath, CancellationToken token, bool korean = false) =>
+        SendAsync(korean ? new { path = bitmapPath, korean = true } : new { path = bitmapPath }, reply => reply.Lines
             ?? throw new InvalidDataException($"{engineName} 响应缺少识别结果。"), token);
 
     private async Task<T> SendAsync<T>(object request, Func<WorkerReply, T> readResult, CancellationToken token,
@@ -177,6 +178,19 @@ public sealed class OcrWorker(string scriptPath, string? pythonPath = null, stri
         try
         {
             disposed = true;
+            Stop();
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    public async Task ReleaseProcessAsync(CancellationToken token)
+    {
+        await gate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
             Stop();
         }
         finally

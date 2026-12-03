@@ -139,6 +139,53 @@ public class OcrComparisonTests
         Assert.Equal(OcrAgreement.Match, OcrComparison.Compare(Entry(fresh), session.State.Ocr).Agreement);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task KoreanBoxReplacesTheSuryaOnlyReadingAndPreservesNearbyResults(bool paddleEmpty)
+    {
+        using var files = new TestFiles();
+        using var input = File.OpenRead(files.WritePdf());
+        using var session = await DocumentSession.ImportAsync(input, "scan.pdf");
+        var outside = Line("Earlier result.", .10, .30);
+        var legacy = Line("이전 인식 결과입니다.", .50, .40);
+        var fresh = Line("현재 결과입니다.", .52, .22);
+        session.TryApplyOcr(0, [outside, legacy], false, default);
+        session.TryApplySurya(0, [outside, legacy], null, default);
+        session.TryApplyOcr(0, [legacy], true, default, OcrEngine.Surya);
+        session.ConfirmSentenceTranslation(Entry(outside), "已确认");
+        var region = new PageRect(.48, .18, .45, .08);
+
+        session.TryApplyKoreanComparison(0, [fresh], OcrEngine.Surya, region, true, default);
+        var entry = Assert.Single(SentenceOutline.Create(session.State.Ocr).Entries, item => item.Text == fresh.Text);
+        Assert.Equal(OcrAgreement.Unchecked, OcrComparison.Compare(entry, session.State.Ocr).Agreement);
+        Assert.Equal(OcrAgreement.Match, OcrComparison.Compare(Entry(outside), session.State.Ocr).Agreement);
+
+        session.TryApplyKoreanComparison(0, paddleEmpty ? [] : [fresh], OcrEngine.Paddle, region, false, default);
+        OcrComparison comparison = OcrComparison.Compare(entry, session.State.Ocr);
+        Assert.Equal(paddleEmpty ? OcrAgreement.Different : OcrAgreement.Match, comparison.Agreement);
+        Assert.Equal(paddleEmpty ? string.Empty : fresh.Text, comparison.PaddleText);
+        Assert.Equal(fresh.Text, comparison.SuryaText);
+        Assert.Equal("已确认", session.GetSentenceEdit(Entry(outside))?.Translation);
+    }
+
+    [Fact]
+    public async Task KoreanBoxPreservesTheUnselectedPartsOfAnOlderLineWithoutWordBoxes()
+    {
+        using var files = new TestFiles();
+        using var input = File.OpenRead(files.WritePdf());
+        using var session = await DocumentSession.ImportAsync(input, "scan.pdf");
+        var legacy = Line("LEFT MIDDLE RIGHT", .10, .60);
+        var fresh = Line("가운데", .34, .13);
+        session.TryApplyOcr(0, [legacy], false, default, OcrEngine.Surya);
+        var region = new PageRect(.10 + .60 * 5 / 17, .18, .60 * 7 / 17, .08);
+
+        session.TryApplyKoreanComparison(0, [fresh], OcrEngine.Paddle, region, true, default);
+
+        Assert.Equal(["LEFT", "가운데", "RIGHT"], session.State.Ocr[0].VisibleLines()
+            .OrderBy(line => line.Region.Bounds.X).Select(line => line.Text));
+    }
+
     [Fact]
     public void ExtractingWordsKeepsPunctuationFromTheUnderlyingEngineText()
     {

@@ -204,6 +204,20 @@ public sealed class DocumentSession : IDisposable
         }
     }
 
+    public bool TryApplyKoreanComparison(int page, OcrLine[] lines, OcrEngine engine, PageRect? selection,
+        bool comparisonPending, CancellationToken token)
+    {
+        lock (gate)
+        {
+            if (disposed || token.IsCancellationRequested)
+                return false;
+            PageOcr prior = State.Ocr.GetValueOrDefault(page, PageOcr.Empty);
+            State.Ocr[page] = prior.WithKoreanComparison(lines, engine, selection, comparisonPending);
+            revision++;
+            return true;
+        }
+    }
+
     public SentenceEdit? GetSentenceEdit(SentenceOutlineEntry sentence)
     {
         lock (gate)

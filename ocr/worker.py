@@ -5,9 +5,13 @@ import sys
 from pathlib import Path
 
 
-def create_engine():
+def configure_paddle_model_source():
     os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")
     os.environ.setdefault("PADDLE_PDX_MODEL_SOURCE", "BOS")
+
+
+def create_engine():
+    configure_paddle_model_source()
     directml = os.environ.get("TRANSLATE_ASSISTANT_OCR_DEVICE") == "dml"
     engine_options = {}
     if directml:
@@ -60,6 +64,23 @@ def create_engine():
             # Let the desktop retry on CPU if the GPU execution provider fails at runtime.
             session.disable_fallback()
     return engine
+
+
+def create_korean_engine():
+    configure_paddle_model_source()
+    from paddleocr import PaddleOCRVL
+
+    model_root = os.environ.get("TRANSLATE_ASSISTANT_OCR_MODELS")
+    model_dir = str(Path(model_root) / "PaddleOCR-VL-1.8") if model_root else None
+    return PaddleOCRVL(
+        pipeline_version="v1.8",
+        device="cpu",
+        vl_rec_backend="native",
+        vl_rec_model_dir=model_dir,
+        use_layout_detection=False,
+        use_doc_orientation_classify=False,
+        use_doc_unwarping=False,
+    )
 
 
 def preferred_directml_adapter():
@@ -135,16 +156,19 @@ def points(region):
     return [[float(x), float(y)] for x, y in region]
 
 
-def recognize(engine, image_path):
+def load_image(image_path):
     import cv2
     import numpy as np
 
     image = cv2.imdecode(np.fromfile(image_path, dtype=np.uint8), cv2.IMREAD_COLOR)
     if image is None:
         raise ValueError("无法读取待识别图像。")
+    return image
 
+
+def recognize(engine, image_path):
     lines = []
-    for result in engine.predict(image, return_word_box=True):
+    for result in engine.predict(load_image(image_path), return_word_box=True):
         texts = result["rec_texts"]
         word_texts = result.get("text_word", [[] for _ in texts])
         word_regions = result.get("text_word_region", [[] for _ in texts])
@@ -159,19 +183,38 @@ def recognize(engine, image_path):
     return {"lines": lines}
 
 
+def recognize_korean(engine, image_path):
+    lines = []
+    for result in engine.predict(load_image(image_path), prompt_label="spotting"):
+        spotting = result.get("spotting_res") or {}
+        texts = spotting.get("rec_texts", [])
+        regions = spotting.get("rec_polys", [])
+        for text, region in zip(texts, regions, strict=True):
+            text = text.strip()
+            if text:
+                # The VL spotting result has a polygon per text region and no word geometry or confidence.
+                lines.append({"text": text, "region": points(region), "score": 0.0, "words": []})
+    return {"lines": lines}
+
+
 def serve(protocol):
-    engine = None
+    engines = {}
     for raw in sys.stdin.buffer:
         try:
             request = json.loads(raw)
             prepare = request.get("command") == "prepare"
+            korean = request.get("korean") is True
             if not prepare:
                 image_path = request["path"]
                 if not isinstance(image_path, str) or not image_path:
                     raise ValueError("path must be a non-empty string")
-            if engine is None:
-                engine = create_engine()
-            reply = {"ready": True} if prepare else recognize(engine, image_path)
+            if korean not in engines:
+                if korean and prepare and request.get("reportProgress") is True:
+                    progress = {"progress": "正在准备 PaddleOCR-VL 韩文模型，首次可能下载约 1.9 GB…"}
+                    print(json.dumps(progress, ensure_ascii=False), file=protocol, flush=True)
+                engines[korean] = create_korean_engine() if korean else create_engine()
+            run_ocr = recognize_korean if korean else recognize
+            reply = {"ready": True} if prepare else run_ocr(engines[korean], image_path)
             response = json.dumps(reply, ensure_ascii=False, allow_nan=False)
         except Exception as error:
             response = json.dumps({"error": str(error) or type(error).__name__}, ensure_ascii=False)

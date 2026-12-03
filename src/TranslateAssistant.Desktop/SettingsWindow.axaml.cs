@@ -36,7 +36,12 @@ public sealed partial class SettingsWindow : Window
         PageDpi.ItemsSource = SelectionDpi.ItemsSource = ProjectDpi.ItemsSource = Resolutions;
         Language.ItemsSource = Languages.Select(choice => choice.Label).ToArray();
         OcrLanguage.ItemsSource = new[] { "中、日、英", "韩文" };
-        OcrLanguage.SelectionChanged += (_, _) => Compare.IsEnabled = OcrLanguage.SelectedIndex != 1;
+        OcrLanguage.SelectionChanged += (_, _) =>
+        {
+            bool korean = OcrLanguage.SelectedIndex == 1;
+            Compare.IsVisible = !korean;
+            KoreanComparisonNotice.IsVisible = korean;
+        };
         CurrentOcrDevice.Text = activeDevices ?? "Windows 使用 DirectML，Apple Silicon 使用 Metal。";
         Accelerate.IsEnabled = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
         ProjectRow.IsVisible = ProjectDpi.IsEnabled = hasProject;

@@ -9,6 +9,7 @@ public readonly record struct OcrTextDifference(int Start, int Length);
 
 public sealed record OcrComparison(OcrAgreement Agreement, string PaddleText, string SuryaText)
 {
+    public bool ShowUncomparedSurya { get; init; }
     public IReadOnlyList<OcrTextDifference> PaddleDifferences { get; init; } = [];
     public IReadOnlyList<OcrTextDifference> SuryaDifferences { get; init; } = [];
     private IReadOnlyDictionary<int, OcrHighlight[]> Regions { get; init; } = new Dictionary<int, OcrHighlight[]>();
@@ -22,6 +23,7 @@ public sealed record OcrComparison(OcrAgreement Agreement, string PaddleText, st
         var paddleLines = new List<OcrTextDiff.LocatedLine>();
         var suryaLines = new List<OcrTextDiff.LocatedLine>();
         bool covered = entry.Locations.Count > 0;
+        bool showUncomparedSurya = false;
         foreach (SentenceLocation location in entry.Locations)
         {
             if (!pages.TryGetValue(location.Page, out PageOcr? page))
@@ -31,22 +33,29 @@ public sealed record OcrComparison(OcrAgreement Agreement, string PaddleText, st
             }
 
             PageRect[] regions = location.Regions.Select(quad => quad.Bounds).ToArray();
-            Read(page.PaddleLines(), regions, location.Page, paddle, paddleLines);
+            IReadOnlyList<OcrLine> primary = page.PrimaryLines();
+            OcrLine[] primarySurya = primary.Where(line => line.Engine == OcrEngine.Surya).ToArray();
+            bool usesPrimarySurya = primarySurya.Any(line => regions.Any(region => IntersectsText(line.Region.Bounds, region)));
+            showUncomparedSurya |= usesPrimarySurya || page.ComparisonPending;
+            Read(primary.Where(line => line.Engine == OcrEngine.Paddle), regions, location.Page, paddle, paddleLines);
             if (page.Surya is null || (page.SuryaCoverage is { } coverage && regions.Any(region =>
                 !coverage.Any(area => area.Intersect(region).Area >= region.Area * .84))))
             {
                 covered = false;
+                Read(primarySurya, regions, location.Page, surya, suryaLines);
                 continue;
             }
 
-            Read(page.Surya, regions, location.Page, surya, suryaLines);
+            if (usesPrimarySurya || page.ComparisonPending)
+                covered = false;
+            Read(page.SuryaLines(primarySurya), regions, location.Page, surya, suryaLines);
         }
 
         string paddleText = paddle.ToString();
         string suryaText = surya.ToString();
         OcrAgreement agreement = !covered ? OcrAgreement.Unchecked :
             Normalize(paddleText) == Normalize(suryaText) ? OcrAgreement.Match : OcrAgreement.Different;
-        var comparison = new OcrComparison(agreement, paddleText, suryaText);
+        var comparison = new OcrComparison(agreement, paddleText, suryaText) { ShowUncomparedSurya = showUncomparedSurya };
         if (agreement != OcrAgreement.Different)
             return comparison;
 
@@ -107,7 +116,7 @@ public sealed record OcrComparison(OcrAgreement Agreement, string PaddleText, st
         }
     }
 
-    private static void Read(IReadOnlyList<OcrLine> lines, PageRect[] regions, int page, StringBuilder text,
+    private static void Read(IEnumerable<OcrLine> lines, PageRect[] regions, int page, StringBuilder text,
         List<OcrTextDiff.LocatedLine> locatedLines)
     {
         var fragments = new List<OcrLine>();

@@ -1,7 +1,9 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using TranslateAssistant.Core.Dictionary;
+using TranslateAssistant.Core.Ocr;
 using TranslateAssistant.Core.Settings;
 
 namespace TranslateAssistant.Desktop;
@@ -22,16 +24,21 @@ public sealed partial class SettingsWindow : Window
 
     private readonly AppSettings current;
     private readonly bool hasProject;
+    private string? ocrDataDirectory;
 
     public SettingsWindow() : this(new AppSettings(), null) { }
 
-    public SettingsWindow(AppSettings current, int? projectDpi)
+    public SettingsWindow(AppSettings current, int? projectDpi, string? activeDevices = null)
     {
         InitializeComponent();
         this.current = current;
         hasProject = projectDpi.HasValue;
         PageDpi.ItemsSource = SelectionDpi.ItemsSource = ProjectDpi.ItemsSource = Resolutions;
         Language.ItemsSource = Languages.Select(choice => choice.Label).ToArray();
+        OcrLanguage.ItemsSource = new[] { "中、日、英", "韩文" };
+        OcrLanguage.SelectionChanged += (_, _) => Compare.IsEnabled = OcrLanguage.SelectedIndex != 1;
+        CurrentOcrDevice.Text = activeDevices ?? "Windows 使用 DirectML，Apple Silicon 使用 Metal。";
+        Accelerate.IsEnabled = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
         ProjectRow.IsVisible = ProjectDpi.IsEnabled = hasProject;
         ProjectDpi.SelectedIndex = projectDpi == 600 ? 1 : 0;
         ShowDefaults(current);
@@ -42,12 +49,43 @@ public sealed partial class SettingsWindow : Window
         PageDpi.SelectedIndex = settings.PageOcrDpi == 600 ? 1 : 0;
         SelectionDpi.SelectedIndex = settings.SelectionOcrDpi == 600 ? 1 : 0;
         Compare.IsChecked = settings.CompareWithSurya;
+        Accelerate.IsChecked = settings.UseGpuAcceleration;
+        OcrLanguage.SelectedIndex = settings.KoreanOcr ? 1 : 0;
+        SetOcrStorage(settings.OcrDataDirectory);
         Language.SelectedIndex = Math.Max(0, Array.FindIndex(Languages, choice => choice.Language == settings.DictionaryLanguage));
         FitPage.IsChecked = settings.FitPageOnOpen;
         ShowInspector.IsChecked = settings.ShowInspectorOnOpen;
     }
 
-    private void RestoreClicked(object? sender, RoutedEventArgs e) => ShowDefaults(new AppSettings());
+    private void RestoreClicked(object? sender, RoutedEventArgs e) => ShowDefaults(new AppSettings { OcrDataDirectory = ocrDataDirectory });
+
+    private async void ChooseOcrStorageClicked(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+            {
+                Title = "选择 OCR 模型与 Python 环境存放目录"
+            });
+            if (folders.FirstOrDefault()?.TryGetLocalPath() is { } path)
+            {
+                var selected = new OcrStorage(path);
+                await Task.Run(selected.Initialize);
+                SetOcrStorage(selected.Root);
+            }
+        }
+        catch (Exception error)
+        {
+            OcrStoragePath.Text = error.Message;
+        }
+    }
+
+    private void SetOcrStorage(string? path)
+    {
+        ocrDataDirectory = path;
+        OcrStoragePath.Text = path ?? "系统默认目录";
+        ToolTip.SetTip(OcrStoragePath, OcrStoragePath.Text);
+    }
 
     private void CancelClicked(object? sender, RoutedEventArgs e) => Close(null);
 
@@ -58,6 +96,10 @@ public sealed partial class SettingsWindow : Window
             PageOcrDpi = ReadDpi(PageDpi),
             SelectionOcrDpi = ReadDpi(SelectionDpi),
             CompareWithSurya = Compare.IsChecked == true,
+            KoreanOcr = OcrLanguage.SelectedIndex == 1,
+            UseGpuAcceleration = Accelerate.IsChecked == true,
+            OcrDataDirectory = ocrDataDirectory,
+            UseDefaultOcrStorage = ocrDataDirectory is null && current.UseDefaultOcrStorage,
             DictionaryLanguage = Languages[Language.SelectedIndex].Language,
             FitPageOnOpen = FitPage.IsChecked == true,
             ShowInspectorOnOpen = ShowInspector.IsChecked == true

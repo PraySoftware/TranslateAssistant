@@ -15,8 +15,12 @@ public sealed class OcrRuntimeInstaller
     private readonly string ocrDirectory;
     private readonly string dataDirectory;
     private readonly HttpClient http;
+    private readonly OcrStorage? storage;
 
     public OcrRuntimeInstaller(string ocrDirectory) : this(ocrDirectory, DefaultDataDirectory(), Downloads) { }
+
+    public OcrRuntimeInstaller(string ocrDirectory, OcrStorage storage) : this(ocrDirectory, storage.RuntimeDirectory, Downloads) =>
+        this.storage = storage;
 
     internal OcrRuntimeInstaller(string ocrDirectory, string dataDirectory, HttpClient http)
     {
@@ -56,7 +60,7 @@ public sealed class OcrRuntimeInstaller
         if (ReadReady() is { } installed)
             return installed;
 
-        var tool = new OcrRuntimeUv(root, asset, http);
+        var tool = new OcrRuntimeUv(root, asset, http, storage);
         string basePython;
         await using (await AcquireLockAsync(Path.Combine(root, "python.lock"), token).ConfigureAwait(false))
         {

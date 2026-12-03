@@ -27,11 +27,18 @@ public readonly record struct PageQuad(PagePoint A, PagePoint B, PagePoint C, Pa
 
 public sealed record OcrWord(string Text, PageQuad Region);
 
-public sealed record OcrLine(string Text, PageQuad Region, double Score, OcrWord[] Words, bool IsManual = false);
+public sealed record OcrLine(string Text, PageQuad Region, double Score, OcrWord[] Words, bool IsManual = false)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public OcrEngine Engine { get; init; }
+}
 
 public sealed record PageOcr(OcrLine[] Automatic, OcrLine[] Manual, OcrLine[]? Surya = null, PageRect[]? SuryaCoverage = null)
 {
     public static PageOcr Empty { get; } = new([], []);
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ComparisonPending { get; init; }
 
     public PageOcr WithSelection(IEnumerable<OcrLine> lines)
     {
@@ -39,20 +46,31 @@ public sealed record PageOcr(OcrLine[] Automatic, OcrLine[] Manual, OcrLine[]? S
         return this with { Manual = [.. Manual.Where(old => !newer.Any(line => Covers(line, old))), .. newer] };
     }
 
-    internal IReadOnlyList<OcrLine> PaddleLines() =>
+    internal IReadOnlyList<OcrLine> PrimaryLines() =>
         [.. Automatic.Where(old => !Manual.Any(line => Covers(line, old))), .. Manual];
 
     public IReadOnlyList<OcrLine> VisibleLines()
     {
-        IReadOnlyList<OcrLine> paddle = PaddleLines();
+        IReadOnlyList<OcrLine> primary = PrimaryLines();
         if (Surya is null)
-            return paddle;
-        PageRect[] covered = paddle.Select(line => line.Region.Bounds).ToArray();
-        return [.. paddle, .. Surya.SelectMany(line => OcrComparison.UnmatchedFragments(line, covered))];
+            return primary;
+        PageRect[] covered = primary.Select(line => line.Region.Bounds).ToArray();
+        return [.. primary, .. Surya.SelectMany(line => OcrComparison.UnmatchedFragments(line, covered))];
+    }
+
+    internal IReadOnlyList<OcrLine> SuryaLines(IReadOnlyList<OcrLine> primarySurya)
+    {
+        if (Surya is null)
+            return primarySurya;
+        if (primarySurya.Count == 0)
+            return Surya;
+        PageRect[] covered = primarySurya.Select(line => line.Region.Bounds).ToArray();
+        return [.. primarySurya, .. Surya.SelectMany(line => OcrComparison.UnmatchedFragments(line, covered))];
     }
 
     public PageOcr WithSurya(OcrLine[] lines, PageRect? selection)
     {
+        lines = [.. lines.Select(line => line with { Engine = OcrEngine.Surya })];
         if (selection is not { } area)
             return this with { Surya = lines, SuryaCoverage = null };
 

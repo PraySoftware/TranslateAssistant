@@ -13,12 +13,55 @@ else:
 FORMATTING_TAGS = re.compile(r"</?(?:b|i|u|del|mark|sub|sup|small|code)>|<br\s*/?>")
 
 
+def configure_device() -> tuple[int, int, int] | None:
+    device = os.environ.get("TRANSLATE_ASSISTANT_OCR_DEVICE")
+    if device is None:
+        os.environ.setdefault("TORCH_DEVICE", "cpu")
+        return None
+    if device not in ("cpu", "cuda", "mps"):
+        raise ValueError(f"Unsupported Surya device: {device!r}")
+
+    os.environ["TORCH_DEVICE"] = device
+    if device == "cpu":
+        return None
+    if device == "mps":
+        os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
+
+    import torch
+
+    backend = torch.cuda if device == "cuda" else torch.backends.mps
+    if not backend.is_available():
+        raise RuntimeError(f"Surya {device.upper()} is unavailable")
+    try:
+        # A successful device query alone does not verify kernel execution.
+        sample = torch.ones(1, device=device, dtype=torch.float16)
+        if sample.add_(1).item() != 2:
+            raise RuntimeError("device returned an unexpected test value")
+        if (
+            device == "cuda"
+            and torch.cuda.get_device_properties(device).total_memory > 4 * 1024**3
+        ):
+            return 4, 16, 4096
+        return 2, 8, 2048
+    except Exception as error:
+        raise RuntimeError(f"Surya {device.upper()} initialization failed: {error}") from error
+
+
 def create_engine(report=None):
-    os.environ.setdefault("TORCH_DEVICE", "cpu")
+    limits = configure_device()
     os.environ.setdefault("DISABLE_TQDM", "true")
+    from surya.settings import settings
+
+    if limits is not None:
+        # Surya 0.14.7 captures device and predictor batch defaults at import.
+        # Limit GPU memory used for detection batches and recognition attention.
+        names = ("DETECTOR_BATCH_SIZE", "RECOGNITION_BATCH_SIZE", "RECOGNITION_CHUNK_SIZE")
+        for name, limit in zip(names, limits):
+            if getattr(settings, name) is None:
+                setattr(settings, name, limit)
+
     from surya.detection import DetectionPredictor
     from surya.recognition import RecognitionPredictor
-    from surya.settings import settings
 
     prepare_s3_model(settings.DETECTOR_MODEL_CHECKPOINT, "检测", report)
     prepare_s3_model(settings.RECOGNITION_MODEL_CHECKPOINT, "识别", report)

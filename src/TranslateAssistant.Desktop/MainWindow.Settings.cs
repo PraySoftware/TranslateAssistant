@@ -18,7 +18,8 @@ public sealed partial class MainWindow
 
         DocumentSession? document = session;
         int? projectDpi = document?.ProjectPath is not null ? document.State.Dpi : null;
-        var dialog = new SettingsWindow(settings, projectDpi);
+        var dialog = new SettingsWindow(settings, projectDpi,
+            $"当前设备 · PaddleOCR {DeviceLabel(worker.Device)} · Surya {DeviceLabel(suryaWorker.Device)}");
         if (await dialog.ShowDialog<SettingsResult?>(this) is not { } result)
             return;
 
@@ -26,6 +27,8 @@ public sealed partial class MainWindow
         SetControls();
         try
         {
+            bool needsRestart = result.Defaults.UseGpuAcceleration != settings.UseGpuAcceleration ||
+                result.Defaults.OcrDataDirectory != settings.OcrDataDirectory;
             await settingsStore.SaveAsync(result.Defaults);
             settings = result.Defaults;
             if (document is not null && ReferenceEquals(document, session))
@@ -34,7 +37,7 @@ public sealed partial class MainWindow
                 ProjectState view = document.State;
                 document.SetView(view.CurrentPage, view.Zoom, view.FitToWindow, dpi);
             }
-            StatusText.Text = "设置已保存";
+            StatusText.Text = needsRestart ? "设置已保存，设备和存储位置将在重启后应用" : "设置已保存";
         }
         catch (Exception error)
         {

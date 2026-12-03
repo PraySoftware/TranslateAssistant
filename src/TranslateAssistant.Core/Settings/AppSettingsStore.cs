@@ -35,6 +35,11 @@ public sealed class AppSettingsStore(string? path = null)
                 PageOcrDpi = Number(nameof(AppSettings.PageOcrDpi), Defaults.PageOcrDpi),
                 SelectionOcrDpi = Number(nameof(AppSettings.SelectionOcrDpi), Defaults.SelectionOcrDpi),
                 CompareWithSurya = Boolean(nameof(AppSettings.CompareWithSurya), Defaults.CompareWithSurya),
+                UseGpuAcceleration = Boolean(nameof(AppSettings.UseGpuAcceleration), Defaults.UseGpuAcceleration),
+                KoreanOcr = Boolean(nameof(AppSettings.KoreanOcr), Defaults.KoreanOcr),
+                OcrDataDirectory = values.GetValueOrDefault(nameof(AppSettings.OcrDataDirectory)) is
+                    { ValueKind: JsonValueKind.String } path ? path.GetString() : null,
+                UseDefaultOcrStorage = Boolean(nameof(AppSettings.UseDefaultOcrStorage), Defaults.UseDefaultOcrStorage),
                 DictionaryLanguage = ReadLanguage(values.GetValueOrDefault(nameof(AppSettings.DictionaryLanguage))),
                 FitPageOnOpen = Boolean(nameof(AppSettings.FitPageOnOpen), Defaults.FitPageOnOpen),
                 ShowInspectorOnOpen = Boolean(nameof(AppSettings.ShowInspectorOnOpen), Defaults.ShowInspectorOnOpen)
@@ -85,6 +90,8 @@ public sealed class AppSettingsStore(string? path = null)
     {
         PageOcrDpi = settings.PageOcrDpi is 300 or 600 ? settings.PageOcrDpi : Defaults.PageOcrDpi,
         SelectionOcrDpi = settings.SelectionOcrDpi is 300 or 600 ? settings.SelectionOcrDpi : Defaults.SelectionOcrDpi,
+        OcrDataDirectory = settings.OcrDataDirectory is { } directory && Path.IsPathFullyQualified(directory) &&
+            !directory.Contains('\0') ? directory : null,
         DictionaryLanguage = Enum.IsDefined(settings.DictionaryLanguage) ? settings.DictionaryLanguage : Defaults.DictionaryLanguage
     };
 

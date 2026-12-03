@@ -64,6 +64,82 @@ public class OcrComparisonTests
     }
 
     [Fact]
+    public async Task SavedSuryaSelectionUsesItsOwnReadingWhileNearbyPaddleTextRemainsComparable()
+    {
+        using var files = new TestFiles();
+        using var input = File.OpenRead(files.WritePdf());
+        using var session = await DocumentSession.ImportAsync(input, "scan.pdf");
+        var outside = Line("Outside the selection.", .10, .30);
+        var korean = Line("연구 결과를 확인했습니다.", .55, .32);
+        var previous = Line("연구 결파를 확인했슴니다.", .55, .32);
+        session.TryApplyOcr(0, [outside, Line("Incorrect Paddle reading.", .55, .32)], false, default);
+        session.TryApplySurya(0, [outside, previous], null, default);
+        session.TryApplyOcr(0, [korean], true, default, OcrEngine.Surya);
+
+        string path = files.PathFor("korean-selection.taproj");
+        await session.SaveAsync(path);
+        using var restored = await DocumentSession.OpenProjectAsync(path);
+        Dictionary<int, PageOcr> pages = restored.State.Ocr;
+        SentenceOutline outline = SentenceOutline.Create(pages);
+        var entry = Assert.Single(outline.Entries, item => item.Text == "연구 결과를 확인했습니다.");
+        OcrComparison selected = OcrComparison.Compare(entry, pages);
+        Assert.Equal(OcrAgreement.Unchecked, selected.Agreement);
+        Assert.True(selected.ShowUncomparedSurya);
+        Assert.Empty(selected.PaddleText);
+        Assert.Equal("연구 결과를 확인했습니다.", selected.SuryaText);
+        Assert.Equal("연구 결과를 확인했습니다.", OcrSelectionText.Read(pages[0], korean.Region.Bounds, preferSurya: true));
+        Assert.Equal(OcrAgreement.Match, OcrComparison.Compare(Entry(outside), pages).Agreement);
+    }
+
+    [Fact]
+    public async Task SuryaResultsWaitForPaddleBeforeFlaggingAComparisonDifference()
+    {
+        using var files = new TestFiles();
+        using var input = File.OpenRead(files.WritePdf());
+        using var session = await DocumentSession.ImportAsync(input, "scan.pdf");
+        var alternate = Line("Only Surya found this.", .10, .50);
+        session.TryApplySurya(0, [alternate], null, default, comparisonPending: true);
+
+        string path = files.PathFor("pending-comparison.taproj");
+        await session.SaveAsync(path);
+        using var restored = await DocumentSession.OpenProjectAsync(path);
+        var entry = Assert.Single(SentenceOutline.Create(restored.State.Ocr).Entries);
+        OcrComparison pending = OcrComparison.Compare(entry, restored.State.Ocr);
+        Assert.Equal(OcrAgreement.Unchecked, pending.Agreement);
+        Assert.True(pending.ShowUncomparedSurya);
+        Assert.Equal("Only Surya found this.", pending.SuryaText);
+
+        restored.TryApplyOcr(0, [], false, default);
+        Assert.Equal(OcrAgreement.Different, OcrComparison.Compare(entry, restored.State.Ocr).Agreement);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RerunWaitsForBothFreshReadingsBeforeComparing(bool suryaFirst)
+    {
+        using var files = new TestFiles();
+        using var input = File.OpenRead(files.WritePdf());
+        using var session = await DocumentSession.ImportAsync(input, "scan.pdf");
+        var stale = Line("Previous reading.", .10, .40);
+        var fresh = Line("Current reading.", .10, .40);
+        session.TryApplyOcr(0, [stale], false, default);
+        session.TryApplySurya(0, [stale], null, default);
+
+        if (suryaFirst)
+            session.TryApplySurya(0, [fresh], null, default, comparisonPending: true);
+        else
+            session.TryApplyOcr(0, [fresh], false, default, comparisonPending: true);
+        Assert.Equal(OcrAgreement.Unchecked, OcrComparison.Compare(Entry(fresh), session.State.Ocr).Agreement);
+
+        if (suryaFirst)
+            session.TryApplyOcr(0, [fresh], false, default);
+        else
+            session.TryApplySurya(0, [fresh], null, default);
+        Assert.Equal(OcrAgreement.Match, OcrComparison.Compare(Entry(fresh), session.State.Ocr).Agreement);
+    }
+
+    [Fact]
     public void ExtractingWordsKeepsPunctuationFromTheUnderlyingEngineText()
     {
         var paddle = Line("One ends. Two starts.", .10, .62) with
@@ -120,7 +196,9 @@ public class OcrComparisonTests
         await session.SaveAsync(path);
         using var restored = await DocumentSession.OpenProjectAsync(path);
         Assert.Equal("Total 150.", Assert.Single(restored.State.Ocr[0].Automatic).Text);
-        Assert.Equal("Total 130.", Assert.Single(restored.State.Ocr[0].Surya!).Text);
+        OcrLine alternate = Assert.Single(restored.State.Ocr[0].Surya!);
+        Assert.Equal("Total 130.", alternate.Text);
+        Assert.Equal(OcrEngine.Surya, alternate.Engine);
         Assert.Equal("Total 150 units.", restored.GetSentenceEdit(entry)?.OriginalText);
         Assert.Equal("总计 150 件。", restored.GetSentenceEdit(entry)?.Translation);
         Assert.Equal(OcrAgreement.Different, OcrComparison.Compare(entry, restored.State.Ocr).Agreement);

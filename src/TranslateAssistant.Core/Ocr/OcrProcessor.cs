@@ -16,7 +16,8 @@ public sealed class OcrProcessor(OcrWorker worker)
         if (region.Area <= 0)
             return [];
 
-        DirectoryInfo directory = Directory.CreateTempSubdirectory("translate-assistant-ocr-");
+        DirectoryInfo directory = worker.Storage?.CreateTemporarySubdirectory("translate-assistant-ocr-")
+            ?? Directory.CreateTempSubdirectory("translate-assistant-ocr-");
         string imagePath = Path.Combine(directory.FullName, "region.bmp");
         try
         {
@@ -54,6 +55,31 @@ public sealed class OcrProcessor(OcrWorker worker)
         {
             try { directory.Delete(recursive: true); }
             catch (IOException) when (token.IsCancellationRequested) { }
+        }
+    }
+
+    public static async Task<(string? PaddleFailure, string? SuryaFailure)> CompareDocumentAsync(IReadOnlyList<int> pages,
+        Func<int, Task<bool>> recognizePaddle, Func<int, Task<bool>> recognizeSurya, CancellationToken token)
+    {
+        string?[] failures = await Task.WhenAll(RunPass(recognizePaddle), RunPass(recognizeSurya));
+        return (failures[0], failures[1]);
+
+        async Task<string?> RunPass(Func<int, Task<bool>> recognize)
+        {
+            try
+            {
+                foreach (int page in pages)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (!await recognize(page))
+                        break;
+                }
+                return null;
+            }
+            catch (Exception error) when (!token.IsCancellationRequested && error is not OperationCanceledException)
+            {
+                return error.Message;
+            }
         }
     }
 

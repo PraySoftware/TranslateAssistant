@@ -16,6 +16,10 @@ public class AppSettingsTests
         Assert.Equal(300, settings.PageOcrDpi);
         Assert.Equal(600, settings.SelectionOcrDpi);
         Assert.False(settings.CompareWithSurya);
+        Assert.False(settings.UseGpuAcceleration);
+        Assert.False(settings.KoreanOcr);
+        Assert.Null(settings.OcrDataDirectory);
+        Assert.False(settings.UseDefaultOcrStorage);
         Assert.Equal(DictionaryLanguage.Auto, settings.DictionaryLanguage);
         Assert.True(settings.FitPageOnOpen);
         Assert.True(settings.ShowInspectorOnOpen);
@@ -33,6 +37,9 @@ public class AppSettingsTests
             PageOcrDpi = 600,
             SelectionOcrDpi = 300,
             CompareWithSurya = true,
+            UseGpuAcceleration = true,
+            KoreanOcr = true,
+            OcrDataDirectory = files.PathFor("ocr-data"),
             DictionaryLanguage = DictionaryLanguage.Japanese,
             FitPageOnOpen = false,
             ShowInspectorOnOpen = false

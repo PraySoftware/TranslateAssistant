@@ -18,6 +18,7 @@ public sealed class OcrWorker(string scriptPath, string? pythonPath = null, stri
 
     public string? ConfiguredRuntime => pythonPath ?? ConfiguredPython() ?? (File.Exists(LocalPython()) ? LocalPython() : null);
     public OcrStorage? Storage { get; set; }
+    public OcrDiagnosticLog? Diagnostics { get; set; }
     public OcrDevice Device { get; private set; }
 
     public bool IsProcessRunning
@@ -33,16 +34,21 @@ public sealed class OcrWorker(string scriptPath, string? pythonPath = null, stri
 
     public void UseDevice(OcrDevice device) => Device = device;
 
-    public async Task PrepareAsync(CancellationToken token, IProgress<string>? progress = null, bool korean = false) =>
-        await SendAsync(korean ? new { command = "prepare", reportProgress = progress is not null, korean = true } :
-            new { command = "prepare", reportProgress = progress is not null }, reply => reply.Ready == true
+    internal void Log(string category, string message) => Diagnostics?.Write($"{engineName} {category}", message);
+
+    public async Task PrepareAsync(CancellationToken token, IProgress<string>? progress = null, bool korean = false)
+    {
+        bool reportProgress = progress is not null || Diagnostics is not null;
+        await SendAsync("prepare", korean ? new { command = "prepare", reportProgress, korean = true } :
+            new { command = "prepare", reportProgress }, reply => reply.Ready == true
             ? true : throw new InvalidDataException($"{engineName} 没有确认模型已就绪。"), token, progress);
+    }
 
     internal Task<WorkerLine[]> RecognizeAsync(string bitmapPath, CancellationToken token, bool korean = false) =>
-        SendAsync(korean ? new { path = bitmapPath, korean = true } : new { path = bitmapPath }, reply => reply.Lines
+        SendAsync("inference", korean ? new { path = bitmapPath, korean = true } : new { path = bitmapPath }, reply => reply.Lines
             ?? throw new InvalidDataException($"{engineName} 响应缺少识别结果。"), token);
 
-    private async Task<T> SendAsync<T>(object request, Func<WorkerReply, T> readResult, CancellationToken token,
+    private async Task<T> SendAsync<T>(string operation, object request, Func<WorkerReply, T> readResult, CancellationToken token,
         IProgress<string>? progress = null)
     {
         await gate.WaitAsync(token);
@@ -51,20 +57,20 @@ public sealed class OcrWorker(string scriptPath, string? pythonPath = null, stri
             ObjectDisposedException.ThrowIf(disposed, this);
             try
             {
-                return await ExchangeAsync(request, readResult, token, progress).ConfigureAwait(false);
+                return await ExchangeAsync(operation, request, readResult, token, progress).ConfigureAwait(false);
             }
             catch (Exception error) when (Device != OcrDevice.Cpu && !token.IsCancellationRequested && error is not OperationCanceledException)
             {
-                Trace.WriteLine($"{engineName} {Device}: {error.Message}");
-                Stop();
+                Log("worker", $"{operation}: fallback to CPU after {Device} failure ({error.GetType().Name})");
+                await StopAsync().ConfigureAwait(false);
                 Device = OcrDevice.Cpu;
                 progress?.Report("GPU 加速不可用，正在切换到 CPU…");
-                return await ExchangeAsync(request, readResult, token, progress).ConfigureAwait(false);
+                return await ExchangeAsync(operation, request, readResult, token, progress).ConfigureAwait(false);
             }
         }
         catch
         {
-            Stop();
+            await StopAsync().ConfigureAwait(false);
             throw;
         }
         finally
@@ -73,29 +79,59 @@ public sealed class OcrWorker(string scriptPath, string? pythonPath = null, stri
         }
     }
 
-    private async Task<T> ExchangeAsync<T>(object request, Func<WorkerReply, T> readResult, CancellationToken token,
+    private async Task<T> ExchangeAsync<T>(string operation, object request, Func<WorkerReply, T> readResult, CancellationToken token,
         IProgress<string>? progress)
     {
-        if (process is null || process.HasExited)
+        var elapsed = Stopwatch.StartNew();
+        Log("worker", $"{operation} started on {Device}");
+        try
         {
-            Stop();
-            process = Start();
-        }
+            if (process is null || process.HasExited)
+            {
+                await StopAsync().ConfigureAwait(false);
+                process = Start();
+            }
 
-        string payload = JsonSerializer.Serialize(request);
-        await process.StandardInput.WriteLineAsync(payload.AsMemory(), token);
-        await process.StandardInput.FlushAsync(token);
-        while (true)
+            string payload = JsonSerializer.Serialize(request);
+            await process.StandardInput.WriteLineAsync(payload.AsMemory(), token);
+            await process.StandardInput.FlushAsync(token);
+            while (true)
+            {
+                string? reply = await process.StandardOutput.ReadLineAsync(token);
+                if (reply is null)
+                {
+                    string exitCode = process.HasExited ? process.ExitCode.ToString() : "unavailable";
+                    Log("worker", $"{operation}: worker stdout closed before a reply, exit code {exitCode}");
+                    throw new IOException($"{engineName} 进程意外退出，请重试识别。");
+                }
+                WorkerReply response = JsonSerializer.Deserialize<WorkerReply>(reply, JsonOptions)
+                    ?? throw new InvalidDataException($"{engineName} 返回了空响应。");
+                if (response.Error is not null)
+                {
+                    Log("worker", $"{operation}: worker returned an error");
+                    throw new InvalidOperationException(response.Error);
+                }
+                if (response.Progress is not { } stage)
+                {
+                    T result = readResult(response);
+                    string count = result is WorkerLine[] lines ? $", {lines.Length} lines" : "";
+                    Log("worker", $"{operation} completed on {Device} in {elapsed.ElapsedMilliseconds} ms{count}");
+                    return result;
+                }
+                if (operation == "prepare")
+                    Log("progress", stage);
+                progress?.Report(stage);
+            }
+        }
+        catch (OperationCanceledException)
         {
-            string reply = await process.StandardOutput.ReadLineAsync(token)
-                ?? throw new IOException($"{engineName} 进程意外退出，请重试识别。");
-            WorkerReply response = JsonSerializer.Deserialize<WorkerReply>(reply, JsonOptions)
-                ?? throw new InvalidDataException($"{engineName} 返回了空响应。");
-            if (response.Error is not null)
-                throw new InvalidOperationException(response.Error);
-            if (response.Progress is not { } stage)
-                return readResult(response);
-            progress?.Report(stage);
+            Log("worker", $"{operation} canceled after {elapsed.ElapsedMilliseconds} ms");
+            throw;
+        }
+        catch (Exception error)
+        {
+            Log("worker", $"{operation} failed on {Device} after {elapsed.ElapsedMilliseconds} ms ({error.GetType().Name})");
+            throw;
         }
     }
 
@@ -104,9 +140,10 @@ public sealed class OcrWorker(string scriptPath, string? pythonPath = null, stri
         if (!File.Exists(scriptPath))
             throw new FileNotFoundException($"找不到 {engineName} 工作进程脚本。", scriptPath);
 
+        string? configured = ConfiguredRuntime;
         var start = new ProcessStartInfo
         {
-            FileName = ConfiguredRuntime ?? installedPython ?? (OperatingSystem.IsWindows() ? "python.exe" : "python3"),
+            FileName = configured ?? installedPython ?? (OperatingSystem.IsWindows() ? "python.exe" : "python3"),
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardInput = true,
@@ -128,9 +165,21 @@ public sealed class OcrWorker(string scriptPath, string? pythonPath = null, stri
         Storage?.ApplyTo(start);
 
         var child = new Process { StartInfo = start };
-        child.ErrorDataReceived += (_, data) => { if (data.Data is not null) Trace.WriteLine(data.Data); };
+        OcrDiagnosticLog? diagnostics = Diagnostics;
+        child.ErrorDataReceived += (_, data) =>
+        {
+            // stderr and protocol responses arrive independently. The same filter applies throughout the process lifetime.
+            if (data.Data is not { } message || OcrDiagnosticLog.FormatWorkerDiagnostic(message) is not { } safe)
+                return;
+            if (diagnostics is not null)
+                diagnostics.Write($"{engineName} stderr", safe);
+            else
+                Trace.WriteLine(safe);
+        };
         try
         {
+            string runtimeSource = configured is not null ? "configured" : installedPython is not null ? "managed" : "PATH";
+            Log("worker", $"starting Python ({runtimeSource}) {start.FileName}, device {Device}");
             if (!child.Start())
                 throw new IOException($"无法启动 {engineName} 进程。");
             child.BeginErrorReadLine();
@@ -139,6 +188,7 @@ public sealed class OcrWorker(string scriptPath, string? pythonPath = null, stri
         catch (Win32Exception error)
         {
             child.Dispose();
+            Log("worker", $"Python startup failed (native error {error.NativeErrorCode})");
             throw new IOException($"无法启动 {engineName} 的 Python。", error);
         }
         catch
@@ -160,7 +210,7 @@ public sealed class OcrWorker(string scriptPath, string? pythonPath = null, stri
         return string.IsNullOrWhiteSpace(path) ? null : path;
     }
 
-    private void Stop()
+    private async Task StopAsync()
     {
         Process? previous = process;
         process = null;
@@ -170,10 +220,16 @@ public sealed class OcrWorker(string scriptPath, string? pythonPath = null, stri
         {
             if (!previous.HasExited)
                 previous.Kill(entireProcessTree: true);
+            if (Diagnostics is not null)
+                await previous.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
         }
         catch (InvalidOperationException)
         {
             // The worker can exit between the status check and Kill.
+        }
+        catch (TimeoutException)
+        {
+            Log("worker", "timed out draining worker stderr on shutdown");
         }
         finally
         {
@@ -187,7 +243,7 @@ public sealed class OcrWorker(string scriptPath, string? pythonPath = null, stri
         try
         {
             disposed = true;
-            Stop();
+            await StopAsync().ConfigureAwait(false);
         }
         finally
         {
@@ -200,7 +256,7 @@ public sealed class OcrWorker(string scriptPath, string? pythonPath = null, stri
         await gate.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            Stop();
+            await StopAsync().ConfigureAwait(false);
         }
         finally
         {

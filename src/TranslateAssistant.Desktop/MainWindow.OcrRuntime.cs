@@ -4,6 +4,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using TranslateAssistant.Core.Ocr;
+using TranslateAssistant.Core.Settings;
 
 namespace TranslateAssistant.Desktop;
 
@@ -12,13 +13,11 @@ public sealed partial class MainWindow
     private readonly CancellationTokenSource runtimeLifetime = new();
     private readonly RuntimeSetup paddleRuntime = new("PaddleOCR");
     private readonly RuntimeSetup suryaRuntime = new("Surya");
-    private readonly OcrWorker koreanPaddleWorker = new(Path.Combine(AppContext.BaseDirectory, "ocr", "worker.py"),
-        engineName: "PaddleOCR-VL", pythonVariable: "TRANSLATE_ASSISTANT_PADDLE_KOREAN_PYTHON",
-        environmentDirectory: ".paddle-korean-venv");
     private readonly SemaphoreSlim paddlePreparation = new(1);
     private readonly string? initialProjectPath;
     private OcrRuntimeInstaller? runtimeInstaller;
     private bool? preparedPaddleProfile;
+    private OcrDevice preferredPaddleDevice;
     private Task? startupTask;
     private bool openingWorkspace;
 
@@ -65,6 +64,11 @@ public sealed partial class MainWindow
                 UseGpuAcceleration = StartupAcceleration.IsChecked == true
             };
             await settingsStore.SaveAsync(selected, runtimeLifetime.Token);
+            if (NeedsOcrStorageSelection(settings) || selected.OcrDataDirectory != settings.OcrDataDirectory)
+            {
+                ocrLogWindow?.Close();
+                ocrDiagnostics = OpenOcrDiagnostics(selected);
+            }
             settings = selected;
             await OpenWorkspaceWhenReady();
         }
@@ -81,17 +85,22 @@ public sealed partial class MainWindow
 
     private void ShowStorageError(string message)
     {
+        if (!NeedsOcrStorageSelection(settings))
+            ocrDiagnostics.Write("OCR 存储", message);
         StartupAcceleration.IsChecked = settings.UseGpuAcceleration;
         StartupStorageOptions.IsVisible = StartupStorageError.IsVisible = true;
         StartupStorageError.Text = message;
     }
+
+    private static bool NeedsOcrStorageSelection(AppSettings configuration) =>
+        OperatingSystem.IsWindows() && configuration.OcrDataDirectory is null && !configuration.UseDefaultOcrStorage;
 
     private async Task OpenWorkspaceWhenReady()
     {
         if (closing || openingWorkspace)
             return;
 
-        if (OperatingSystem.IsWindows() && settings.OcrDataDirectory is null && !settings.UseDefaultOcrStorage)
+        if (NeedsOcrStorageSelection(settings))
         {
             StartupAcceleration.IsChecked = settings.UseGpuAcceleration;
             StartupStorageOptions.IsVisible = true;
@@ -134,12 +143,13 @@ public sealed partial class MainWindow
 
         string scripts = Path.Combine(AppContext.BaseDirectory, "ocr");
         var installer = storage is null ? new OcrRuntimeInstaller(scripts) : new OcrRuntimeInstaller(scripts, storage);
+        installer.Diagnostics = ocrDiagnostics;
         runtimeInstaller = installer;
-        worker.Storage = suryaWorker.Storage = koreanPaddleWorker.Storage = storage;
+        worker.Storage = suryaWorker.Storage = storage;
+        preferredPaddleDevice = settings.UseGpuAcceleration && OperatingSystem.IsWindows() ? OcrDevice.DirectMl : OcrDevice.Cpu;
         bool korean = settings.KoreanOcr;
         startupTask = Task.WhenAll(
-            PrepareRuntime(paddleRuntime, OcrEngine.Paddle, korean ? koreanPaddleWorker : worker,
-                PaddleStartupRow, installer, korean),
+            PrepareRuntime(paddleRuntime, OcrEngine.Paddle, worker, PaddleStartupRow, installer, korean),
             PrepareRuntime(suryaRuntime, OcrEngine.Surya, suryaWorker, SuryaStartupRow, installer));
         await startupTask;
         if (closing)
@@ -191,6 +201,7 @@ public sealed partial class MainWindow
         catch (Exception error)
         {
             state.Error = error.Message;
+            ocrDiagnostics.Write(state.Name, $"启动准备失败 · {error.GetType().Name}");
         }
         finally
         {
@@ -208,7 +219,7 @@ public sealed partial class MainWindow
                 StatusText.Text = stage;
         });
         await EnsurePaddleProfileAsync(korean, preparation, token);
-        return korean ? new OcrProcessor(koreanPaddleWorker) : ocr;
+        return ocr;
     }
 
     private async Task EnsurePaddleProfileAsync(bool korean, IProgress<string> progress, CancellationToken token)
@@ -216,31 +227,25 @@ public sealed partial class MainWindow
         await paddlePreparation.WaitAsync(token);
         try
         {
-            OcrWorker target = korean ? koreanPaddleWorker : worker;
-            bool reuseProfile = preparedPaddleProfile == korean;
-            if (reuseProfile && target.IsProcessRunning)
+            if (preparedPaddleProfile == korean && worker.IsProcessRunning)
                 return;
 
-            if (!reuseProfile && preparedPaddleProfile is { } previous)
+            if (preparedPaddleProfile is null)
             {
-                await (previous ? koreanPaddleWorker : worker).ReleaseProcessAsync(token);
-                preparedPaddleProfile = null;
-            }
-
-            if (!reuseProfile)
-            {
-                if (target.ConfiguredRuntime is null)
+                if (worker.ConfiguredRuntime is null)
                 {
                     var installer = runtimeInstaller ?? throw new InvalidOperationException("OCR 存储尚未准备好。");
-                    string python = korean ? await installer.EnsureKoreanPaddleAsync(progress, token) :
-                        await installer.EnsureAsync(OcrEngine.Paddle, progress, token);
-                    target.UseInstalledRuntime(python);
+                    worker.UseInstalledRuntime(await installer.EnsureAsync(OcrEngine.Paddle, progress, token));
                 }
-                target.UseDevice(!korean && settings.UseGpuAcceleration && OperatingSystem.IsWindows() ?
-                    OcrDevice.DirectMl : OcrDevice.Cpu);
             }
-            progress.Report(korean ? "正在准备 PaddleOCR-VL 韩文模型，首次需要下载…" : "正在加载 PaddleOCR 模型…");
-            await target.PrepareAsync(token, progress, korean: korean);
+            else if (preparedPaddleProfile != korean)
+            {
+                await worker.ReleaseProcessAsync(token);
+            }
+            if (preparedPaddleProfile != korean)
+                worker.UseDevice(preferredPaddleDevice);
+            progress.Report(korean ? "正在准备 PP-OCRv5 韩文模型…" : "正在准备 PP-OCRv5 模型…");
+            await worker.PrepareAsync(token, progress, korean: korean);
             preparedPaddleProfile = korean;
         }
         finally
@@ -252,10 +257,9 @@ public sealed partial class MainWindow
     private void ShowRuntimeSetup(RuntimeSetup state, StackPanel row)
     {
         string detail = state.Stage ?? (state.Ready ? $"已就绪 · {DeviceLabel(state.Device)}" : "准备失败");
-        string engineName = ReferenceEquals(state, paddleRuntime) && settings.KoreanOcr ? "PaddleOCR-VL" : state.Name;
         var name = new TextBlock
         {
-            Text = engineName, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center
+            Text = state.Name, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center
         };
         var status = new TextBlock
         {

@@ -2,6 +2,7 @@ import argparse
 import json
 import os
 import sys
+import traceback
 from pathlib import Path
 
 
@@ -10,94 +11,164 @@ def configure_paddle_model_source():
     os.environ.setdefault("PADDLE_PDX_MODEL_SOURCE", "BOS")
 
 
-def create_engine():
+def diagnostic(event, **fields):
+    print(json.dumps({"engine": "PaddleOCR", "event": event, **fields}), file=sys.stderr, flush=True)
+
+
+def cached_native_models(model_names, model_root):
+    if model_root:
+        root = Path(model_root)
+    else:
+        from paddlex.utils.cache import CACHE_DIR
+
+        root = Path(CACHE_DIR) / "official_models"
+
+    models = {}
+    try:
+        for key, name in model_names.items():
+            directory = root / name
+            graph = directory / "inference.json"
+            if not graph.exists():
+                graph = directory / "inference.pdmodel"
+            files = (graph, directory / "inference.pdiparams", directory / "inference.yml")
+            if not all(path.is_file() and path.stat().st_size > 0 for path in files):
+                return None
+            models[key] = str(directory)
+    except OSError:
+        return None
+    return models
+
+
+def create_engine(*, korean=False, report=None):
     configure_paddle_model_source()
     directml = os.environ.get("TRANSLATE_ASSISTANT_OCR_DEVICE") == "dml"
-    engine_options = {}
+    detection_name = "PP-OCRv5_server_det"
+    recognition_name = "korean_PP-OCRv5_mobile_rec" if korean else "PP-OCRv5_server_rec"
+    model_names = {
+        "text_detection_model_dir": detection_name,
+        "text_recognition_model_dir": recognition_name,
+    }
+    model_root = os.environ.get("TRANSLATE_ASSISTANT_OCR_MODELS")
+    metadata = {
+        "language": "korean" if korean else "general",
+        "detection_model": detection_name,
+        "recognition_model": recognition_name,
+        "requested_device": "dml" if directml else "cpu",
+    }
+    model_label = "PaddleOCR 韩文模型" if korean else "PaddleOCR 模型"
+
+    def stage(name, message=None, **fields):
+        diagnostic("model_preparation", stage=name, **metadata, **fields)
+        if report is not None and message is not None:
+            report(message)
+
+    stage("checking", f"正在检查 {model_label}文件…")
+    use_onnx = directml
     if directml:
         import onnxruntime
 
         provider = "DmlExecutionProvider"
         if provider not in onnxruntime.get_available_providers():
             raise RuntimeError("当前 ONNX Runtime 安装不支持 DirectML。")
-        engine_options = {
-            "engine": "onnxruntime",
-            "engine_config": {
-                "providers": [provider, "CPUExecutionProvider"],
-                "provider_options": [{"device_id": preferred_directml_adapter()}, {}],
-                "enable_mem_pattern": False,
-                "execution_mode": "sequential",
-            },
-        }
+        metadata["adapter_id"] = preferred_directml_adapter()
+    elif korean and (
+        not model_root or all((Path(model_root) / (name + "_onnx")).is_dir() for name in model_names.values())
+    ):
+        try:
+            import onnxruntime
+        except (ImportError, OSError):
+            pass  # An external interpreter can supply just the native Paddle runtime.
+        else:
+            use_onnx = "CPUExecutionProvider" in onnxruntime.get_available_providers()
 
     from paddleocr import PaddleOCR
 
-    detection_name = "PP-OCRv5_server_det"
-    recognition_name = "PP-OCRv5_server_rec"
-    model_root = os.environ.get("TRANSLATE_ASSISTANT_OCR_MODELS")
-    local_models = {}
-    if model_root:
-        suffix = "_onnx" if directml else ""
-        local_models = {
-            "text_detection_model_dir": str(Path(model_root) / (detection_name + suffix)),
-            "text_recognition_model_dir": str(Path(model_root) / (recognition_name + suffix)),
-        }
-
-    engine = PaddleOCR(
-        # PaddleX's `gpu` device selects CUDA. ONNX Runtime selects DirectML via providers.
-        device="cpu",
-        text_detection_model_name=detection_name,
-        text_recognition_model_name=recognition_name,
-        use_doc_orientation_classify=False,
-        use_doc_unwarping=False,
-        use_textline_orientation=False,
-        enable_mkldnn=False,
-        **engine_options,
-        **local_models,
-    )
-    if directml:
-        pipeline = engine.paddlex_pipeline
-        for model in (pipeline.text_det_model, pipeline.text_rec_model):
-            session = model.runner.session
-            if session.get_providers()[:1] != [provider]:
-                raise RuntimeError("ONNX Runtime 无法为 OCR 模型启用 DirectML。")
-            # Let the desktop retry on CPU if the GPU execution provider fails at runtime.
-            session.disable_fallback()
-    return engine
-
-
-def create_korean_engine(report=None):
-    configure_paddle_model_source()
-    if report is not None:
-        report("正在检查 PaddleOCR-VL 韩文模型文件…")
-    from paddleocr import PaddleOCRVL
-
-    model_root = os.environ.get("TRANSLATE_ASSISTANT_OCR_MODELS")
-    model_directory = "PaddleOCR-VL-1.8"
-    model_dir = Path(model_root) / model_directory if model_root else None
-    if report is not None:
-        if model_dir is None:
+    def resolve_models(onnx):
+        suffix = "_onnx" if onnx else ""
+        if model_root:
+            paths = {key: str(Path(model_root) / (name + suffix)) for key, name in model_names.items()}
+            if korean and report is not None:
+                for path in paths.values():
+                    if not Path(path).exists():
+                        raise FileNotFoundError(f"{path} does not exist!")
+            return paths
+        if korean and report is not None:
             from paddlex.inference.utils.official_models import official_models
             from paddlex.utils.cache import CACHE_DIR
 
-            if not (Path(CACHE_DIR) / "official_models" / model_directory).exists():
-                report("正在获取 PaddleOCR-VL 韩文模型（首次可能下载约 1.9 GB）…")
-            # Match the PaddleX native engine's formats and keep its cache and model-source fallback.
-            model_dir = official_models.get_model_path(
-                "PaddleOCR-VL-1.8-0.9B", model_formats=("safetensors", "paddle_dyn")
-            )
-        elif not model_dir.exists():
-            raise FileNotFoundError(f"{model_dir} does not exist!")
-        report("正在加载 PaddleOCR-VL 韩文模型到内存…")
-    return PaddleOCRVL(
-        pipeline_version="v1.8",
-        device="cpu",
-        vl_rec_backend="native",
-        vl_rec_model_dir=str(model_dir) if model_dir is not None else None,
-        use_layout_detection=False,
-        use_doc_orientation_classify=False,
-        use_doc_unwarping=False,
-    )
+            cache = Path(CACHE_DIR) / "official_models"
+            if any(not (cache / (name + suffix)).exists() for name in model_names.values()):
+                stage("fetching", f"正在获取 {model_label}文件…")
+            formats = ("onnx",) if onnx else None
+            return {
+                key: str(official_models.get_model_path(name, model_formats=formats))
+                for key, name in model_names.items()
+            }
+        return {}
+
+    def initialize(onnx, local_models=None):
+        engine_options = {}
+        if korean:
+            # Bound detector memory while preserving the source image and coordinates for recognition.
+            engine_options.update(text_det_limit_type="max", text_det_limit_side_len=1280)
+        if onnx:
+            engine_config = {"enable_mem_pattern": False, "execution_mode": "sequential"}
+            if directml:
+                engine_config.update(
+                    providers=[provider, "CPUExecutionProvider"],
+                    provider_options=[{"device_id": metadata["adapter_id"]}, {}],
+                )
+            else:
+                engine_config.update(providers=["CPUExecutionProvider"], intra_op_num_threads=4)
+            engine_options.update(engine="onnxruntime", engine_config=engine_config)
+
+        if local_models is None:
+            local_models = resolve_models(onnx)
+        if local_models:
+            stage("loading", f"正在加载 {model_label}到内存…")
+        else:
+            stage("initializing", f"正在初始化 {model_label}…")
+
+        engine = PaddleOCR(
+            # PaddleX's `gpu` device selects CUDA. ONNX Runtime selects DirectML via providers.
+            device="cpu",
+            text_detection_model_name=detection_name,
+            text_recognition_model_name=recognition_name,
+            use_doc_orientation_classify=False,
+            use_doc_unwarping=False,
+            use_textline_orientation=False,
+            enable_mkldnn=False,
+            **engine_options,
+            **local_models,
+        )
+        providers = ["Paddle CPU"]
+        if onnx:
+            providers = []
+            pipeline = engine.paddlex_pipeline
+            for model in (pipeline.text_det_model, pipeline.text_rec_model):
+                session = model.runner.session
+                active_providers = session.get_providers()
+                providers.extend(active_providers)
+                if directml:
+                    if active_providers[:1] != [provider]:
+                        raise RuntimeError("ONNX Runtime 无法为 OCR 模型启用 DirectML。")
+                    # Let the desktop retry on CPU if the GPU execution provider fails at runtime.
+                    session.disable_fallback()
+        stage("ready", providers=list(dict.fromkeys(providers)))
+        return engine
+
+    try:
+        return initialize(use_onnx)
+    except Exception as error:
+        if not (korean and use_onnx) or directml:
+            raise
+        native_models = cached_native_models(model_names, model_root)
+        if native_models is None:
+            raise
+        stage("fallback", "正在改用已缓存的 PaddleOCR 韩文模型…",
+              requested_provider="CPUExecutionProvider", fallback_provider="Paddle CPU",
+              error_type=type(error).__name__)
+    return initialize(False, native_models)
 
 
 def preferred_directml_adapter():
@@ -200,26 +271,14 @@ def recognize(engine, image_path):
     return {"lines": lines}
 
 
-def recognize_korean(engine, image_path):
-    lines = []
-    for result in engine.predict(load_image(image_path), prompt_label="spotting"):
-        spotting = result.get("spotting_res") or {}
-        texts = spotting.get("rec_texts", [])
-        regions = spotting.get("rec_polys", [])
-        for text, region in zip(texts, regions, strict=True):
-            text = text.strip()
-            if text:
-                # The VL spotting result has a polygon per text region and no word geometry or confidence.
-                lines.append({"text": text, "region": points(region), "score": 0.0, "words": []})
-    return {"lines": lines}
-
-
 def serve(protocol):
     def report(stage):
         print(json.dumps({"progress": stage}, ensure_ascii=False), file=protocol, flush=True)
 
-    engines = {}
+    engine = None
+    engine_is_korean = False
     for raw in sys.stdin.buffer:
+        stage = "request"
         try:
             request = json.loads(raw)
             prepare = request.get("command") == "prepare"
@@ -228,16 +287,22 @@ def serve(protocol):
                 image_path = request["path"]
                 if not isinstance(image_path, str) or not image_path:
                     raise ValueError("path must be a non-empty string")
-            if korean not in engines:
-                if korean:
-                    report_stage = report if prepare and request.get("reportProgress") is True else None
-                    engines[korean] = create_korean_engine(report_stage)
+            if engine is None or engine_is_korean != korean:
+                stage = "preparation"
+                engine = None
+                report_stage = report if prepare and request.get("reportProgress") is True else None
+                if korean or report_stage is not None:
+                    engine = create_engine(korean=korean, report=report_stage)
                 else:
-                    engines[korean] = create_engine()
-            run_ocr = recognize_korean if korean else recognize
-            reply = {"ready": True} if prepare else run_ocr(engines[korean], image_path)
+                    engine = create_engine()
+                engine_is_korean = korean
+            stage = "preparation" if prepare else "inference"
+            reply = {"ready": True} if prepare else recognize(engine, image_path)
             response = json.dumps(reply, ensure_ascii=False, allow_nan=False)
         except Exception as error:
+            frames = [{"function": frame.f_code.co_name, "line": line}
+                      for frame, line in traceback.walk_tb(error.__traceback__)]
+            diagnostic("ocr_error", stage=stage, error_type=type(error).__name__, frames=frames[-8:])
             response = json.dumps({"error": str(error) or type(error).__name__}, ensure_ascii=False)
         print(response, file=protocol, flush=True)
 

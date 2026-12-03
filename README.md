@@ -8,9 +8,9 @@
 
 首次准备需要联网下载依赖和模型，后续启动使用本机缓存。Surya 的两份模型权重合计约 1.71 GB，启动页会显示已下载的大小。官方来源支持并行分段下载，断网或退出后重新启动可沿用已下载的分段。Surya 模型权重适用上游许可条款。[Surya 0.14.7 安装与许可说明](https://github.com/datalab-to/surya/tree/v0.14.7)
 
-Windows 在准备 OCR 前可以选择存放目录，例如 `D:\TranslateAssistant-OCR`。Python 环境、安装缓存、模型和 OCR 临时文件会使用该目录。在设置页也可更改，重启后切换。新版会在新位置准备运行环境，之前的数据由用户自行保管。
+Windows 在准备 OCR 前可以选择存放目录，例如 `D:\TranslateAssistant-OCR`。Python 环境、安装缓存、模型、OCR 临时文件和诊断日志会使用该目录。在设置页也可更改，重启后切换。新版会在新位置准备运行环境，之前的数据由用户自行保管。
 
-可在设置或 Windows 启动页启用 GPU 加速。Windows x64 上，PaddleOCR 使用服务器档 ONNX 模型和 DirectML，无需单独安装 CUDA。Apple Silicon 可用 Metal 加速 Surya。Windows 上的 Surya 使用 CPU。GPU 加速不可用时会自动切回 CPU，设置页会显示每个 OCR 引擎的当前设备。
+可在设置或 Windows 启动页启用 GPU 加速。Windows x64 上，PaddleOCR 的全部语言配置均可使用 ONNX Runtime 和 DirectML，无需单独安装 CUDA。Apple Silicon 可用 Metal 加速 Surya。Windows 上的 Surya 使用 CPU。GPU 加速不可用时会自动切回 CPU，设置页会显示每个 OCR 引擎的当前设备。
 
 ## 基本操作
 
@@ -22,13 +22,17 @@ Windows 在准备 OCR 前可以选择存放目录，例如 `D:\TranslateAssistan
 6. 点击「保存工程」。`.taproj` 是 ZIP 压缩包，内附原 PDF 字节、双引擎识别结果、原句校订、译文、批注和浏览状态。原 PDF 以只读方式导入。工程复制到另一设备后可以独立打开。
 7. 点击「导出译文」，可将整份文档中已确认的译文按阅读顺序保存为 UTF-8 文本文件。
 
-中、日、英使用 PaddleOCR 的 PP-OCRv5 服务器档模型。韩文文档在「设置 → OCR 识别语言」选择「韩文」，再点「比对本页」即可用 PaddleOCR-VL-1.8 和 Surya 重新比对已有结果。整份识别和框选同样运行两个引擎。首次使用韩文模式会配置独立的 CPU 环境，并将约 1.9 GB 的 PaddleOCR-VL 权重下载到所选 OCR 数据目录。PaddleOCR-VL 提供文字区域坐标，逐词差异可用匹配到的 Surya 词框定位。[PP-OCRv5 模型说明](https://www.paddleocr.ai/latest/en/version3.x/pipeline_usage/OCR.html) · [PaddleOCR-VL-1.8](https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.8)
+中、日、英使用 PaddleOCR 的 PP-OCRv5 服务器档模型。韩文复用服务器档文字检测器和同一 Python 环境，使用约 14 MB 的韩文专用识别模型。韩文文档可在「设置 → OCR 识别语言」选择「韩文」，再点「比对本页」用 PaddleOCR 和 Surya 重新比对已有结果。整份识别和框选同样运行两个引擎。[PP-OCRv5 模型说明](https://www.paddleocr.ai/latest/en/version3.x/pipeline_usage/OCR.html) · [韩文识别模型](https://huggingface.co/PaddlePaddle/korean_PP-OCRv5_mobile_rec)
 
 底栏会根据当前工具和输入焦点显示快捷键，点击底栏「快捷键」或按 F1 可查看完整列表。V、R、D、T、P 用于切换浏览、框选 OCR、框选查词、文本批注和画笔。Page Up 和 Page Down 用于翻页。编辑原文或译文时，Ctrl+Enter（macOS 上为 Command+Enter）确认当前字段，Enter 插入换行。
 
 ## 设置
 
 顶部「设置」集中管理整页与框选 OCR 分辨率、默认 Surya 比对、默认查词语言，以及打开文档时的缩放和侧栏。默认值随当前用户账户保存。已保存的工程继续使用各自的整页 OCR 分辨率和缩放，可在打开工程后调整「当前文档整页分辨率」。
+
+## OCR 日志
+
+在启动页点击「查看 OCR 日志」，或在右侧文字识别面板点击「日志」。日志记录引擎准备、模型、设备、页码、分块耗时和错误。点击「刷新」查看最新记录，或「导出日志」保存为 TXT。日志保存在 OCR 数据目录的 `logs` 文件夹，应用会定期轮换。
 
 ## 框选查词
 
@@ -45,7 +49,7 @@ dotnet test TranslateAssistant.slnx
 dotnet run --project src/TranslateAssistant.Desktop
 ```
 
-开发时也可通过 `TRANSLATE_ASSISTANT_PYTHON` 和 `TRANSLATE_ASSISTANT_SURYA_PYTHON` 指定已有的解释器。使用自备 PaddleOCR 模型时，可将 `TRANSLATE_ASSISTANT_OCR_MODELS` 指向包含 `PP-OCRv5_mobile_det` 和 `PP-OCRv5_mobile_rec` 子目录的路径。Surya 的模型缓存目录可通过 `MODEL_CACHE_DIR` 指定。
+开发时也可通过 `TRANSLATE_ASSISTANT_PYTHON` 和 `TRANSLATE_ASSISTANT_SURYA_PYTHON` 指定已有的解释器。`TRANSLATE_ASSISTANT_OCR_MODELS` 可指向包含自备 PaddleOCR 模型的目录。使用的模型名称为 `PP-OCRv5_server_det`、`PP-OCRv5_server_rec` 和 `korean_PP-OCRv5_mobile_rec`，ONNX 版模型目录名加 `_onnx` 后缀。Surya 的模型缓存目录可通过 `MODEL_CACHE_DIR` 指定。
 
 使用以下命令发布自包含应用。
 

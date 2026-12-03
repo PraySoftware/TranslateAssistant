@@ -22,17 +22,22 @@ internal sealed record OcrRuntimeAsset(string Platform, string Archive, string E
     };
 }
 
-internal sealed class OcrRuntimeUv(string root, OcrRuntimeAsset asset, HttpClient http, OcrStorage? storage = null)
+internal sealed class OcrRuntimeUv(string root, OcrRuntimeAsset asset, HttpClient http, OcrStorage? storage,
+    OcrDiagnosticLog? diagnostics, string engineName)
 {
     internal const string Version = "0.13.9";
     private const string Release = "https://github.com/astral-sh/uv/releases/download/" + Version;
     private readonly string executable = Path.Combine(root, "tools", Version, Path.GetFileName(asset.Entry));
+
+    private string Category => $"{engineName} uv";
 
     internal async Task EnsureAsync(IProgress<string>? progress, CancellationToken token)
     {
         if (File.Exists(executable))
             return;
 
+        var elapsed = Stopwatch.StartNew();
+        diagnostics?.Write(Category, $"downloading uv {Version} for {asset.Platform}");
         progress?.Report("正在下载 OCR 环境安装工具…");
         var tools = Path.GetDirectoryName(executable)!;
         Directory.CreateDirectory(tools);
@@ -67,6 +72,7 @@ internal sealed class OcrRuntimeUv(string root, OcrRuntimeAsset asset, HttpClien
                 File.SetUnixFileMode(stagedExecutable, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             token.ThrowIfCancellationRequested();
             File.Move(stagedExecutable, executable);
+            diagnostics?.Write(Category, $"uv download and verification completed in {elapsed.ElapsedMilliseconds} ms");
         }
         finally
         {
@@ -105,6 +111,8 @@ internal sealed class OcrRuntimeUv(string root, OcrRuntimeAsset asset, HttpClien
     internal async Task<string> RunAsync(string[] arguments, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
+        string operation = string.Join(' ', arguments.Take(arguments[0] == "venv" ? 1 : 2));
+        var elapsed = Stopwatch.StartNew();
         var start = new ProcessStartInfo(executable)
         {
             WorkingDirectory = root,
@@ -126,9 +134,10 @@ internal sealed class OcrRuntimeUv(string root, OcrRuntimeAsset asset, HttpClien
         start.Environment["UV_PYTHON_INSTALL_DIR"] = Path.Combine(root, "python");
         storage?.ApplyTo(start);
 
+        diagnostics?.Write(Category, $"{operation} started");
         using var process = Process.Start(start) ?? throw new IOException("无法启动 OCR 环境安装工具。");
         Task<string> output = process.StandardOutput.ReadToEndAsync();
-        Task<string> error = process.StandardError.ReadToEndAsync();
+        Task<string> error = DrainStderrAsync(process.StandardError);
         try
         {
             await process.WaitForExitAsync(token).ConfigureAwait(false);
@@ -138,17 +147,34 @@ internal sealed class OcrRuntimeUv(string root, OcrRuntimeAsset asset, HttpClien
             try { process.Kill(entireProcessTree: true); }
             catch (InvalidOperationException) { }
             await process.WaitForExitAsync().ConfigureAwait(false);
+            await error.ConfigureAwait(false);
+            diagnostics?.Write(Category, $"{operation} canceled after {elapsed.ElapsedMilliseconds} ms");
             throw;
         }
-        string diagnostics = (await error.ConfigureAwait(false)).Trim();
+        string details = await error.ConfigureAwait(false);
+        diagnostics?.Write(Category, $"{operation} completed in {elapsed.ElapsedMilliseconds} ms, exit code {process.ExitCode}");
         if (process.ExitCode != 0)
         {
-            Trace.WriteLine(diagnostics);
-            const int maxLength = 1600;
-            if (diagnostics.Length > maxLength)
-                diagnostics = diagnostics[..maxLength];
-            throw new IOException($"安装 OCR 环境失败（退出码 {process.ExitCode}）。{Environment.NewLine}{diagnostics}");
+            Trace.WriteLine(details);
+            throw new IOException($"安装 OCR 环境失败（退出码 {process.ExitCode}）。{Environment.NewLine}{details}");
         }
         return await output.ConfigureAwait(false);
+    }
+
+    private async Task<string> DrainStderrAsync(StreamReader standardError)
+    {
+        const int maxDetails = 1600;
+        var details = new StringBuilder();
+        while (await standardError.ReadLineAsync().ConfigureAwait(false) is { } line)
+        {
+            diagnostics?.Write(Category + " stderr", line);
+            if (details.Length < maxDetails)
+            {
+                details.AppendLine(OcrDiagnosticLog.Sanitize(line));
+                if (details.Length > maxDetails)
+                    details.Length = maxDetails;
+            }
+        }
+        return details.ToString().Trim();
     }
 }

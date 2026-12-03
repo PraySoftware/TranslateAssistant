@@ -3,6 +3,7 @@ import json
 import os
 import re
 import sys
+import traceback
 
 if __package__:
     from .surya_model_cache import prepare_s3_model
@@ -67,7 +68,10 @@ def create_engine(report=None):
     prepare_s3_model(settings.RECOGNITION_MODEL_CHECKPOINT, "识别", report)
     if report is not None:
         report("正在加载 Surya 模型…")
-    return DetectionPredictor(), RecognitionPredictor()
+    engine = DetectionPredictor(), RecognitionPredictor()
+    print(json.dumps({"engine": "Surya", "event": "model_ready", "device": settings.TORCH_DEVICE_MODEL}),
+          file=sys.stderr, flush=True)
+    return engine
 
 
 def recognize(engine, image_path):
@@ -107,6 +111,7 @@ def recognize(engine, image_path):
 def serve(protocol):
     engine = None
     for raw in sys.stdin.buffer:
+        stage = "request"
         try:
             request = json.loads(raw)
             prepare = request.get("command") == "prepare"
@@ -115,15 +120,25 @@ def serve(protocol):
                 if not isinstance(image_path, str) or not image_path:
                     raise ValueError("path must be a non-empty string")
             if engine is None:
+                stage = "prepare"
                 if prepare and request.get("reportProgress") is True:
                     def report(message):
                         print(json.dumps({"progress": message}, ensure_ascii=False), file=protocol, flush=True)
                     engine = create_engine(report)
                 else:
                     engine = create_engine()
+            stage = "prepare" if prepare else "recognize"
             reply = {"ready": True} if prepare else recognize(engine, image_path)
             response = json.dumps(reply, ensure_ascii=False, allow_nan=False)
         except Exception as error:
+            print(json.dumps({
+                "engine": "Surya",
+                "event": "error",
+                "stage": stage,
+                "error_type": type(error).__name__,
+                "frames": [f"{os.path.basename(frame.filename)}:{frame.lineno} {frame.name}"
+                           for frame in traceback.extract_tb(error.__traceback__)[-8:]],
+            }), file=sys.stderr, flush=True)
             response = json.dumps({"error": str(error) or type(error).__name__}, ensure_ascii=False)
         print(response, file=protocol, flush=True)
 

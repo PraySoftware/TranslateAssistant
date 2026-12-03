@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using TranslateAssistant.Core.Pdf;
 
 namespace TranslateAssistant.Core.Ocr;
@@ -7,6 +8,7 @@ public readonly record struct OcrTileProgress(int Current, int Total);
 public sealed class OcrProcessor(OcrWorker worker)
 {
     private const int TileSize = 2400;
+    private const int MaxStripWidth = 5200;
     private const int Overlap = 384;
     private const int EdgeTolerance = 24;
 
@@ -14,10 +16,14 @@ public sealed class OcrProcessor(OcrWorker worker)
         bool korean = false, IProgress<OcrTileProgress>? tileProgress = null)
     {
         token.ThrowIfCancellationRequested();
+        var elapsed = Stopwatch.StartNew();
         PageSize size = await Task.Run(() => pdf.GetPageSize(page), token);
         region = region.Intersect(PageRect.FullPage);
         if (region.Area <= 0)
+        {
+            worker.Log("page", $"page {page + 1}: empty region, 0 lines");
             return [];
+        }
 
         DirectoryInfo directory = worker.Storage?.CreateTemporarySubdirectory("translate-assistant-ocr-")
             ?? Directory.CreateTempSubdirectory("translate-assistant-ocr-");
@@ -25,17 +31,28 @@ public sealed class OcrProcessor(OcrWorker worker)
         try
         {
             var lines = new List<TileLine>();
-            RasterArea[] tiles = [.. Tiles(size, region, dpi)];
+            RasterArea[] tiles = [.. Tiles(size, region, dpi, preferFullWidth: korean)];
+            worker.Log("page", $"page {page + 1}: {dpi} DPI, {tiles.Length} tiles");
             for (int tileIndex = 0; tileIndex < tiles.Length; tileIndex++)
             {
                 RasterArea tile = tiles[tileIndex];
-                await Task.Run(() =>
+                var render = Stopwatch.StartNew();
+                try
                 {
-                    token.ThrowIfCancellationRequested();
-                    PixelRaster raster = pdf.Render(page, tile);
-                    using var file = File.Create(imagePath);
-                    raster.WriteBmp(file);
-                }, token);
+                    await Task.Run(() =>
+                    {
+                        token.ThrowIfCancellationRequested();
+                        PixelRaster raster = pdf.Render(page, tile);
+                        using var file = File.Create(imagePath);
+                        raster.WriteBmp(file);
+                    }, token);
+                }
+                catch (Exception error) when (error is not OperationCanceledException)
+                {
+                    worker.Log("render", $"page {page + 1}, tile {tileIndex + 1}/{tiles.Length} failed after {render.ElapsedMilliseconds} ms ({error.GetType().Name})");
+                    throw;
+                }
+                worker.Log("render", $"page {page + 1}, tile {tileIndex + 1}/{tiles.Length}, {tile.Width}×{tile.Height} pixels in {render.ElapsedMilliseconds} ms");
                 tileProgress?.Report(new(tileIndex + 1, tiles.Length));
                 var result = await worker.RecognizeAsync(imagePath, token, korean);
                 foreach (var line in result)
@@ -53,7 +70,9 @@ public sealed class OcrProcessor(OcrWorker worker)
                 }
             }
             token.ThrowIfCancellationRequested();
-            return OcrMerge.FromTiles(lines);
+            OcrLine[] resultLines = OcrMerge.FromTiles(lines);
+            worker.Log("page", $"page {page + 1}: {resultLines.Length} lines after merging in {elapsed.ElapsedMilliseconds} ms total");
+            return resultLines;
         }
         finally
         {
@@ -89,7 +108,7 @@ public sealed class OcrProcessor(OcrWorker worker)
         }
     }
 
-    public static IEnumerable<RasterArea> Tiles(PageSize size, PageRect region, int dpi)
+    public static IEnumerable<RasterArea> Tiles(PageSize size, PageRect region, int dpi, bool preferFullWidth = false)
     {
         if (dpi is not (300 or 600))
             throw new ArgumentOutOfRangeException(nameof(dpi));
@@ -102,12 +121,16 @@ public sealed class OcrProcessor(OcrWorker worker)
         int top = (int)Math.Floor(region.Y * pageHeight);
         int right = (int)Math.Ceiling(region.Right * pageWidth);
         int bottom = (int)Math.Ceiling(region.Bottom * pageHeight);
-        for (int y = top; y < bottom; y += TileSize - Overlap)
+        int regionWidth = right - left;
+        // The Korean recognizer uses line crops. Wide strips avoid cutting lines across columns at 600 DPI.
+        int tileWidth = preferFullWidth && regionWidth is > TileSize and <= MaxStripWidth ? regionWidth : TileSize;
+        int tileHeight = TileSize * TileSize / tileWidth;
+        for (int y = top; y < bottom; y += tileHeight - Overlap)
         {
-            int height = Math.Min(TileSize, bottom - y);
-            for (int x = left; x < right; x += TileSize - Overlap)
+            int height = Math.Min(tileHeight, bottom - y);
+            for (int x = left; x < right; x += tileWidth - Overlap)
             {
-                int width = Math.Min(TileSize, right - x);
+                int width = Math.Min(tileWidth, right - x);
                 yield return new RasterArea(pageWidth, pageHeight, x, y, width, height);
                 if (x + width == right)
                     break;

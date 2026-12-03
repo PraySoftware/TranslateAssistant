@@ -10,5 +10,6 @@
     <PackageReference Include="bblanchon.PDFium.Linux" Version="160.0.8165" />
     <PackageReference Include="bblanchon.PDFium.macOS" Version="160.0.8165" />
     <PackageReference Include="bblanchon.PDFium.Win32" Version="160.0.8165" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
   </ItemGroup>
 </Project>

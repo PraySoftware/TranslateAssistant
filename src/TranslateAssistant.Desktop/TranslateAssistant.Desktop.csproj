@@ -11,6 +11,8 @@
     <ProjectReference Include="../TranslateAssistant.Core/TranslateAssistant.Core.csproj" />
     <AvaloniaResource Include="Assets/Fonts/*.ttf;Assets/Fonts/*.otf" />
     <Content Include="Assets/Fonts/OFL.txt" Link="licenses/Noto-Sans-OFL.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../docs/dictionary-data.md" Link="notices/dictionary-data.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../docs/EDRDG/JMdict-EDRDG-*.txt" Link="notices/EDRDG/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../ocr/worker.py" Link="ocr/worker.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('../../ocr/worker.py')" />
     <Content Include="../../ocr/requirements.txt" Link="ocr/requirements.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../ocr/surya_worker.py" Link="ocr/surya_worker.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

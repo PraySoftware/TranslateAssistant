@@ -11,7 +11,7 @@ using TranslateAssistant.Core.Projects;
 
 namespace TranslateAssistant.Desktop;
 
-public enum PageTool { Browse, Select, Text, Ink }
+public enum PageTool { Browse, Select, Lookup, Text, Ink }
 
 public sealed class PageSurface : Control
 {
@@ -32,6 +32,7 @@ public sealed class PageSurface : Control
     private PageTool tool;
     private PagePoint? dragStart;
     private PagePoint? dragEnd;
+    private PageRect? lookupSelection;
     private List<PagePoint>? stroke;
 
     public PageSurface() => ClipToBounds = true;
@@ -66,6 +67,12 @@ public sealed class PageSurface : Control
     {
         annotations = pageAnnotations;
         highlights = regions;
+        InvalidateVisual();
+    }
+
+    public void ShowLookupSelection(PageRect? area)
+    {
+        lookupSelection = area;
         InvalidateVisual();
     }
 
@@ -111,11 +118,12 @@ public sealed class PageSurface : Control
 
         if (stroke is not null)
             DrawInk(context, stroke, InkAnnotation.DefaultWidth);
-        if (tool == PageTool.Select && dragStart is { } start && dragEnd is { } end)
+        PageRect? selection = (tool is PageTool.Select or PageTool.Lookup) && dragStart is { } start && dragEnd is { } end
+            ? PageRect.Between(start, end) : lookupSelection;
+        if (selection is { } area)
         {
-            PageRect selection = PageRect.Between(start, end);
-            var rect = new Rect(selection.X * Bounds.Width, selection.Y * Bounds.Height,
-                selection.Width * Bounds.Width, selection.Height * Bounds.Height);
+            var rect = new Rect(area.X * Bounds.Width, area.Y * Bounds.Height,
+                area.Width * Bounds.Width, area.Height * Bounds.Height);
             context.DrawRectangle(Highlight, new Pen(SelectionOutline, 1.5), rect);
         }
     }
@@ -149,6 +157,7 @@ public sealed class PageSurface : Control
                 TextPositionClicked?.Invoke(point);
                 break;
             case PageTool.Select:
+            case PageTool.Lookup:
             case PageTool.Ink:
                 dragStart = dragEnd = point;
                 if (Tool == PageTool.Ink)

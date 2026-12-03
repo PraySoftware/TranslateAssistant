@@ -47,9 +47,10 @@ public sealed partial class MainWindow : Window
         CompareSurya.IsChecked = suryaWorker.ConfiguredRuntime is not null;
         ToolTip.SetTip(CompareSurya, "用本机 Surya 对照 PaddleOCR 的识别结果。");
         PageCanvas.PagePositionClicked += InspectPosition;
-        PageCanvas.AreaSelected += RecognizeSelection;
+        PageCanvas.AreaSelected += RegionSelected;
         PageCanvas.TextPositionClicked += AddOrEditText;
         PageCanvas.InkCompleted += AddInk;
+        PageScroll.ScrollChanged += (_, _) => PositionDictionaryPanel();
         PageScroll.AddHandler(PointerWheelChangedEvent, ZoomWithWheel, RoutingStrategies.Tunnel);
         Closing += WindowClosing;
         SetControls();
@@ -112,6 +113,7 @@ public sealed partial class MainWindow : Window
     {
         if (busyWithFile || !await ConfirmLeave())
             return;
+        DismissDictionary();
         runningOcr?.Cancel();
         busyWithFile = true;
         StatusText.Text = "正在打开文件…";
@@ -283,6 +285,7 @@ public sealed partial class MainWindow : Window
         int page = CurrentPage;
         if (resetPage)
         {
+            DismissDictionary();
             PageCanvas.ShowImage(null);
             PageScroll.Offset = default;
             ClearSelection();
@@ -334,7 +337,8 @@ public sealed partial class MainWindow : Window
 
     private void ModeClicked(object? sender, RoutedEventArgs e)
     {
-        SetTool(ReferenceEquals(sender, SelectMode) ? PageTool.Select : ReferenceEquals(sender, TextMode) ? PageTool.Text :
+        SetTool(ReferenceEquals(sender, SelectMode) ? PageTool.Select : ReferenceEquals(sender, DictionaryMode) ? PageTool.Lookup :
+            ReferenceEquals(sender, TextMode) ? PageTool.Text :
             ReferenceEquals(sender, InkMode) ? PageTool.Ink : PageTool.Browse);
     }
 
@@ -342,10 +346,13 @@ public sealed partial class MainWindow : Window
     {
         if (session is null || busyWithFile || closing || (tool == PageTool.Select && runningOcr is not null))
             return;
+        if (tool != PageTool.Lookup)
+            DismissDictionary();
         PageCanvas.Tool = tool;
         StatusText.Text = tool switch
         {
             PageTool.Select => "拖动框选要识别的区域（600 DPI）",
+            PageTool.Lookup => "拖动框选单词或短语，在浮动面板中查词",
             PageTool.Text => "点击页面以添加或编辑文本批注",
             PageTool.Ink => "在页面上拖动以绘制笔迹",
             _ => session.State.Ocr.ContainsKey(CurrentPage) ? "点击页面上的文字或选择右侧大纲" : "识别文档后可点击文字查看原句"
@@ -355,7 +362,13 @@ public sealed partial class MainWindow : Window
 
     private async void RecognizeClicked(object? sender, RoutedEventArgs e) => await Recognize(null);
     private async void ComparePageClicked(object? sender, RoutedEventArgs e) => await Recognize(null, compareCurrentPage: true);
-    private async void RecognizeSelection(PageRect area) => await Recognize(area);
+    private async void RegionSelected(PageRect area)
+    {
+        if (PageCanvas.Tool == PageTool.Lookup)
+            await LookupRegion(area);
+        else if (PageCanvas.Tool == PageTool.Select)
+            await Recognize(area);
+    }
     private void CancelOcrClicked(object? sender, RoutedEventArgs e) => runningOcr?.Cancel();
 
     private void ToggleInspectorClicked(object? sender, RoutedEventArgs e)
@@ -570,8 +583,10 @@ public sealed partial class MainWindow : Window
             OcrButton.IsVisible = !hasJob;
             OcrProgress.IsVisible = hasJob;
             BrowseMode.IsEnabled = TextMode.IsEnabled = InkMode.IsEnabled = editable;
+            DictionaryMode.IsEnabled = editable;
             BrowseMode.IsChecked = PageCanvas.Tool == PageTool.Browse;
             SelectMode.IsChecked = PageCanvas.Tool == PageTool.Select;
+            DictionaryMode.IsChecked = PageCanvas.Tool == PageTool.Lookup;
             TextMode.IsChecked = PageCanvas.Tool == PageTool.Text;
             InkMode.IsChecked = PageCanvas.Tool == PageTool.Ink;
             DpiChoice.SelectedIndex = session?.State.Dpi == 600 ? 1 : 0;
@@ -598,6 +613,12 @@ public sealed partial class MainWindow : Window
         base.OnKeyDown(e);
         if (e.Handled || !ReaderWorkspace.IsVisible)
             return;
+        if (e.Key == Key.Escape && DictionaryPanel.IsVisible)
+        {
+            DismissDictionary();
+            e.Handled = true;
+            return;
+        }
         if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0)
         {
             if (e.Key == Key.O)
@@ -622,6 +643,9 @@ public sealed partial class MainWindow : Window
                 break;
             case Key.R:
                 SetTool(PageTool.Select);
+                break;
+            case Key.D:
+                SetTool(PageTool.Lookup);
                 break;
             case Key.T:
                 SetTool(PageTool.Text);
@@ -657,6 +681,8 @@ public sealed partial class MainWindow : Window
         }
         runningOcr?.Cancel();
         rendering?.Cancel();
+        DismissDictionary();
+        await StopDictionary();
         await StopOcrSetup();
         session?.Dispose();
         session = null;

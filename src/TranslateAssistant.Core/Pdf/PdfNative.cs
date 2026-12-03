@@ -34,6 +34,26 @@ internal static partial class PdfNative
     [LibraryImport(Library, EntryPoint = "FPDF_GetPageHeightF")]
     internal static partial float GetHeight(nint page);
 
+    [LibraryImport(Library, EntryPoint = "FPDF_DeviceToPage")]
+    internal static partial int DeviceToPage(nint page, int startX, int startY, int width, int height,
+        int rotation, int deviceX, int deviceY, out double pageX, out double pageY);
+
+    [LibraryImport(Library, EntryPoint = "FPDFText_LoadPage")]
+    internal static partial nint LoadTextPage(nint page);
+
+    [LibraryImport(Library, EntryPoint = "FPDFText_ClosePage")]
+    internal static partial void CloseTextPage(nint textPage);
+
+    [LibraryImport(Library, EntryPoint = "FPDFText_CountChars")]
+    internal static partial int CountCharacters(nint textPage);
+
+    [LibraryImport(Library, EntryPoint = "FPDFText_GetUnicode")]
+    internal static partial uint GetUnicode(nint textPage, int index);
+
+    [LibraryImport(Library, EntryPoint = "FPDFText_GetCharBox")]
+    internal static partial int GetCharacterBox(nint textPage, int index, out double left, out double right,
+        out double bottom, out double top);
+
     [LibraryImport(Library, EntryPoint = "FPDFBitmap_Create")]
     internal static partial nint CreateBitmap(int width, int height, int alpha);
 

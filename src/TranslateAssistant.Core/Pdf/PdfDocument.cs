@@ -1,5 +1,6 @@
 using System.IO.MemoryMappedFiles;
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace TranslateAssistant.Core.Pdf;
 
@@ -71,6 +72,66 @@ public sealed class PdfDocument : IDisposable
 
     public PageSize GetPageSize(int index) => WithPage(index, page =>
         new PageSize(PdfNative.GetWidth(page), PdfNative.GetHeight(page)));
+
+    public string GetTextInRegion(int page, PageRect region)
+    {
+        region = region.Intersect(PageRect.FullPage);
+        return WithPage(page, nativePage =>
+        {
+            // DeviceToPage uses the same display crop and rotation as RenderPageBitmap.
+            const int deviceSize = 1_000_000;
+            if (!(region.Area > 0) ||
+                PdfNative.DeviceToPage(nativePage, 0, 0, deviceSize, deviceSize, 0,
+                    (int)Math.Floor(region.X * deviceSize), (int)Math.Floor(region.Y * deviceSize), out double x0, out double y0) == 0 ||
+                PdfNative.DeviceToPage(nativePage, 0, 0, deviceSize, deviceSize, 0,
+                    (int)Math.Ceiling(region.Right * deviceSize), (int)Math.Ceiling(region.Bottom * deviceSize), out double x1, out double y1) == 0)
+                return string.Empty;
+
+            var selection = PageRect.Between(new(x0, y0), new(x1, y1));
+            nint textPage = PdfNative.LoadTextPage(nativePage);
+            if (textPage == 0)
+                return string.Empty;
+            try
+            {
+                return ReadCharacters(textPage, selection);
+            }
+            finally
+            {
+                PdfNative.CloseTextPage(textPage);
+            }
+        });
+    }
+
+    private static string ReadCharacters(nint textPage, PageRect selection)
+    {
+        var text = new StringBuilder();
+        int count = PdfNative.CountCharacters(textPage);
+        bool separate = false;
+        for (int i = 0; i < count; i++)
+        {
+            if (!Rune.TryCreate((int)PdfNative.GetUnicode(textPage, i), out Rune character))
+                continue;
+            if (Rune.IsWhiteSpace(character))
+            {
+                separate = text.Length > 0;
+                continue;
+            }
+            if (Rune.IsControl(character))
+                continue;
+            if (PdfNative.GetCharacterBox(textPage, i, out double left, out double right, out double bottom, out double top) == 0 ||
+                !selection.Contains(new((left + right) / 2, (bottom + top) / 2)))
+            {
+                separate = text.Length > 0;
+                continue;
+            }
+
+            if (separate)
+                text.Append(' ');
+            text.Append(character.ToString());
+            separate = false;
+        }
+        return text.ToString();
+    }
 
     public PixelRaster Render(int index, RasterArea area)
     {

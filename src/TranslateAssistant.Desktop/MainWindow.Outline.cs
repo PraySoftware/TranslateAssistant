@@ -244,6 +244,7 @@ public sealed partial class MainWindow
         }
         editor.Children.Add(EditorField("原文", original, copy, confirmOriginal));
         editor.Children.Add(EditorField("译文", translation, confirmTranslation));
+        editor.Children.Add(MakeAssistantActions(owner, entry, comparison, original, translation));
         editor.Children.Add(MakeOutlineReviewActions(owner, entry, edit));
 
         original.TextChanging += (_, _) => UpdateDraft();

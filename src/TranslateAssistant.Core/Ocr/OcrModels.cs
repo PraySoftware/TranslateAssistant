@@ -49,12 +49,18 @@ public sealed record PageOcr(OcrLine[] Automatic, OcrLine[] Manual, OcrLine[]? S
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid[]? ComparedSelections { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<Guid, PageRect[]>? SelectionAreas { get; init; }
+
     internal PageOcr WithKoreanComparison(OcrLine[] lines, OcrEngine engine, PageRect? selection, bool pending)
     {
         if (selection is { } area)
             return WithRegionOcr(lines, engine, [area], pending);
 
-        PageOcr prior = pending ? this with { Automatic = [], Manual = [], Surya = null, SuryaCoverage = null, ComparedSelections = null } : this;
+        PageOcr prior = pending ? this with
+        {
+            Automatic = [], Manual = [], Surya = null, SuryaCoverage = null, ComparedSelections = null, SelectionAreas = null
+        } : this;
         PageOcr result = engine == OcrEngine.Surya ? prior.WithSurya(lines, null) : prior with { Automatic = lines };
         return result with { ComparisonPending = pending, PendingComparisonRegions = null };
     }
@@ -70,8 +76,17 @@ public sealed record PageOcr(OcrLine[] Automatic, OcrLine[] Manual, OcrLine[]? S
         } : this;
 
         PageOcr result = engine == OcrEngine.Surya ? prior.WithSuryaRegions(lines, areas) : prior.WithPaddleRegions(lines, areas);
-        if (engine == OcrEngine.Surya && selectionId is { } id && result.ComparedSelections?.Contains(id) != true)
-            result = result with { ComparedSelections = [.. result.ComparedSelections ?? [], id] };
+        if (selectionId is { } id)
+        {
+            if (result.SelectionAreas?.ContainsKey(id) != true)
+            {
+                Dictionary<Guid, PageRect[]> stored = result.SelectionAreas is { } existing ? new(existing) : [];
+                stored[id] = [.. areas];
+                result = result with { SelectionAreas = stored };
+            }
+            if (engine == OcrEngine.Surya && result.ComparedSelections?.Contains(id) != true)
+                result = result with { ComparedSelections = [.. result.ComparedSelections ?? [], id] };
+        }
         if (comparisonPending is not { } pending)
             return result;
         PageRect[] otherRegions = (PendingComparisonRegions ?? [])

@@ -6,6 +6,20 @@ namespace TranslateAssistant.Tests;
 public sealed class OcrSelectionTextTests
 {
     [Fact]
+    public void BoxedResultReadsWordFragmentsInTheOrderOfTheirRows()
+    {
+        OcrLine[] fragments = [
+            Fragment("line.", .29, .21), Fragment("First", .12, .216), Fragment("selected", .20, .212),
+            Fragment("selected", .20, .267), Fragment("Second", .12, .261), Fragment("line.", .29, .263)];
+
+        Assert.Equal(string.Join(Environment.NewLine, "First selected line.", "Second selected line."),
+            OcrSelectionText.FormatRows(fragments));
+
+        static OcrLine Fragment(string text, double x, double y) => new(text,
+            PageQuad.FromRect(new(x, y, .07, .03)), .99, []);
+    }
+
+    [Fact]
     public void SelectionKeepsTheOriginalSeparatorBetweenAdjacentWordFragments()
     {
         var line = Line("A café opens today.",

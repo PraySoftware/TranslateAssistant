@@ -4,6 +4,9 @@ namespace TranslateAssistant.Core.Ocr;
 
 public static class OcrSelectionText
 {
+    public static string FormatRows(IEnumerable<OcrLine> lines) => string.Join(Environment.NewLine,
+        OcrLineLayout.JoinRowFragments(lines).Select(line => line.Text));
+
     public static string Read(PageOcr page, PageRect region, bool preferSurya = false)
     {
         region = region.Intersect(PageRect.FullPage);

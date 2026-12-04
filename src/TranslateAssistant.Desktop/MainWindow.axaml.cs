@@ -516,8 +516,7 @@ public sealed partial class MainWindow : Window
                     InspectorTabs.SelectedIndex = 0;
                     if (foundSelection && PageCanvas.Tool == PageTool.Select)
                         PageCanvas.Tool = PageTool.Browse;
-                    SetResult(foundSelection ? string.Join(Environment.NewLine, shownLines.OrderBy(line => line.Region.Bounds.Y)
-                        .ThenBy(line => line.Region.Bounds.X).Select(line => line.Text)) : null);
+                    SetResult(foundSelection ? OcrSelectionText.FormatRows(shownLines) : null);
                     RefreshSentenceOutline();
                 }
                 SetControls();
@@ -717,8 +716,7 @@ public sealed partial class MainWindow : Window
                 {
                     null => failure is null ? "尚无结果" : "识别失败",
                     { Length: 0 } => "未识别到文字",
-                    _ => string.Join(Environment.NewLine, lines.OrderBy(line => line.Region.Bounds.Y)
-                        .ThenBy(line => line.Region.Bounds.X).Select(line => line.Text))
+                    _ => OcrSelectionText.FormatRows(lines)
                 };
             }
 

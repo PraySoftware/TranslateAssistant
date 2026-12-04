@@ -334,7 +334,7 @@ public sealed partial class PiAgentWindow : Window
             Foreground = proposed ? Accent : Muted };
         return new Border
         {
-            Background = proposed ? BrushResource("ReaderSelected") : BrushResource("ReaderInset"),
+            Background = proposed ? App.Brush("ReaderSelected") : App.Brush("ReaderInset"),
             CornerRadius = new CornerRadius(5), Padding = new Thickness(7, 5),
             Child = new StackPanel { Spacing = 3, Children =
             {
@@ -397,12 +397,10 @@ public sealed partial class PiAgentWindow : Window
         Draft.Focus();
     }
 
-    private IBrush BrushResource(string key) =>
-        this.TryFindResource(key, out object? value) && value is IBrush brush ? brush : Brushes.Gray;
-    private IBrush Muted => BrushResource("ReaderMuted");
-    private IBrush Accent => BrushResource("ReaderAccent");
-    private IBrush Success => BrushResource("ReaderSuccess");
-    private IBrush Error => BrushResource("ReaderError");
+    private IBrush Muted => App.Brush("ReaderMuted");
+    private IBrush Accent => App.Brush("ReaderAccent");
+    private IBrush Success => App.Brush("ReaderSuccess");
+    private IBrush Error => App.Brush("ReaderError");
 
     private sealed record ProposalChoice(AgentProjectEdit Edit, CheckBox Select);
 
@@ -487,7 +485,7 @@ public sealed partial class PiAgentWindow : Window
             this.window = window;
             var bubble = new Border
             {
-                Background = window.BrushResource("ReaderSelected"), CornerRadius = new CornerRadius(11),
+                Background = App.Brush("ReaderSelected"), CornerRadius = new CornerRadius(11),
                 Padding = new Thickness(12, 9), HorizontalAlignment = HorizontalAlignment.Right, MaxWidth = 480,
                 Child = new SelectableTextBlock { Text = prompt, TextWrapping = TextWrapping.Wrap, LineHeight = 20 }
             };
@@ -512,8 +510,8 @@ public sealed partial class PiAgentWindow : Window
             activity = new Border
             {
                 IsVisible = false, CornerRadius = new CornerRadius(7), ClipToBounds = true,
-                BorderThickness = new Thickness(1), BorderBrush = window.BrushResource("ReaderDivider"),
-                Background = window.BrushResource("ReaderInset"),
+                BorderThickness = new Thickness(1), BorderBrush = App.Brush("ReaderDivider"),
+                Background = App.Brush("ReaderInset"),
                 Child = new StackPanel { Children = { activityToggle, activityBody } }
             };
             activityToggle.Click += (_, _) =>

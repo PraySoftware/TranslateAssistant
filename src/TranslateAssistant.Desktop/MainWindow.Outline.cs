@@ -66,9 +66,7 @@ public sealed partial class MainWindow
 
         int page = CurrentPage;
         if (selected is not null)
-            highlight = session?.GetSentenceEdit(selected)?.OriginalConfirmed != true &&
-                ComparisonFor(selected).Agreement == OcrAgreement.Different
-                ? [] : selected.Locations.FirstOrDefault(location => location.Page == page)?.Regions ?? [];
+            highlight = selected.Locations.FirstOrDefault(location => location.Page == page)?.Regions ?? [];
         IReadOnlyList<OcrHighlight> red = index?.Entries.Where(entry => entry.Locations.Any(location => location.Page == page))
             .Where(entry => session!.GetSentenceEdit(entry)?.OriginalConfirmed != true)
             .SelectMany(entry => ComparisonFor(entry).DifferenceHighlights(page))

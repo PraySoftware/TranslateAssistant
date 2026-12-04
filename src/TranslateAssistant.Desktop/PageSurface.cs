@@ -102,10 +102,11 @@ public sealed class PageSurface : Control
         if (bitmap is not null)
             context.DrawImage(bitmap, new Rect(bitmap.Size), box);
 
+        // Keep the selection border visible around a red mark even when both use the same quad.
+        foreach (PageQuad region in highlights)
+            DrawRegion(context, region, Highlight, SelectionOutline, 2.5);
         foreach (PageQuad region in disagreements)
-            DrawRegion(context, region, DifferenceFill, DifferenceOutline, highlights.Contains(region) ? 2 : 1);
-        foreach (PageQuad region in highlights.Where(region => !disagreements.Contains(region)))
-            DrawRegion(context, region, Highlight, SelectionOutline, 1);
+            DrawRegion(context, region, DifferenceFill, DifferenceOutline, 1);
 
         foreach (InkAnnotation item in annotations.Ink)
             DrawInk(context, item.Points, item.Width);

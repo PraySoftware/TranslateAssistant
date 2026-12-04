@@ -22,6 +22,8 @@ Windows 在准备 OCR 前可以选择存放目录，例如 `D:\TranslateAssistan
 6. 点击「保存工程」。`.taproj` 是 ZIP 压缩包，内附原 PDF 字节、双引擎识别结果、原句校订、译文、批注和浏览状态。原 PDF 以只读方式导入。工程复制到另一设备后可以独立打开。
 7. 点击「导出译文」，可将整份文档中已确认的译文按阅读顺序保存为 UTF-8 文本文件。
 
+展开大纲条目即可添加标签、标为「待复查」或删除条目。在大纲顶部切换筛选，可以查看全书中带指定标签的句子，或从「已删除」恢复条目。确认原文后，该句的红色差异框会消失。标签、删除记录和确认状态会随工程保存。
+
 中、日、英使用 PaddleOCR 的 PP-OCRv5 服务器档模型。韩文复用服务器档文字检测器和同一 Python 环境，使用约 14 MB 的韩文专用识别模型。韩文文档可在「设置 → OCR 识别语言」选择「韩文」，再点「比对本页」用 PaddleOCR 和 Surya 重新比对已有结果。整份识别和框选同样运行两个引擎。[PP-OCRv5 模型说明](https://www.paddleocr.ai/latest/en/version3.x/pipeline_usage/OCR.html) · [韩文识别模型](https://huggingface.co/PaddlePaddle/korean_PP-OCRv5_mobile_rec)
 
 底栏会根据当前工具和输入焦点显示快捷键，点击底栏「快捷键」或按 F1 可查看完整列表。V、R、D、T、P 用于切换浏览、框选 OCR、框选查词、文本批注和画笔。Page Up 和 Page Down 用于翻页。编辑原文或译文时，Ctrl+Enter（macOS 上为 Command+Enter）确认当前字段，Enter 插入换行。

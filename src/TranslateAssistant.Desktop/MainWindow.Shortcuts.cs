@@ -76,6 +76,9 @@ public sealed partial class MainWindow
         if (PageNumber.IsKeyboardFocusWithin)
             return [new("Enter", "跳到页码")];
 
+        if (IsEditingTag)
+            return [new("Enter", "添加标签"), SaveShortcut];
+
         if (IsEditingSentence)
         {
             var lineBreak = new ShortcutHint("Enter", "换行");

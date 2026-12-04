@@ -50,6 +50,8 @@ public sealed class SentenceOutline
 
     public IReadOnlyList<SentenceOutlineEntry> GetPage(int page) => entriesByPage.GetValueOrDefault(page) ?? [];
 
+    internal SentenceOutline Filter(Func<SentenceOutlineEntry, bool> predicate) => new([.. Entries.Where(predicate)]);
+
     public SentenceOutlineEntry? Find(int page, PagePoint point) =>
         locationsByPage.GetValueOrDefault(page)?.FirstOrDefault(hit => hit.Location.Regions.Any(region => region.Contains(point))).Entry;
 

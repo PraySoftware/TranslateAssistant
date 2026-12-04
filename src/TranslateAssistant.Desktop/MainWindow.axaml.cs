@@ -137,6 +137,7 @@ public sealed partial class MainWindow : Window
             if (next.ProjectPath is null)
                 next.SetView(0, 1, settings.FitPageOnOpen, settings.PageOcrDpi);
             session = next;
+            outlineFilter = PageOutlineFilter;
             inspectorShown = settings.ShowInspectorOnOpen;
             outlineDirty = true;
             InspectorTabs.SelectedIndex = 0;
@@ -529,6 +530,8 @@ public sealed partial class MainWindow : Window
                     SetResult(previousResult);
                     RefreshSentenceOutline();
                 }
+                else if (outlineDirty && outlineFilter.Scope != OutlineScope.Page && ReferenceEquals(session, owner))
+                    RefreshOutlineDuringRecognition();
             }
             SetControls();
         }

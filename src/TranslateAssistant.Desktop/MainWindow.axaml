@@ -347,11 +347,15 @@
             <TabItem Classes="inspectorTab" Header="句子大纲">
               <Grid RowDefinitions="Auto,*" Margin="0,11,0,0" RowSpacing="3">
                 <Border Classes="inspectorHeading">
-                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="7" MinHeight="28">
+                  <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="7" MinHeight="28">
                     <TextBlock Name="OutlineTitle" Classes="readerLabel" Text="本页大纲" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="1" Name="OutlineCount" Foreground="{StaticResource ReaderMuted}" FontSize="12" VerticalAlignment="Center" />
                     <Button Grid.Column="2" Name="OutlineReturn" Classes="quiet" Padding="6,3" FontSize="11" IsVisible="False"
                             Content="回到本页" Click="ReturnToOutlineClicked" />
+                    <ComboBox Grid.Column="3" Name="OutlineScopePicker" MinWidth="82" MaxWidth="122" FontSize="11"
+                              MinHeight="28" Padding="7,3" CornerRadius="7" VerticalAlignment="Center"
+                              AutomationProperties.Name="筛选句子" ToolTip.Tip="按标签筛选或恢复删除的句子"
+                              SelectionChanged="OutlineScopeChanged" />
                   </Grid>
                 </Border>
                 <ScrollViewer Grid.Row="1" Name="OutlineScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">

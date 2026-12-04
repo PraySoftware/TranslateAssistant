@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using TranslateAssistant.Core.Ocr;
 
 namespace TranslateAssistant.Core.Projects;
@@ -10,7 +12,49 @@ public sealed record InkAnnotation(Guid Id, PagePoint[] Points, double Width = .
 }
 
 public sealed record SentenceEdit(int Page, PageQuad Anchor, string? OriginalText, string? Translation,
-    string? OriginalRecognition = null, IReadOnlyList<SentenceLocation>? Locations = null);
+    string? OriginalRecognition = null, IReadOnlyList<SentenceLocation>? Locations = null)
+{
+    public bool OriginalConfirmed { get; init; } = OriginalText is not null;
+    public bool IsDeleted { get; init; }
+
+    [JsonConverter(typeof(SentenceTagsConverter))]
+    public IReadOnlyList<string>? Tags
+    {
+        get;
+        init => field = NormalizeTags(value);
+    }
+
+    // A tag or deletion marker can be anchored to a joined sentence without replacing an inherited translation.
+    [JsonInclude] internal bool ReviewOnly { get; init; }
+
+    internal static IReadOnlyList<string>? NormalizeTags(IEnumerable<string?>? tags)
+    {
+        if (tags is null)
+            return null;
+        string[] normalized = [.. tags.OfType<string>().Select(tag => tag.Trim()).Where(tag => tag.Length != 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)];
+        return normalized.Length == 0 ? null : Array.AsReadOnly(normalized);
+    }
+
+    private sealed class SentenceTagsConverter : JsonConverter<IReadOnlyList<string>>
+    {
+        public override IReadOnlyList<string>? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            using JsonDocument json = JsonDocument.ParseValue(ref reader);
+            return json.RootElement.ValueKind == JsonValueKind.Array ?
+                NormalizeTags(json.RootElement.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String)
+                    .Select(item => item.GetString())) : null;
+        }
+
+        public override void Write(Utf8JsonWriter writer, IReadOnlyList<string> value, JsonSerializerOptions options)
+        {
+            writer.WriteStartArray();
+            foreach (string tag in value)
+                writer.WriteStringValue(tag);
+            writer.WriteEndArray();
+        }
+    }
+}
 
 public sealed record PageAnnotations(TextAnnotation[] Text, InkAnnotation[] Ink)
 {

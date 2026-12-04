@@ -17,6 +17,7 @@ public sealed partial class MainWindow
     private static readonly IBrush OutlineDifference = new SolidColorBrush(Color.Parse("#A62639"));
 
     private SentenceOutline? sentenceOutline;
+    private SentenceOutline? unfilteredSentenceOutline;
     private readonly Dictionary<string, OcrComparison> comparedSentences = new(StringComparer.Ordinal);
     private readonly Dictionary<(string Id, PageQuad Anchor), SentenceDraft> sentenceDrafts = [];
     private bool outlineDirty = true;
@@ -34,7 +35,8 @@ public sealed partial class MainWindow
     {
         if (!outlineDirty)
             return sentenceOutline;
-        sentenceOutline = session is { } owner ? SentenceOutline.Create(owner.State.Ocr) : null;
+        sentenceOutline = session?.CreateSentenceOutline();
+        unfilteredSentenceOutline = null;
         comparedSentences.Clear();
         outlineDirty = false;
         return sentenceOutline;
@@ -53,34 +55,40 @@ public sealed partial class MainWindow
     private void RefreshSentenceOutline(string? reveal = null)
     {
         refreshOutlineAfterEdit = false;
-        sentenceInput = translationInput = null;
+        sentenceInput = translationInput = tagInput = null;
         sentenceConfirmButton = translationConfirmButton = null;
         var index = CurrentOutline();
+        RefreshOutlineFilters();
         SentenceOutlineEntry? selected = index?.Entries.FirstOrDefault(entry => entry.Id == selectedSentenceId);
         if (selectedSentenceId is not null && selected is null)
             ClearSentenceSelection();
 
         int page = CurrentPage;
         if (selected is not null)
-            highlight = ComparisonFor(selected).Agreement == OcrAgreement.Different
+            highlight = session?.GetSentenceEdit(selected)?.OriginalConfirmed != true &&
+                ComparisonFor(selected).Agreement == OcrAgreement.Different
                 ? [] : selected.Locations.FirstOrDefault(location => location.Page == page)?.Regions ?? [];
         IReadOnlyList<OcrHighlight> red = index?.Entries.Where(entry => entry.Locations.Any(location => location.Page == page))
+            .Where(entry => session!.GetSentenceEdit(entry)?.OriginalConfirmed != true)
             .SelectMany(entry => ComparisonFor(entry).DifferenceHighlights(page))
             .Distinct().ToArray() ?? [];
         PageCanvas.ShowDisagreements(red);
         PageCanvas.ShowOverlays(CurrentAnnotations, highlight);
 
         int ownerPage = selected?.Page ?? page;
-        IReadOnlyList<SentenceOutlineEntry> entries = index?.GetPage(ownerPage) ?? [];
-        OutlineTitle.Text = session is null ? "本页大纲" : $"第 {ownerPage + 1} 页";
+        bool pageScope = outlineFilter.Scope == OutlineScope.Page;
+        IReadOnlyList<SentenceOutlineEntry> entries = pageScope ? index?.GetPage(ownerPage) ?? [] : FilteredOutlineEntries(index);
+        OutlineTitle.Text = session is null ? "本页大纲" : pageScope ? $"第 {ownerPage + 1} 页" :
+            outlineFilter.Scope == OutlineScope.Deleted ? "已删除条目" : "全书";
         OutlineCount.Text = session is null ? null : $"{entries.Count} 句";
-        OutlineReturn.IsVisible = ownerPage != page;
+        OutlineReturn.IsVisible = pageScope && ownerPage != page;
         OutlineList.Children.Clear();
         if (entries.Count == 0)
         {
             OutlineList.Children.Add(new TextBlock
             {
                 Text = session is null ? "打开 PDF 或工程后可查看句子。" :
+                    !pageScope ? (outlineFilter.Scope == OutlineScope.Deleted ? "没有已删除的条目。" : "没有符合筛选的句子。") :
                     index?.Entries.Any(entry => entry.Locations.Any(location => location.Page == ownerPage)) == true
                         ? "本页的续句列在前页大纲。点击页面文字可查看。" : "识别本页后可查看句子。",
                 TextWrapping = TextWrapping.Wrap, Foreground = MutedText, Margin = new Thickness(8, 11, 8, 0)
@@ -92,7 +100,9 @@ public sealed partial class MainWindow
         foreach (SentenceOutlineEntry entry in entries)
         {
             bool active = entry.Id == selectedSentenceId;
-            Control row = MakeOutlineRow(entry, active, active && sentenceExpanded);
+            Control row = outlineFilter.Scope == OutlineScope.Deleted ? MakeDeletedOutlineRow(session!, entry) :
+                !pageScope && savedOutlineEntries.Contains(entry.Id) ? MakeSavedOutlineRow(session!, entry) :
+                MakeOutlineRow(entry, active, active && sentenceExpanded);
             OutlineList.Children.Add(row);
             if (entry.Id == reveal)
                 target = row;
@@ -107,9 +117,11 @@ public sealed partial class MainWindow
     private Control MakeOutlineRow(SentenceOutlineEntry entry, bool active, bool expanded)
     {
         DocumentSession owner = session!;
-        OcrComparison comparison = ComparisonFor(entry);
         SentenceEdit? edit = owner.GetSentenceEdit(entry);
-        bool different = comparison.Agreement == OcrAgreement.Different;
+        bool confirmed = edit?.OriginalConfirmed == true;
+        OcrComparison? comparison = expanded || (outlineFilter.Scope == OutlineScope.Page && !confirmed)
+            ? ComparisonFor(entry) : null;
+        bool different = !confirmed && comparison?.Agreement == OcrAgreement.Different;
         string source = edit?.OriginalText ?? entry.Text;
         var summary = new TextBlock
         {
@@ -117,15 +129,19 @@ public sealed partial class MainWindow
             TextWrapping = TextWrapping.Wrap, MaxLines = 3, TextTrimming = TextTrimming.CharacterEllipsis,
             FontSize = 13, LineHeight = 19
         };
-        WriteSummary(summary, source, entry, comparison);
+        WriteSummary(summary, source, entry, comparison, confirmed);
         var description = new StackPanel { Spacing = 2, Children = { summary } };
-        if (different || entry.Locations.Count > 1)
-        {
-            string label = different ? "识别有差异" : "跨页句子";
-            if (different && entry.Locations.Count > 1)
-                label += " · 跨页";
-            description.Children.Add(new TextBlock { Text = label, Classes = { "outlineMeta" } });
-        }
+        var metadata = new List<string>();
+        if (outlineFilter.Scope != OutlineScope.Page)
+            metadata.Add($"第 {entry.Page + 1} 页");
+        if (confirmed || different)
+            metadata.Add(confirmed ? "原文已确认" : "识别有差异");
+        if (entry.Locations.Count > 1)
+            metadata.Add("跨页句子");
+        if (metadata.Count != 0)
+            description.Children.Add(new TextBlock { Text = string.Join(" · ", metadata), Classes = { "outlineMeta" } });
+        if (!expanded && edit?.Tags is { Count: > 0 } tags)
+            description.Children.Add(ShowOutlineTags(tags));
         var locate = new Button
         {
             Content = description, Classes = { "quiet", "outlineLocate" }, Padding = new Thickness(9, 9, 3, 9),
@@ -159,19 +175,20 @@ public sealed partial class MainWindow
 
         var contents = new StackPanel { Children = { new Border { Classes = { "outlineHeading" }, Child = heading } } };
         if (expanded)
-            contents.Children.Add(MakeSentenceEditor(owner, entry, comparison, edit, summary));
+            contents.Children.Add(MakeSentenceEditor(owner, entry, comparison!, edit));
         var row = new Border { Classes = { "outlineRow" }, Child = contents };
         row.Classes.Set("active", active);
         return row;
     }
 
     private Control MakeSentenceEditor(DocumentSession owner, SentenceOutlineEntry entry, OcrComparison comparison,
-        SentenceEdit? edit, TextBlock summary)
+        SentenceEdit? edit)
     {
         var key = (entry.Id, entry.Locations[0].Regions[0]);
         SentenceDraft? draft = sentenceDrafts.GetValueOrDefault(key);
         string confirmedOriginal = edit?.OriginalText ?? entry.Text;
         string confirmedTranslation = edit?.Translation ?? string.Empty;
+        bool originalConfirmed = edit?.OriginalConfirmed == true;
         var original = MakeEditor(draft?.Original ?? confirmedOriginal, "输入校订后的原文");
         var translation = MakeEditor(draft?.Translation ?? confirmedTranslation, "输入翻译文本");
         sentenceInput = original;
@@ -202,11 +219,13 @@ public sealed partial class MainWindow
         {
             var readings = new StackPanel();
             if (showPaddle)
-                readings.Children.Add(EngineReading("PaddleOCR", comparison.PaddleText, comparison.PaddleDifferences, missing, FillOriginal));
+                readings.Children.Add(EngineReading("PaddleOCR", comparison.PaddleText,
+                    originalConfirmed ? [] : comparison.PaddleDifferences, missing, FillOriginal));
             if (showPaddle && showSurya)
                 readings.Children.Add(new Border { Classes = { "outlineReadingRule" } });
             if (showSurya)
-                readings.Children.Add(EngineReading("Surya", comparison.SuryaText, comparison.SuryaDifferences, missing, FillOriginal));
+                readings.Children.Add(EngineReading("Surya", comparison.SuryaText,
+                    originalConfirmed ? [] : comparison.SuryaDifferences, missing, FillOriginal));
             editor.Children.Add(new StackPanel
             {
                 Spacing = 4,
@@ -219,6 +238,7 @@ public sealed partial class MainWindow
         }
         editor.Children.Add(EditorField("原文", original, copy, confirmOriginal));
         editor.Children.Add(EditorField("译文", translation, confirmTranslation));
+        editor.Children.Add(MakeOutlineReviewActions(owner, entry, edit));
 
         original.TextChanging += (_, _) => UpdateDraft();
         translation.TextChanging += (_, _) => UpdateDraft();
@@ -230,10 +250,11 @@ public sealed partial class MainWindow
                 return;
             confirmedOriginal = original.Text ?? string.Empty;
             owner.ConfirmSentenceOriginal(entry, confirmedOriginal);
-            WriteSummary(summary, confirmedOriginal, entry, comparison);
+            originalConfirmed = true;
             StatusText.Text = "原文已确认";
             UpdateDraft();
             SetControls();
+            RefreshSentenceOutline(entry.Id);
         };
         confirmTranslation.Click += (_, _) =>
         {
@@ -266,7 +287,7 @@ public sealed partial class MainWindow
             string translationText = translation.Text ?? string.Empty;
             string? pendingOriginal = originalText == confirmedOriginal ? null : originalText;
             string? pendingTranslation = translationText == confirmedTranslation ? null : translationText;
-            confirmOriginal.IsEnabled = pendingOriginal is not null;
+            confirmOriginal.IsEnabled = pendingOriginal is not null || !originalConfirmed;
             confirmTranslation.IsEnabled = pendingTranslation is not null;
             if (pendingOriginal is null && pendingTranslation is null)
                 sentenceDrafts.Remove(key);
@@ -301,7 +322,7 @@ public sealed partial class MainWindow
 
     private void RefreshOutlineDuringRecognition()
     {
-        if (IsEditingSentence)
+        if (IsEditingSentence || IsEditingTag)
             refreshOutlineAfterEdit = true;
         else
             RefreshSentenceOutline();
@@ -313,7 +334,7 @@ public sealed partial class MainWindow
             return;
         Dispatcher.UIThread.Post(() =>
         {
-            if (refreshOutlineAfterEdit && !IsEditingSentence)
+            if (refreshOutlineAfterEdit && !IsEditingSentence && !IsEditingTag)
                 RefreshSentenceOutline();
         }, DispatcherPriority.Background);
     }
@@ -349,10 +370,10 @@ public sealed partial class MainWindow
         return button;
     }
 
-    private static void WriteSummary(TextBlock block, string text, SentenceOutlineEntry entry, OcrComparison comparison)
+    private static void WriteSummary(TextBlock block, string text, SentenceOutlineEntry entry, OcrComparison? comparison, bool confirmed)
     {
         IReadOnlyList<OcrTextDifference> differences = [];
-        if (text == entry.Text)
+        if (comparison is not null && !confirmed && text == entry.Text)
         {
             if (text == comparison.PaddleText)
                 differences = comparison.PaddleDifferences;
@@ -403,6 +424,8 @@ public sealed partial class MainWindow
 
     private void SelectSentence(SentenceOutlineEntry entry, bool expand)
     {
+        if (!MatchesOutlineFilter(session?.GetSentenceEdit(entry)))
+            outlineFilter = PageOutlineFilter;
         selectedSentenceId = entry.Id;
         sentenceExpanded = expand;
         inspectorShown = true;

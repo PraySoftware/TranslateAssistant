@@ -109,6 +109,24 @@ public class OcrTests
     }
 
     [Fact]
+    public void BoxedCorrectionKeepsNearbyTextWithoutDuplicatingTheOldMiddleWord()
+    {
+        var older = Line("left wrong right", .1, .2, .6) with
+        {
+            Words = [Word("left", .12), Word("wrong", .36), Word("right", .58)]
+        };
+        OcrLine fresh = Line("correct", .36, .2, .065);
+        var selection = new PageRect(.33, .18, .12, .07);
+        var page = new PageOcr([older], [], [older]);
+
+        var updated = page.WithSelection([fresh], selection).WithSurya([fresh], selection);
+
+        string[] expected = ["left", "correct", "right"];
+        Assert.Equal(expected, updated.PrimaryLines().OrderBy(line => line.Region.Bounds.X).Select(line => line.Text));
+        Assert.Equal(expected, updated.Surya!.OrderBy(line => line.Region.Bounds.X).Select(line => line.Text));
+    }
+
+    [Fact]
     public void SixHundredDpiTilesCoverThePageWithoutFullSizeBitmaps()
     {
         var tiles = OcrProcessor.Tiles(new PageSize(595, 842), PageRect.FullPage, 600).ToArray();
@@ -134,6 +152,21 @@ public class OcrTests
         Assert.Equal(0, tiles[0].Y);
         Assert.Equal(7017, tiles[^1].Y + tiles[^1].Height);
         Assert.InRange(tiles[1].Y, 1, tiles[0].Height - 1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MultiLineCropKeepsEveryTileInsideTheSelectedPixelEdges(bool preferFullWidth)
+    {
+        var region = new PageRect(.1111, .2001, .5551, .5111);
+        var tiles = OcrProcessor.Tiles(new PageSize(576, 720), region, 600, preferFullWidth).ToArray();
+
+        Assert.True(tiles.Length > 1);
+        Assert.Equal(534, tiles.Min(tile => tile.X));
+        Assert.Equal(1201, tiles.Min(tile => tile.Y));
+        Assert.Equal(3197, tiles.Max(tile => tile.X + tile.Width));
+        Assert.Equal(4267, tiles.Max(tile => tile.Y + tile.Height));
     }
 
     private static OcrLine Line(string text, double x, double y, double width) =>

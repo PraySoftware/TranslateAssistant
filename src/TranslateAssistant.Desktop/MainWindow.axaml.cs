@@ -354,7 +354,7 @@ public sealed partial class MainWindow : Window
         PageCanvas.Tool = tool;
         StatusText.Text = tool switch
         {
-            PageTool.Select => $"拖动框选要识别的区域（{settings.SelectionOcrDpi} DPI）",
+            PageTool.Select => OcrSelectionHint,
             PageTool.Lookup => "拖动框选单词或短语，在浮动面板中查词",
             PageTool.Text => "点击页面以添加或编辑文本批注",
             PageTool.Ink => "在页面上拖动以绘制笔迹",
@@ -369,9 +369,32 @@ public sealed partial class MainWindow : Window
     {
         if (PageCanvas.Tool == PageTool.Lookup)
             await LookupRegion(area);
-        else if (PageCanvas.Tool == PageTool.Select)
-            await Recognize(area);
+        else if (PageCanvas.Tool == PageTool.Select && runningOcr is null)
+        {
+            PageCanvas.ShowOcrSelection(area);
+            PageCanvas.Focus();
+            StatusText.Text = "选区已划定，可重新拖框调整，或按 Enter 开始识别";
+            SetControls();
+        }
     }
+
+    private string OcrSelectionHint => $"拖动框选文字，可以框住多行（{settings.SelectionOcrDpi} DPI）";
+
+    private async void RecognizeSelectionClicked(object? sender, RoutedEventArgs e) => await RecognizeSelection();
+
+    private Task RecognizeSelection() => PageCanvas.OcrSelection is { } area && !busyWithFile && !closing
+        ? Recognize(area) : Task.CompletedTask;
+
+    private void ClearOcrSelectionClicked(object? sender, RoutedEventArgs e) => ClearOcrSelection();
+
+    private void ClearOcrSelection()
+    {
+        PageCanvas.ShowOcrSelection(null);
+        PageCanvas.Focus();
+        StatusText.Text = OcrSelectionHint;
+        SetControls();
+    }
+
     private void CancelOcrClicked(object? sender, RoutedEventArgs e) => runningOcr?.Cancel();
 
     private void ToggleInspectorClicked(object? sender, RoutedEventArgs e)
@@ -403,6 +426,7 @@ public sealed partial class MainWindow : Window
             return;
         using var job = CancellationTokenSource.CreateLinkedTokenSource(owner.Lifetime);
         runningOcr = job;
+        PageCanvas.ShowOcrSelection(null);
         bool korean = settings.KoreanOcr;
         bool compareCurrentPage = currentPageOnly;
         bool compareWithSurya = korean || compareCurrentPage || settings.CompareWithSurya;
@@ -455,7 +479,8 @@ public sealed partial class MainWindow : Window
                     StatusText.Text = $"PaddleOCR 正在识别第 {page + 1} 页（{index + 1}/{pages.Length}，{dpi} DPI）…";
                     OcrProcessor paddle = await GetPaddleProcessorAsync(korean: false, job.Token);
                     primaryLines = await paddle.RecognizeAsync(owner.Document, page, area, dpi, job.Token);
-                    if (!ReferenceEquals(session, owner) || !owner.TryApplyOcr(page, primaryLines, selection.HasValue, job.Token))
+                    if (!ReferenceEquals(session, owner) || !owner.TryApplyOcr(page, primaryLines, selection.HasValue, job.Token,
+                        selection: selection))
                         break;
                     PublishOutlineChange(page);
                 }
@@ -532,6 +557,9 @@ public sealed partial class MainWindow : Window
                 }
                 else if (outlineDirty && outlineFilter.Scope != OutlineScope.Page && ReferenceEquals(session, owner))
                     RefreshOutlineDuringRecognition();
+                if (!foundSelection && selection is { } areaToRetry && ReferenceEquals(session, owner) &&
+                    CurrentPage == first && PageCanvas.Tool == PageTool.Select)
+                    PageCanvas.ShowOcrSelection(areaToRetry);
             }
             SetControls();
         }
@@ -765,6 +793,7 @@ public sealed partial class MainWindow : Window
     private void ClearSelection()
     {
         ClearSentenceSelection();
+        PageCanvas.ShowOcrSelection(null);
         SetResult(null);
     }
 
@@ -816,6 +845,8 @@ public sealed partial class MainWindow : Window
         CancelOcrButton.IsVisible = hasJob;
         OcrButton.IsVisible = !hasJob;
         OcrProgress.IsVisible = hasJob;
+        OcrSelectionActions.IsVisible = PageCanvas.Tool == PageTool.Select && PageCanvas.OcrSelection.HasValue;
+        OcrSelectionActions.IsEnabled = editable && !hasJob;
         BrowseMode.IsEnabled = TextMode.IsEnabled = InkMode.IsEnabled = editable;
         DictionaryMode.IsEnabled = editable;
         BrowseMode.IsChecked = PageCanvas.Tool == PageTool.Browse;
@@ -888,6 +919,13 @@ public sealed partial class MainWindow : Window
         }
         switch (e.Key)
         {
+            case Key.Enter when PageCanvas.OcrSelection.HasValue:
+                e.Handled = true;
+                await RecognizeSelection();
+                return;
+            case Key.Escape when PageCanvas.OcrSelection.HasValue:
+                ClearOcrSelection();
+                break;
             case Key.Escape:
                 SetTool(PageTool.Browse);
                 break;

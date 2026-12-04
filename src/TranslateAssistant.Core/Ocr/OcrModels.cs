@@ -63,14 +63,13 @@ public sealed record PageOcr(OcrLine[] Automatic, OcrLine[] Manual, OcrLine[]? S
 
         PageRect[] otherRegions = (PendingComparisonRegions ?? []).Where(region => area.Intersect(region).Area < region.Area * .99).ToArray();
         return result with { PendingComparisonRegions = pending ? [.. otherRegions, area] : otherRegions.Length == 0 ? null : otherRegions };
-
-        static OcrLine[] KeepOutside(OcrLine[] previous, PageRect region) =>
-            [.. previous.SelectMany(line => OcrComparison.OutsideSelection(line, region))];
     }
 
-    public PageOcr WithSelection(IEnumerable<OcrLine> lines)
+    public PageOcr WithSelection(IEnumerable<OcrLine> lines, PageRect? selection = null)
     {
         var newer = lines.Select(line => line with { IsManual = true }).ToArray();
+        if (selection is { } area && newer.Length > 0)
+            return this with { Automatic = KeepOutside(Automatic, area), Manual = [.. KeepOutside(Manual, area), .. newer] };
         return this with { Manual = [.. Manual.Where(old => !newer.Any(line => Covers(line, old))), .. newer] };
     }
 
@@ -102,9 +101,7 @@ public sealed record PageOcr(OcrLine[] Automatic, OcrLine[] Manual, OcrLine[]? S
         if (selection is not { } area)
             return this with { Surya = lines, SuryaCoverage = null };
 
-        OcrLine[] previous = Surya ?? [];
-        OcrLine[] kept = previous.Where(line => area.Intersect(line.Region.Bounds).Area < line.Region.Bounds.Area * .80 &&
-            !lines.Any(newer => Covers(newer, line))).ToArray();
+        OcrLine[] kept = KeepOutside(Surya ?? [], area);
         PageRect[]? coverage = Surya switch
         {
             null => [area],
@@ -114,6 +111,9 @@ public sealed record PageOcr(OcrLine[] Automatic, OcrLine[] Manual, OcrLine[]? S
         };
         return this with { Surya = [.. kept, .. lines], SuryaCoverage = coverage };
     }
+
+    private static OcrLine[] KeepOutside(OcrLine[] previous, PageRect region) =>
+        [.. previous.SelectMany(line => OcrComparison.OutsideSelection(line, region))];
 
     private static bool Covers(OcrLine replacement, OcrLine old)
     {

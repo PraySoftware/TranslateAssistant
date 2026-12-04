@@ -32,6 +32,10 @@ public sealed class OcrProcessor(OcrWorker worker)
         {
             var lines = new List<TileLine>();
             RasterArea[] tiles = [.. Tiles(size, region, dpi, preferFullWidth: korean)];
+            if (tiles.Length == 0)
+                return [];
+            int left = tiles[0].X, top = tiles[0].Y;
+            int right = tiles.Max(tile => tile.X + tile.Width), bottom = tiles.Max(tile => tile.Y + tile.Height);
             worker.Log("page", $"page {page + 1}: {dpi} DPI, {tiles.Length} tiles");
             for (int tileIndex = 0; tileIndex < tiles.Length; tileIndex++)
             {
@@ -66,7 +70,7 @@ public sealed class OcrProcessor(OcrWorker worker)
                             words.Add(new OcrWord(word.Text, wordPolygon));
                     }
                     lines.Add(new TileLine(new OcrLine(line.Text, polygon, line.Score, [.. words]),
-                        NearInternalEdge(line.Region, tile, region), tileIndex));
+                        NearInternalEdge(line.Region, tile, left, top, right, bottom), tileIndex));
                 }
             }
             token.ThrowIfCancellationRequested();
@@ -117,10 +121,12 @@ public sealed class OcrProcessor(OcrWorker worker)
         region = region.Intersect(PageRect.FullPage);
         if (region.Area <= 0)
             yield break;
-        int left = (int)Math.Floor(region.X * pageWidth);
-        int top = (int)Math.Floor(region.Y * pageHeight);
-        int right = (int)Math.Ceiling(region.Right * pageWidth);
-        int bottom = (int)Math.Ceiling(region.Bottom * pageHeight);
+        int left = (int)Math.Ceiling(region.X * pageWidth);
+        int top = (int)Math.Ceiling(region.Y * pageHeight);
+        int right = (int)Math.Floor(region.Right * pageWidth);
+        int bottom = (int)Math.Floor(region.Bottom * pageHeight);
+        if (left >= right || top >= bottom)
+            yield break;
         int regionWidth = right - left;
         // The Korean recognizer uses line crops. Wide strips avoid cutting lines across columns at 600 DPI.
         int tileWidth = preferFullWidth && regionWidth is > TileSize and <= MaxStripWidth ? regionWidth : TileSize;
@@ -153,9 +159,9 @@ public sealed class OcrProcessor(OcrWorker worker)
             (tile.Y + Math.Clamp(point[1], 0, tile.Height)) / tile.PageHeight);
     }
 
-    private static bool NearInternalEdge(double[][] coordinates, RasterArea tile, PageRect region) =>
-        (tile.X > Math.Floor(region.X * tile.PageWidth) && coordinates.Any(point => point[0] <= EdgeTolerance)) ||
-        (tile.X + tile.Width < Math.Ceiling(region.Right * tile.PageWidth) && coordinates.Any(point => point[0] >= tile.Width - EdgeTolerance)) ||
-        (tile.Y > Math.Floor(region.Y * tile.PageHeight) && coordinates.Any(point => point[1] <= EdgeTolerance)) ||
-        (tile.Y + tile.Height < Math.Ceiling(region.Bottom * tile.PageHeight) && coordinates.Any(point => point[1] >= tile.Height - EdgeTolerance));
+    private static bool NearInternalEdge(double[][] coordinates, RasterArea tile, int left, int top, int right, int bottom) =>
+        (tile.X > left && coordinates.Any(point => point[0] <= EdgeTolerance)) ||
+        (tile.X + tile.Width < right && coordinates.Any(point => point[0] >= tile.Width - EdgeTolerance)) ||
+        (tile.Y > top && coordinates.Any(point => point[1] <= EdgeTolerance)) ||
+        (tile.Y + tile.Height < bottom && coordinates.Any(point => point[1] >= tile.Height - EdgeTolerance));
 }

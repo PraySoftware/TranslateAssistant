@@ -176,7 +176,7 @@ public sealed class DocumentSession : IDisposable
     }
 
     public bool TryApplyOcr(int page, OcrLine[] lines, bool isSelection, CancellationToken token,
-        OcrEngine engine = OcrEngine.Paddle, bool comparisonPending = false)
+        OcrEngine engine = OcrEngine.Paddle, bool comparisonPending = false, PageRect? selection = null)
     {
         lock (gate)
         {
@@ -197,7 +197,7 @@ public sealed class DocumentSession : IDisposable
                         SuryaCoverage = null
                     };
             }
-            State.Ocr[page] = isSelection ? prior.WithSelection(lines) : prior with { Automatic = lines, ComparisonPending = comparisonPending };
+            State.Ocr[page] = isSelection ? prior.WithSelection(lines, selection) : prior with { Automatic = lines, ComparisonPending = comparisonPending };
             revision++;
             return true;
         }

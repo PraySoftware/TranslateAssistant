@@ -97,6 +97,8 @@ public sealed partial class MainWindow
 
         if (runningOcr is not null)
             return [new("Esc", "停止识别"), .. navigation];
+        if (PageCanvas.OcrSelection.HasValue)
+            return [new("Enter", "识别选区"), new("Esc", "清除选区"), .. navigation];
         if (PageCanvas.Tool != PageTool.Browse)
             return [new("Esc", "返回浏览"), .. navigation];
 
@@ -138,8 +140,8 @@ public sealed partial class MainWindow
         content.Children.Add(ShortcutSection("编辑与关闭",
         [
             ConfirmShortcut("确认正在编辑的原文或译文"),
-            new("Enter", "在词典输入框查找"),
-            new("Esc", "关闭词典、停止识别或返回浏览")
+            new("Enter", "识别已划定的选区，或在词典输入框查找"),
+            new("Esc", "清除选区、关闭词典、停止识别或返回浏览")
         ]));
         var done = new Button { Content = "完成", Classes = { "primary" }, IsDefault = true };
         Window dialog = MakeDialog("快捷键", content, done);

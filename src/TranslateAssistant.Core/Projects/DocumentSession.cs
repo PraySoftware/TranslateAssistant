@@ -6,12 +6,14 @@ namespace TranslateAssistant.Core.Projects;
 
 public sealed class DocumentSession : IDisposable
 {
+    private const string OrphanReviewPrefix = "review:";
     private readonly object gate = new();
     private readonly OpenedProject source;
     private readonly CancellationTokenSource lifetime = new();
     private long revision;
     private long savedRevision;
     private bool disposed;
+    private ILookup<int, KeyValuePair<string, SentenceEdit>>? sentenceEditsByPage;
 
     private DocumentSession(OpenedProject source, PdfDocument document, string? path)
     {
@@ -33,7 +35,7 @@ public sealed class DocumentSession : IDisposable
         get
         {
             lock (gate)
-                return State.SentenceEdits?.Values.Any(edit => !string.IsNullOrWhiteSpace(edit.Translation)) == true;
+                return State.SentenceEdits?.Values.Any(edit => !edit.IsDeleted && !string.IsNullOrWhiteSpace(edit.Translation)) == true;
         }
     }
 
@@ -61,19 +63,31 @@ public sealed class DocumentSession : IDisposable
             for (int i = 0; i < entries.Length; i++)
             {
                 SentenceOutlineEntry entry = entries[i];
-                EditMatch[] matches = FindSentenceEdits(entry, entry.Locations.Select(location => location.Page)
-                    .Distinct().SelectMany(locationPage => editsByPage[locationPage]));
+                EditMatch[] matches = FindSentenceEdits(entry, editsByPage);
                 represented.UnionWith(matches.Select(match => match.Key));
-                EditMatch? translation = matches.FirstOrDefault() is { WholeSentence: true } whole ? whole :
-                    matches.FirstOrDefault(match => !string.IsNullOrWhiteSpace(match.Edit.Translation));
+                if (ReviewMatch(matches)?.Edit.IsDeleted == true)
+                    continue;
+                EditMatch[] content = ContentMatches(matches);
+                EditMatch? translation = content.FirstOrDefault() is { WholeSentence: true } whole ? whole :
+                    content.FirstOrDefault(match => !string.IsNullOrWhiteSpace(match.Edit.Translation));
                 if (translation?.Edit.Translation is { } text && !string.IsNullOrWhiteSpace(text) && selected.Add(translation.Key))
                     paragraphs.Add(new TranslationParagraph(page, i * 2 + 1, entry.Locations[0].Regions[0].Bounds, translation.Key, text));
             }
         }
 
+        foreach ((string key, SentenceEdit edit) in edits)
+        {
+            if (!edit.IsDeleted)
+                continue;
+            var deletedEntry = CreateReviewEntry(key, edit);
+            foreach (EditMatch match in FindSentenceEdits(deletedEntry, editsByPage))
+                if (!represented.Contains(match.Key))
+                    superseded.Add(match.Key);
+        }
+
         // A confirmed whole sentence replaces its saved fragments even if a later OCR run no longer joins them.
         foreach ((string key, SentenceEdit edit) in edits.Where(pair => !represented.Contains(pair.Key) &&
-            !string.IsNullOrWhiteSpace(pair.Value.Translation)).OrderByDescending(pair => pair.Value.Locations?.Count ?? 1))
+            !pair.Value.IsDeleted && !string.IsNullOrWhiteSpace(pair.Value.Translation)).OrderByDescending(pair => pair.Value.Locations?.Count ?? 1))
         {
             if (superseded.Contains(key))
                 continue;
@@ -224,58 +238,155 @@ public sealed class DocumentSession : IDisposable
             return ReadSentenceEdit(sentence, FindSentenceEdits(sentence));
     }
 
+    public SentenceOutline CreateSentenceOutline(bool includeDeleted = false)
+    {
+        lock (gate)
+        {
+            SentenceOutline outline = SentenceOutline.Create(State.Ocr);
+            return includeDeleted || State.SentenceEdits?.Values.Any(edit => edit.IsDeleted) != true ? outline :
+                outline.Filter(entry => ReviewMatch(FindSentenceEdits(entry))?.Edit.IsDeleted != true);
+        }
+    }
+
+    public IReadOnlyList<SentenceOutlineEntry> GetOrphanedReviewEntries(SentenceOutline current)
+    {
+        lock (gate)
+        {
+            if (State.SentenceEdits is not { Count: > 0 } edits)
+                return [];
+            var remaining = edits.Where(pair => pair.Value.IsDeleted || pair.Value.Tags is { Count: > 0 })
+                .ToDictionary(StringComparer.Ordinal);
+            if (remaining.Count == 0)
+                return [];
+
+            var pages = remaining.Values.Select(edit => edit.Page).ToHashSet();
+            foreach (SentenceOutlineEntry entry in current.Entries)
+            {
+                if (entry.Locations.Any(location => pages.Contains(location.Page)) &&
+                    ReviewMatch(FindSentenceEdits(entry)) is { } match)
+                    remaining.Remove(match.Key);
+            }
+
+            return [.. remaining.OrderBy(pair => pair.Value.Page).ThenBy(pair => pair.Value.Anchor.Bounds.Y)
+                .ThenBy(pair => pair.Value.Anchor.Bounds.X).ThenBy(pair => pair.Key, StringComparer.Ordinal)
+                .Select(pair => CreateReviewEntry(pair.Key, pair.Value))];
+        }
+    }
+
+    private static SentenceOutlineEntry CreateReviewEntry(string key, SentenceEdit edit) =>
+        new(OrphanReviewPrefix + key, edit.Page, edit.OriginalRecognition ?? edit.OriginalText ?? string.Empty,
+            edit.Locations is { Count: > 0 } locations ? locations : [new SentenceLocation(edit.Page, [edit.Anchor])]);
+
+    public void SetSentenceDeleted(SentenceOutlineEntry entry, bool deleted) =>
+        UpdateSentenceReview(entry, prior => prior.IsDeleted == deleted ? prior : prior with { IsDeleted = deleted });
+
+    public void SetSentenceTags(SentenceOutlineEntry entry, IReadOnlyList<string> tags)
+    {
+        IReadOnlyList<string>? cleaned = SentenceEdit.NormalizeTags(tags);
+        UpdateSentenceReview(entry, prior => (prior.Tags ?? []).SequenceEqual(cleaned ?? []) ? prior :
+            prior with { Tags = cleaned });
+    }
+
+    private void UpdateSentenceReview(SentenceOutlineEntry sentence, Func<SentenceEdit, SentenceEdit> update)
+    {
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            EditMatch? existing = ReviewMatch(FindSentenceEdits(sentence));
+            SentenceEdit prior = existing?.Edit ?? EmptySentenceEdit(sentence) with { ReviewOnly = true };
+            SentenceEdit changed = update(prior);
+            if (ReferenceEquals(prior, changed))
+                return;
+            WriteSentenceEdit(sentence, existing?.Key, changed.ReviewOnly && !HasReview(changed) ? null : changed with
+            {
+                Page = sentence.Page,
+                Anchor = sentence.Locations[0].Regions[0],
+                Locations = [.. sentence.Locations],
+                OriginalRecognition = changed.OriginalRecognition ?? sentence.Text
+            });
+        }
+    }
+
     public void SetSentenceEdit(SentenceOutlineEntry sentence, string? originalText, string? translation) =>
-        UpdateSentenceEdit(sentence, _ => (originalText, translation));
+        UpdateSentenceEdit(sentence, _ => (originalText, translation, originalText is not null));
 
     public void ConfirmSentenceOriginal(SentenceOutlineEntry sentence, string originalText) =>
-        UpdateSentenceEdit(sentence, prior => (originalText, prior?.Translation));
+        UpdateSentenceEdit(sentence, prior => (originalText, prior?.Translation, true));
 
     public void ConfirmSentenceTranslation(SentenceOutlineEntry sentence, string? translation) =>
-        UpdateSentenceEdit(sentence, prior => (prior?.OriginalText, translation));
+        UpdateSentenceEdit(sentence, prior => (prior?.OriginalText, translation, prior?.OriginalConfirmed == true));
 
     private void UpdateSentenceEdit(SentenceOutlineEntry sentence,
-        Func<SentenceEdit?, (string? Original, string? Translation)> update)
+        Func<SentenceEdit?, (string? Original, string? Translation, bool OriginalConfirmed)> update)
     {
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             EditMatch[] matches = FindSentenceEdits(sentence);
             SentenceEdit? prior = ReadSentenceEdit(sentence, matches);
-            var (originalText, translation) = update(prior);
+            var (originalText, translation, originalConfirmed) = update(prior);
             translation = string.IsNullOrEmpty(translation) ? null : translation;
             originalText = originalText == sentence.Text ? null : originalText;
-            if (prior?.OriginalText == originalText && prior?.Translation == translation)
+            if (prior?.OriginalText == originalText && prior?.Translation == translation &&
+                (prior?.OriginalConfirmed == true) == originalConfirmed)
                 return;
 
-            Dictionary<string, SentenceEdit> edits = State.SentenceEdits ?? new(StringComparer.Ordinal);
-            EditMatch? whole = matches.FirstOrDefault(match => match.WholeSentence);
-            if (originalText is not null || translation is not null || matches.Any(match => match.Key != whole?.Key))
+            EditMatch? exact = ReviewMatch(matches);
+            EditMatch? existing = exact ?? matches.FirstOrDefault(match => match.WholeSentence && !HasReview(match.Edit));
+            SentenceEdit changed = EmptySentenceEdit(sentence) with
             {
-                // Keep edits to earlier fragments when saving a new edit over their joined sentence.
-                string key = whole?.Key ?? (edits.ContainsKey(sentence.Id) ? $"{sentence.Id}/{Guid.NewGuid():N}" : sentence.Id);
-                edits[key] = new SentenceEdit(sentence.Page, sentence.Locations[0].Regions[0], originalText, translation,
-                    sentence.Text, [.. sentence.Locations]);
-            }
-            else if (whole is not null)
-                edits.Remove(whole.Key);
-            State = State with { SentenceEdits = edits };
-            revision++;
+                OriginalText = originalText, Translation = translation, OriginalConfirmed = originalConfirmed,
+                IsDeleted = exact?.Edit.IsDeleted == true, Tags = exact?.Edit.Tags
+            };
+            bool keep = originalText is not null || translation is not null || HasReview(changed) ||
+                matches.Any(match => match.Key != existing?.Key);
+            WriteSentenceEdit(sentence, existing?.Key, keep ? changed : null);
         }
     }
 
-    private EditMatch[] FindSentenceEdits(SentenceOutlineEntry sentence) =>
-        State.SentenceEdits is { } edits ? FindSentenceEdits(sentence, edits) : [];
+    private static SentenceEdit EmptySentenceEdit(SentenceOutlineEntry sentence) =>
+        new(sentence.Page, sentence.Locations[0].Regions[0], null, null, sentence.Text, [.. sentence.Locations]);
 
-    private static EditMatch[] FindSentenceEdits(SentenceOutlineEntry sentence, IEnumerable<KeyValuePair<string, SentenceEdit>> edits)
+    private static bool HasReview(SentenceEdit edit) => edit.OriginalConfirmed || edit.IsDeleted || edit.Tags is { Count: > 0 };
+
+    private void WriteSentenceEdit(SentenceOutlineEntry sentence, string? existingKey, SentenceEdit? changed)
     {
+        Dictionary<string, SentenceEdit> edits = State.SentenceEdits ?? new(StringComparer.Ordinal);
+        if (changed is not null)
+        {
+            string id = ReviewKey(sentence);
+            string key = existingKey ?? (edits.ContainsKey(id) ? $"{id}/{Guid.NewGuid():N}" : id);
+            edits[key] = changed;
+        }
+        else if (existingKey is not null)
+            edits.Remove(existingKey);
+        State = State with { SentenceEdits = edits };
+        sentenceEditsByPage = null;
+        revision++;
+    }
+
+    private EditMatch[] FindSentenceEdits(SentenceOutlineEntry sentence) =>
+        State.SentenceEdits is { Count: > 0 } edits ? FindSentenceEdits(sentence,
+            sentenceEditsByPage ??= edits.ToLookup(pair => pair.Value.Page)) : [];
+
+    private static EditMatch[] FindSentenceEdits(SentenceOutlineEntry sentence, ILookup<int, KeyValuePair<string, SentenceEdit>> editsByPage)
+    {
+        string sourceKey = ReviewKey(sentence);
+        bool orphan = sourceKey != sentence.Id;
         var matches = new List<EditMatch>();
-        foreach ((string key, SentenceEdit edit) in edits)
+        foreach ((string key, SentenceEdit edit) in sentence.Locations.Select(location => location.Page).Distinct()
+            .SelectMany(page => editsByPage[page]))
         {
             if (edit.Locations is { Count: > 0 } saved)
             {
                 double overlap = saved.Min(location => LocationOverlap(location, sentence.Locations));
                 if (overlap >= .79)
-                    matches.Add(new EditMatch(key, edit, saved.Count == sentence.Locations.Count, overlap));
+                {
+                    bool whole = saved.Count == sentence.Locations.Count;
+                    bool exact = whole && (edit.OriginalRecognition == sentence.Text || saved.All(location =>
+                        sentence.Locations.Any(current => current.Page == location.Page && current.Regions.SequenceEqual(location.Regions))));
+                    matches.Add(new EditMatch(key, edit, whole, exact, overlap));
+                }
             }
             else
             {
@@ -283,16 +394,48 @@ public sealed class DocumentSession : IDisposable
                 SentenceLocation? location = sentence.Locations.FirstOrDefault(location => location.Page == edit.Page);
                 double overlap = location?.Regions.Max(region => BoundsOverlap(region.Bounds, edit.Anchor.Bounds)) ?? 0;
                 if (overlap >= .79)
-                    matches.Add(new EditMatch(key, edit, sentence.Locations.Count == 1, overlap));
+                {
+                    bool whole = sentence.Locations.Count == 1;
+                    bool exact = whole && (edit.OriginalRecognition == sentence.Text ||
+                        key == sourceKey && location!.Regions[0] == edit.Anchor);
+                    matches.Add(new EditMatch(key, edit, whole, exact, overlap));
+                }
             }
         }
 
-        return [.. matches.OrderByDescending(match => match.WholeSentence).ThenBy(match => match.Edit.Page)
+        return [.. matches.OrderByDescending(match => orphan && match.Key == sourceKey)
+            .ThenByDescending(match => match.WholeSentence).ThenBy(match => match.Edit.Page)
             .ThenByDescending(match => match.Edit.OriginalRecognition == sentence.Text).ThenByDescending(match => match.Overlap)
-            .ThenByDescending(match => match.Key == sentence.Id).ThenBy(match => match.Key, StringComparer.Ordinal)];
+            .ThenByDescending(match => match.Key == sourceKey).ThenBy(match => match.Key, StringComparer.Ordinal)];
     }
 
+    private static string ReviewKey(SentenceOutlineEntry sentence) => sentence.Id.StartsWith(OrphanReviewPrefix, StringComparison.Ordinal)
+        ? sentence.Id[OrphanReviewPrefix.Length..] : sentence.Id;
+
+    private static EditMatch? ReviewMatch(EditMatch[] matches) => matches.FirstOrDefault(match => match.ExactSentence);
+
+    private static EditMatch[] ContentMatches(EditMatch[] matches) =>
+        [.. matches.Where(match => !match.Edit.ReviewOnly && (match.ExactSentence || !match.Edit.IsDeleted))];
+
     private static SentenceEdit? ReadSentenceEdit(SentenceOutlineEntry sentence, EditMatch[] matches)
+    {
+        SentenceEdit? review = ReviewMatch(matches)?.Edit;
+        SentenceEdit? content = ReadSentenceContent(sentence, ContentMatches(matches));
+        if ((content ?? review) is not { } found)
+            return null;
+
+        bool originalConfirmed = review?.OriginalConfirmed == true;
+        return found with
+        {
+            OriginalText = originalConfirmed && review?.OriginalRecognition != sentence.Text
+                ? review?.OriginalText ?? review?.OriginalRecognition : found.OriginalText,
+            OriginalConfirmed = originalConfirmed,
+            IsDeleted = review?.IsDeleted == true,
+            Tags = review?.Tags
+        };
+    }
+
+    private static SentenceEdit? ReadSentenceContent(SentenceOutlineEntry sentence, EditMatch[] matches)
     {
         if (matches.Length == 0 || matches[0].WholeSentence)
             return matches.FirstOrDefault()?.Edit;
@@ -338,7 +481,7 @@ public sealed class DocumentSession : IDisposable
 
     private static double BoundsOverlap(PageRect a, PageRect b) => a.Intersect(b).Area / Math.Max(a.Area, b.Area);
 
-    private sealed record EditMatch(string Key, SentenceEdit Edit, bool WholeSentence, double Overlap);
+    private sealed record EditMatch(string Key, SentenceEdit Edit, bool WholeSentence, bool ExactSentence, double Overlap);
 
     public void SetAnnotations(int page, PageAnnotations annotations)
     {

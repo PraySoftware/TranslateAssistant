@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using TranslateAssistant.Core;
 using TranslateAssistant.Core.Ocr;
 using TranslateAssistant.Core.Projects;
@@ -8,6 +9,239 @@ namespace TranslateAssistant.Tests;
 
 public class SentenceEditTests
 {
+    [Fact]
+    public async Task ConfirmingUnchangedOriginalPersistsTheReviewAndKeepsTheRawReadings()
+    {
+        using var files = new TestFiles();
+        using var session = await OpenTwoPageSession();
+        OcrLine original = Line("The recognized text.", .2);
+        session.TryApplyOcr(0, [original], false, default);
+        session.TryApplySurya(0, [original with { Text = "An alternate reading." }], null, default);
+        var entry = Assert.Single(session.CreateSentenceOutline().Entries);
+        Assert.Equal(OcrAgreement.Different, OcrComparison.Compare(entry, session.State.Ocr).Agreement);
+        Assert.Null(session.GetSentenceEdit(entry));
+
+        session.ConfirmSentenceOriginal(entry, entry.Text);
+
+        Assert.True(session.GetSentenceEdit(entry)?.OriginalConfirmed);
+        Assert.Null(session.GetSentenceEdit(entry)?.OriginalText);
+        string path = files.PathFor("review.taproj");
+        await session.SaveAsync(path);
+        using var restored = await DocumentSession.OpenProjectAsync(path);
+        var restoredEntry = Assert.Single(restored.CreateSentenceOutline().Entries);
+        Assert.True(restored.GetSentenceEdit(restoredEntry)?.OriginalConfirmed);
+        Assert.Equal(OcrAgreement.Different, OcrComparison.Compare(restoredEntry, restored.State.Ocr).Agreement);
+    }
+
+    [Fact]
+    public async Task DeletingAndRestoringASentencePreservesItsTextTranslationAndTags()
+    {
+        using var files = new TestFiles();
+        using var session = await OpenTwoPageSession();
+        session.TryApplyOcr(0, [Line("Alpha. Beta.", .2)], false, default);
+        var entries = session.CreateSentenceOutline().Entries;
+        session.ConfirmSentenceOriginal(entries[0], "Corrected Alpha.");
+        session.ConfirmSentenceTranslation(entries[0], "甲。");
+        session.ConfirmSentenceTranslation(entries[1], "乙。");
+        session.SetSentenceTags(entries[0], [" Chapter 1 ", "Key term", "Chapter 1", " "]);
+        session.SetSentenceDeleted(entries[0], true);
+
+        var visible = session.CreateSentenceOutline();
+        Assert.Equal("Beta.", Assert.Single(visible.Entries).Text);
+        Assert.Null(visible.Find(0, new PagePoint(.2, .21)));
+        Assert.Equal("乙。", Encoding.UTF8.GetString(session.BuildConfirmedTranslationExport()));
+        string path = files.PathFor("deleted.taproj");
+        await session.SaveAsync(path);
+        using var restored = await DocumentSession.OpenProjectAsync(path);
+        var deleted = restored.CreateSentenceOutline(includeDeleted: true).Entries[0];
+        var edit = restored.GetSentenceEdit(deleted);
+        Assert.True(edit?.IsDeleted);
+        Assert.True(edit?.OriginalConfirmed);
+        Assert.Equal(["Chapter 1", "Key term"], edit?.Tags);
+        Assert.False(restored.GetSentenceEdit(entries[1])?.IsDeleted);
+
+        restored.SetSentenceDeleted(deleted, false);
+        Assert.Equal(2, restored.CreateSentenceOutline().Entries.Count);
+        Assert.Equal("Corrected Alpha.", restored.GetSentenceEdit(deleted)?.OriginalText);
+        Assert.Equal("甲。\n\n乙。", Encoding.UTF8.GetString(restored.BuildConfirmedTranslationExport()));
+    }
+
+    [Fact]
+    public async Task CrossPageDeletionDisablesHitsOnBothPagesAndOmitsTheTranslation()
+    {
+        using var session = await OpenTwoPageSession();
+        OcrLine beginning = Line("A sentence continues", .88);
+        OcrLine ending = Line("on the next page.", .12);
+        session.TryApplyOcr(0, [beginning], false, default);
+        session.TryApplyOcr(1, [ending], false, default);
+        var entry = Assert.Single(session.CreateSentenceOutline().Entries);
+        session.ConfirmSentenceTranslation(entry, "跨页句子");
+        session.SetSentenceDeleted(entry, true);
+
+        var visible = session.CreateSentenceOutline();
+        Assert.Empty(visible.Entries);
+        Assert.Null(visible.Find(0, new PagePoint(.2, .89)));
+        Assert.Null(visible.Find(1, new PagePoint(.2, .13)));
+        Assert.Empty(session.BuildConfirmedTranslationExport());
+        Assert.False(session.HasConfirmedTranslations);
+        session.TryApplyOcr(0, [], false, default);
+        session.TryApplyOcr(1, [], false, default);
+        Assert.Empty(session.BuildConfirmedTranslationExport());
+    }
+
+    [Fact]
+    public async Task ReviewStateFollowsTheCorrectGeometryWhenTheSameLineIdIsReused()
+    {
+        using var session = await OpenTwoPageSession();
+        OcrWord[] words = [Word("Alpha", .1), Word("beta", .25), Word("Gamma", .40), Word("delta", .55)];
+        session.TryApplyOcr(0, [Line("Alpha beta. Gamma delta.", .2) with { Words = words }], false, default);
+        var previous = session.CreateSentenceOutline().Entries[1];
+        session.ConfirmSentenceOriginal(previous, "Gamma delta.");
+        session.SetSentenceTags(previous, ["Gamma"]);
+        session.SetSentenceDeleted(previous, true);
+
+        session.TryApplyOcr(0, [Line("Alpha. Beta. Gamma delta.", .2) with { Words = words }], false, default);
+        var entries = session.CreateSentenceOutline(includeDeleted: true).Entries;
+
+        Assert.Equal(previous.Id, entries[1].Id);
+        Assert.Null(session.GetSentenceEdit(entries[1]));
+        Assert.True(session.GetSentenceEdit(entries[2])?.IsDeleted);
+        Assert.True(session.GetSentenceEdit(entries[2])?.OriginalConfirmed);
+        Assert.Equal(["Gamma"], session.GetSentenceEdit(entries[2])?.Tags);
+    }
+
+    [Fact]
+    public async Task PartialReviewFlagsDoNotTransferToANewJoinedSentence()
+    {
+        using var session = await OpenTwoPageSession();
+        session.TryApplyOcr(1, [Line("on the next paqe.", .12)], false, default);
+        var tail = Assert.Single(session.CreateSentenceOutline().Entries);
+        session.ConfirmSentenceOriginal(tail, "on the next page.");
+        session.SetSentenceTags(tail, ["Tail"]);
+        session.SetSentenceDeleted(tail, true);
+        session.TryApplyOcr(0, [Line("A sentence continues", .88)], false, default);
+
+        var joined = Assert.Single(session.CreateSentenceOutline().Entries);
+        Assert.False(session.GetSentenceEdit(joined)?.OriginalConfirmed ?? false);
+        Assert.False(session.GetSentenceEdit(joined)?.IsDeleted ?? false);
+        Assert.Empty(session.GetSentenceEdit(joined)?.Tags ?? []);
+    }
+
+    [Fact]
+    public async Task ATagSavedOnAJoinedSentenceKeepsItsInheritedTranslation()
+    {
+        using var files = new TestFiles();
+        using var session = await OpenTwoPageSession();
+        OcrLine head = Line("The sentence continues", .88);
+        OcrLine tail = Line("on the next page.", .12);
+        session.TryApplyOcr(1, [tail], false, default);
+        session.ConfirmSentenceTranslation(Assert.Single(session.CreateSentenceOutline().Entries), "接下一页。");
+        session.TryApplyOcr(0, [head], false, default);
+        session.SetSentenceTags(Assert.Single(session.CreateSentenceOutline().Entries), ["Notes"]);
+
+        string path = files.PathFor("tagged.taproj");
+        await session.SaveAsync(path);
+        using var restored = await DocumentSession.OpenProjectAsync(path);
+        var joined = Assert.Single(restored.CreateSentenceOutline().Entries);
+        Assert.Equal(["Notes"], restored.GetSentenceEdit(joined)?.Tags);
+        Assert.Equal("接下一页。", restored.GetSentenceEdit(joined)?.Translation);
+        restored.SetSentenceDeleted(joined, true);
+        Assert.Empty(restored.BuildConfirmedTranslationExport());
+        restored.TryApplyOcr(0, [], false, default);
+        restored.TryApplyOcr(1, [], false, default);
+        Assert.Empty(restored.BuildConfirmedTranslationExport());
+    }
+
+    [Fact]
+    public async Task AStoredCorrectionWithoutReviewFieldsCountsAsConfirmedForItsMatchingSentence()
+    {
+        using var files = new TestFiles();
+        var document = ProjectState.Create("original.pdf");
+        OcrLine raw = Line("The recogmized text.", .2);
+        document.Ocr[0] = new([raw], []);
+        var entry = Assert.Single(SentenceOutline.Create(document.Ocr).Entries);
+        var legacy = new { Page = 0, Anchor = raw.Region, OriginalText = "The recognized text.", Translation = "已确认" };
+        SentenceEdit stored = JsonSerializer.Deserialize<SentenceEdit>(JsonSerializer.Serialize(legacy))!;
+        document = document with { SentenceEdits = new() { [entry.Id] = stored } };
+        string path = files.PathFor("legacy-review.taproj");
+        await ProjectArchive.SaveAsync(path, files.WritePdf(), document);
+
+        using var restored = await DocumentSession.OpenProjectAsync(path);
+
+        Assert.True(restored.GetSentenceEdit(entry)?.OriginalConfirmed);
+        Assert.Equal("The recognized text.", restored.GetSentenceEdit(entry)?.OriginalText);
+        Assert.Equal("已确认", restored.GetSentenceEdit(entry)?.Translation);
+
+        restored.SetSentenceTags(entry, ["Correction"]);
+        var tagged = Assert.Single(restored.State.SentenceEdits!).Value;
+        Assert.Equal(raw.Region, Assert.Single(Assert.Single(tagged.Locations!).Regions));
+    }
+
+    [Fact]
+    public async Task ATaggedDeletedSentenceRemainsNavigableAndRestorableAfterItsOcrDisappears()
+    {
+        using var files = new TestFiles();
+        using var session = await OpenTwoPageSession();
+        OcrLine original = Line("The recognized text.", .2);
+        session.TryApplyOcr(0, [original], false, default);
+        var entry = Assert.Single(session.CreateSentenceOutline().Entries);
+        session.ConfirmSentenceOriginal(entry, "The corrected text.");
+        session.ConfirmSentenceTranslation(entry, "译文。");
+        session.SetSentenceTags(entry, [" Topic ", "topic", "Notes"]);
+        session.SetSentenceDeleted(entry, true);
+        Assert.Empty(session.GetOrphanedReviewEntries(session.CreateSentenceOutline(includeDeleted: true)));
+        session.TryApplyOcr(0, [], false, default);
+        var orphan = Assert.Single(session.GetOrphanedReviewEntries(session.CreateSentenceOutline(includeDeleted: true)));
+        Assert.Equal(original.Text, orphan.Text);
+        Assert.Equal(original.Region, Assert.Single(Assert.Single(orphan.Locations).Regions));
+        Assert.NotEqual(entry.Id, orphan.Id);
+        Assert.Equal(["Topic", "Notes"], session.GetSentenceEdit(orphan)?.Tags);
+
+        string path = files.PathFor("orphaned-review.taproj");
+        await session.SaveAsync(path);
+        using var restored = await DocumentSession.OpenProjectAsync(path);
+        var reopened = Assert.Single(restored.GetOrphanedReviewEntries(restored.CreateSentenceOutline(includeDeleted: true)));
+        Assert.Equal(orphan.Id, reopened.Id);
+        Assert.True(restored.GetSentenceEdit(reopened)?.IsDeleted);
+        Assert.Equal("The corrected text.", restored.GetSentenceEdit(reopened)?.OriginalText);
+        restored.SetSentenceDeleted(reopened, false);
+        Assert.False(restored.GetSentenceEdit(reopened)?.IsDeleted);
+        Assert.Equal("译文。", Encoding.UTF8.GetString(restored.BuildConfirmedTranslationExport()));
+    }
+
+    [Fact]
+    public async Task ATagOnAFormerStandaloneContinuationStillHasItsOwnAnchorAfterJoining()
+    {
+        using var session = await OpenTwoPageSession();
+        OcrLine ending = Line("on the next page.", .12);
+        session.TryApplyOcr(1, [ending], false, default);
+        var standalone = Assert.Single(session.CreateSentenceOutline().Entries);
+        session.SetSentenceTags(standalone, ["Continuation"]);
+        session.TryApplyOcr(0, [Line("A sentence continues", .88)], false, default);
+        var current = session.CreateSentenceOutline(includeDeleted: true);
+        var joined = Assert.Single(current.Entries);
+
+        Assert.Empty(session.GetSentenceEdit(joined)?.Tags ?? []);
+        var orphan = Assert.Single(session.GetOrphanedReviewEntries(current));
+        Assert.Equal(1, orphan.Page);
+        Assert.Equal(ending.Text, orphan.Text);
+        Assert.Equal(["Continuation"], session.GetSentenceEdit(orphan)?.Tags);
+    }
+
+    [Fact]
+    public void ReadingSavedTagsIgnoresMissingAndBlankItemsAndCombinesCaseVariants()
+    {
+        var raw = new
+        {
+            Page = 0, Anchor = Line("An entry.", .2).Region, OriginalText = (string?)null, Translation = (string?)null,
+            Tags = new object?[] { null, " Topic ", "topic", 42, " ", "Notes" }
+        };
+
+        var edit = JsonSerializer.Deserialize<SentenceEdit>(JsonSerializer.Serialize(raw));
+
+        Assert.Equal(["Topic", "Notes"], edit?.Tags);
+    }
+
     [Fact]
     public async Task ExportWritesConfirmedTranslationsInOutlineOrderAsExactUtf8Paragraphs()
     {

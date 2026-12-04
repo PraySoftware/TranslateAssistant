@@ -12,6 +12,20 @@ public sealed class OcrProcessor(OcrWorker worker)
     private const int Overlap = 384;
     private const int EdgeTolerance = 24;
 
+    public async Task<OcrLine[]> RecognizeRegionsAsync(PdfDocument pdf, int page, IReadOnlyList<PageRect> regions,
+        int dpi, CancellationToken token, bool korean = false, Action<int>? regionStarted = null)
+    {
+        var combined = new List<TileLine>();
+        for (int index = 0; index < regions.Count; index++)
+        {
+            token.ThrowIfCancellationRequested();
+            regionStarted?.Invoke(index + 1);
+            OcrLine[] lines = await RecognizeAsync(pdf, page, regions[index], dpi, token, korean);
+            combined.AddRange(lines.Select(line => new TileLine(line, NearTileEdge: false, TileIndex: index)));
+        }
+        return OcrMerge.FromTiles(combined);
+    }
+
     public async Task<OcrLine[]> RecognizeAsync(PdfDocument pdf, int page, PageRect region, int dpi, CancellationToken token,
         bool korean = false, IProgress<OcrTileProgress>? tileProgress = null)
     {

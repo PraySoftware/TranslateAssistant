@@ -97,8 +97,10 @@ public sealed partial class MainWindow
 
         if (runningOcr is not null)
             return [new("Esc", "停止识别"), .. navigation];
-        if (PageCanvas.OcrSelection.HasValue)
-            return [new("Enter", "识别选区"), new("Esc", "清除选区"), .. navigation];
+        if (PageCanvas.OcrSelections.Count > 0)
+            return [new("Enter", "识别选区"), new(ShortcutModifier + "Z", "撤回一框"), new("Esc", "清除选区")];
+        if (session.CanUndoRegionOcr(CurrentPage))
+            return [new(ShortcutModifier + "Z", "撤销框选 OCR"), .. navigation];
         if (PageCanvas.Tool != PageTool.Browse)
             return [new("Esc", "返回浏览"), .. navigation];
 
@@ -141,6 +143,7 @@ public sealed partial class MainWindow
         [
             ConfirmShortcut("确认正在编辑的原文或译文"),
             new("Enter", "识别已划定的选区，或在词典输入框查找"),
+            new(ShortcutModifier + "Z", "撤回一框或撤销本页上一次框选 OCR"),
             new("Esc", "清除选区、关闭词典、停止识别或返回浏览")
         ]));
         var done = new Button { Content = "完成", Classes = { "primary" }, IsDefault = true };

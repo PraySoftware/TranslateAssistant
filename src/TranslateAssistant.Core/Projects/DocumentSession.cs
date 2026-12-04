@@ -10,6 +10,7 @@ public sealed class DocumentSession : IDisposable
     private readonly object gate = new();
     private readonly OpenedProject source;
     private readonly CancellationTokenSource lifetime = new();
+    private readonly Dictionary<int, Stack<(Guid Id, PageOcr? Before)>> regionOcrHistory = [];
     private long revision;
     private long savedRevision;
     private bool disposed;
@@ -194,10 +195,12 @@ public sealed class DocumentSession : IDisposable
                         Manual = [.. prior.Manual.Where(line => line.Engine == OcrEngine.Surya ||
                             !lines.Any(newer => OcrComparison.IntersectsText(newer.Region.Bounds, line.Region.Bounds)))],
                         Surya = null,
-                        SuryaCoverage = null
+                        SuryaCoverage = null,
+                        ComparedSelections = null
                     };
             }
             State.Ocr[page] = isSelection ? prior.WithSelection(lines, selection) : prior with { Automatic = lines, ComparisonPending = comparisonPending };
+            regionOcrHistory.Remove(page);
             revision++;
             return true;
         }
@@ -213,6 +216,50 @@ public sealed class DocumentSession : IDisposable
             if (selection is null)
                 prior = prior with { ComparisonPending = comparisonPending };
             State.Ocr[page] = prior.WithSurya(lines, selection);
+            regionOcrHistory.Remove(page);
+            revision++;
+            return true;
+        }
+    }
+
+    public bool TryApplyRegionOcr(int page, Guid selectionId, OcrLine[] lines, OcrEngine engine,
+        IReadOnlyList<PageRect> areas, CancellationToken token, bool? comparisonPending = null)
+    {
+        lock (gate)
+        {
+            if (disposed || token.IsCancellationRequested)
+                return false;
+            if (areas.Count == 0 || (engine == OcrEngine.Paddle && lines.Length == 0 && comparisonPending is null))
+                return true;
+            PageOcr? previous = State.Ocr.GetValueOrDefault(page);
+            OcrLine[] tagged = [.. lines.Select(line => line with { SelectionId = selectionId })];
+            PageOcr next = (previous ?? PageOcr.Empty).WithRegionOcr(tagged, engine, areas, comparisonPending, selectionId);
+            if (!regionOcrHistory.TryGetValue(page, out var history))
+                regionOcrHistory.Add(page, history = new());
+            if (!history.TryPeek(out var latest) || latest.Id != selectionId)
+                history.Push((selectionId, previous));
+            State.Ocr[page] = next;
+            revision++;
+            return true;
+        }
+    }
+
+    public bool CanUndoRegionOcr(int page)
+    {
+        lock (gate)
+            return !disposed && regionOcrHistory.TryGetValue(page, out var history) && history.Count > 0;
+    }
+
+    public bool TryUndoRegionOcr(int page)
+    {
+        lock (gate)
+        {
+            if (disposed || !regionOcrHistory.TryGetValue(page, out var history) || !history.TryPop(out var latest))
+                return false;
+            if (latest.Before is { } before)
+                State.Ocr[page] = before;
+            else
+                State.Ocr.Remove(page);
             revision++;
             return true;
         }
@@ -227,6 +274,7 @@ public sealed class DocumentSession : IDisposable
                 return false;
             PageOcr prior = State.Ocr.GetValueOrDefault(page, PageOcr.Empty);
             State.Ocr[page] = prior.WithKoreanComparison(lines, engine, selection, comparisonPending);
+            regionOcrHistory.Remove(page);
             revision++;
             return true;
         }
@@ -275,7 +323,8 @@ public sealed class DocumentSession : IDisposable
 
     private static SentenceOutlineEntry CreateReviewEntry(string key, SentenceEdit edit) =>
         new(OrphanReviewPrefix + key, edit.Page, edit.OriginalRecognition ?? edit.OriginalText ?? string.Empty,
-            edit.Locations is { Count: > 0 } locations ? locations : [new SentenceLocation(edit.Page, [edit.Anchor])]);
+            edit.Locations is { Count: > 0 } locations ? locations : [new SentenceLocation(edit.Page, [edit.Anchor])])
+            { SelectionId = edit.SelectionId };
 
     public void SetSentenceDeleted(SentenceOutlineEntry entry, bool deleted) =>
         UpdateSentenceReview(entry, prior => prior.IsDeleted == deleted ? prior : prior with { IsDeleted = deleted });
@@ -345,7 +394,8 @@ public sealed class DocumentSession : IDisposable
     }
 
     private static SentenceEdit EmptySentenceEdit(SentenceOutlineEntry sentence) =>
-        new(sentence.Page, sentence.Locations[0].Regions[0], null, null, sentence.Text, [.. sentence.Locations]);
+        new(sentence.Page, sentence.Locations[0].Regions[0], null, null, sentence.Text, [.. sentence.Locations])
+            { SelectionId = sentence.SelectionId };
 
     private static bool HasReview(SentenceEdit edit) => edit.OriginalConfirmed || edit.IsDeleted || edit.Tags is { Count: > 0 };
 
@@ -377,6 +427,8 @@ public sealed class DocumentSession : IDisposable
         foreach ((string key, SentenceEdit edit) in sentence.Locations.Select(location => location.Page).Distinct()
             .SelectMany(page => editsByPage[page]))
         {
+            if (sentence.SelectionId != edit.SelectionId)
+                continue;
             if (edit.Locations is { Count: > 0 } saved)
             {
                 double overlap = saved.Min(location => LocationOverlap(location, sentence.Locations));

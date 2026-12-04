@@ -4,7 +4,10 @@ namespace TranslateAssistant.Core.Ocr;
 
 public sealed record SentenceLocation(int Page, IReadOnlyList<PageQuad> Regions);
 
-public sealed record SentenceOutlineEntry(string Id, int Page, string Text, IReadOnlyList<SentenceLocation> Locations);
+public sealed record SentenceOutlineEntry(string Id, int Page, string Text, IReadOnlyList<SentenceLocation> Locations)
+{
+    public Guid? SelectionId { get; init; }
+}
 
 public sealed class SentenceOutline
 {
@@ -16,7 +19,8 @@ public sealed class SentenceOutline
         Entries = entries;
         entriesByPage = entries.GroupBy(entry => entry.Page).ToDictionary(group => group.Key, group => group.ToArray());
         locationsByPage = entries.SelectMany(entry => entry.Locations.Select(location => (Entry: entry, Location: location)))
-            .GroupBy(hit => hit.Location.Page).ToDictionary(group => group.Key, group => group.ToArray());
+            .GroupBy(hit => hit.Location.Page).ToDictionary(group => group.Key,
+                group => group.OrderByDescending(hit => hit.Entry.SelectionId.HasValue).ToArray());
     }
 
     public IReadOnlyList<SentenceOutlineEntry> Entries { get; }
@@ -24,9 +28,10 @@ public sealed class SentenceOutline
     public static SentenceOutline Create(IReadOnlyDictionary<int, PageOcr> pages)
     {
         var rowsByPage = pages.ToDictionary(pair => pair.Key, pair => OcrLineLayout.JoinRowFragments(
-            pair.Value.VisibleLines().Where(line => !string.IsNullOrWhiteSpace(line.Text))).ToArray());
+            pair.Value.VisibleLines().Where(line => line.SelectionId is null && !string.IsNullOrWhiteSpace(line.Text))).ToArray());
         var ordered = rowsByPage.OrderBy(pair => pair.Key).Select(pair => (Page: pair.Key, Fragments: ReadPage(
-            pair.Key, pair.Value, rowsByPage.GetValueOrDefault(pair.Key - 1, []), rowsByPage.GetValueOrDefault(pair.Key + 1, [])))).ToArray();
+            pair.Key, pair.Value, rowsByPage.GetValueOrDefault(pair.Key - 1, []), rowsByPage.GetValueOrDefault(pair.Key + 1, []),
+            pages[pair.Key]))).ToArray();
 
         for (int i = 1; i < ordered.Length; i++)
         {
@@ -34,8 +39,8 @@ public sealed class SentenceOutline
                 continue;
             Fragment[] previousPage = ordered[i - 1].Fragments;
             Fragment[] currentPage = ordered[i].Fragments;
-            Fragment? last = previousPage.LastOrDefault(fragment => !fragment.IsMarginal);
-            Fragment? first = currentPage.FirstOrDefault(fragment => !fragment.IsMarginal);
+            Fragment? last = previousPage.LastOrDefault(fragment => !fragment.IsMarginal && fragment.SelectionId is null);
+            Fragment? first = currentPage.FirstOrDefault(fragment => !fragment.IsMarginal && fragment.SelectionId is null);
             if (last is null || first is null || !CanContinue(last, first, previousPage, currentPage))
                 continue;
 
@@ -55,7 +60,7 @@ public sealed class SentenceOutline
     public SentenceOutlineEntry? Find(int page, PagePoint point) =>
         locationsByPage.GetValueOrDefault(page)?.FirstOrDefault(hit => hit.Location.Regions.Any(region => region.Contains(point))).Entry;
 
-    private static Fragment[] ReadPage(int page, OcrLine[] rows, OcrLine[] previous, OcrLine[] next)
+    private static Fragment[] ReadPage(int page, OcrLine[] rows, OcrLine[] previous, OcrLine[] next, PageOcr pageOcr)
     {
         OcrLine[] content = rows.Where(line => !IsPrintedPageNumber(line)).ToArray();
         OcrLine[] marginal = content.Where(line => IsMarginal(line, previous, next)).ToArray();
@@ -78,7 +83,34 @@ public sealed class SentenceOutline
                     parts[0].Line, parts[^1].Line, location));
             }
         }
+        AddBoxedSelections(fragments, page, pageOcr);
         return [.. fragments];
+    }
+
+    private static void AddBoxedSelections(List<Fragment> fragments, int page, PageOcr pageOcr)
+    {
+        var primary = pageOcr.PrimaryLines().Concat(pageOcr.Surya ?? [])
+            .Where(line => line.SelectionId.HasValue && !string.IsNullOrWhiteSpace(line.Text));
+        foreach (var group in primary.GroupBy(line => line.SelectionId!.Value))
+        {
+            OcrEngine preferred = group.Any(line => line.Engine == OcrEngine.Paddle) ? OcrEngine.Paddle : OcrEngine.Surya;
+            OcrLine[] lines = [.. group.Where(line => line.Engine == preferred)];
+            OcrLine[] rows = [.. OcrLineLayout.JoinRowFragments(lines)];
+            string text = SentenceMap.BuildParagraph(rows).Text;
+            var fragment = new Fragment($"{page}:box:{group.Key:N}", text, complete: true, marginal: false,
+                rows[0], rows[^1], new SentenceLocation(page, [.. lines.Select(line => line.Region)])) { SelectionId = group.Key };
+            PageRect anchor = fragment.First.Region.Bounds;
+            int before = fragments.FindIndex(other =>
+            {
+                PageRect bounds = other.First.Region.Bounds;
+                double overlap = Math.Min(anchor.Bottom, bounds.Bottom) - Math.Max(anchor.Y, bounds.Y);
+                return overlap >= Math.Min(anchor.Height, bounds.Height) * .50 ? anchor.X < bounds.X : anchor.Y < bounds.Y;
+            });
+            if (before >= 0)
+                fragments.Insert(before, fragment);
+            else
+                fragments.Add(fragment);
+        }
     }
 
     private static IEnumerable<(int Start, int End, bool Complete)> OutlineSegments(string paragraph, SentenceMap.LineSpan[] spans)
@@ -236,6 +268,7 @@ public sealed class SentenceOutline
         public OcrLine First { get; } = first;
         public OcrLine Last { get; } = last;
         public Fragment? Owner { get; set; }
+        public Guid? SelectionId { get; init; }
 
         public void Append(Fragment continuation)
         {
@@ -245,6 +278,6 @@ public sealed class SentenceOutline
             locations.AddRange(continuation.locations);
         }
 
-        public SentenceOutlineEntry ToEntry() => new(id, locations[0].Page, Text, locations.ToArray());
+        public SentenceOutlineEntry ToEntry() => new(id, locations[0].Page, Text, locations.ToArray()) { SelectionId = SelectionId };
     }
 }

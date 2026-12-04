@@ -31,6 +31,9 @@ public sealed record OcrLine(string Text, PageQuad Region, double Score, OcrWord
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public OcrEngine Engine { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? SelectionId { get; init; }
 }
 
 public sealed record PageOcr(OcrLine[] Automatic, OcrLine[] Manual, OcrLine[]? Surya = null, PageRect[]? SuryaCoverage = null)
@@ -43,34 +46,55 @@ public sealed record PageOcr(OcrLine[] Automatic, OcrLine[] Manual, OcrLine[]? S
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public PageRect[]? PendingComparisonRegions { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid[]? ComparedSelections { get; init; }
+
     internal PageOcr WithKoreanComparison(OcrLine[] lines, OcrEngine engine, PageRect? selection, bool pending)
     {
-        PageOcr prior = this;
-        if (pending)
+        if (selection is { } area)
+            return WithRegionOcr(lines, engine, [area], pending);
+
+        PageOcr prior = pending ? this with { Automatic = [], Manual = [], Surya = null, SuryaCoverage = null, ComparedSelections = null } : this;
+        PageOcr result = engine == OcrEngine.Surya ? prior.WithSurya(lines, null) : prior with { Automatic = lines };
+        return result with { ComparisonPending = pending, PendingComparisonRegions = null };
+    }
+
+    internal PageOcr WithRegionOcr(OcrLine[] lines, OcrEngine engine, IReadOnlyList<PageRect> areas, bool? comparisonPending,
+        Guid? selectionId = null)
+    {
+        PageOcr prior = comparisonPending == true ? this with
         {
-            prior = selection is { } region ? this with
-            {
-                Automatic = KeepOutside(Automatic, region),
-                Manual = KeepOutside(Manual, region),
-                Surya = Surya is null ? null : KeepOutside(Surya, region)
-            } : this with { Automatic = [], Manual = [], Surya = null, SuryaCoverage = null };
-        }
+            Automatic = KeepOutside(Automatic, areas),
+            Manual = KeepOutside(Manual, areas),
+            Surya = Surya is null ? null : KeepOutside(Surya, areas)
+        } : this;
 
-        PageOcr result = engine == OcrEngine.Surya ? prior.WithSurya(lines, selection) :
-            selection is null ? prior with { Automatic = lines } : prior.WithSelection(lines);
-        if (selection is not { } area)
-            return result with { ComparisonPending = pending, PendingComparisonRegions = null };
-
-        PageRect[] otherRegions = (PendingComparisonRegions ?? []).Where(region => area.Intersect(region).Area < region.Area * .99).ToArray();
-        return result with { PendingComparisonRegions = pending ? [.. otherRegions, area] : otherRegions.Length == 0 ? null : otherRegions };
+        PageOcr result = engine == OcrEngine.Surya ? prior.WithSuryaRegions(lines, areas) : prior.WithPaddleRegions(lines, areas);
+        if (engine == OcrEngine.Surya && selectionId is { } id && result.ComparedSelections?.Contains(id) != true)
+            result = result with { ComparedSelections = [.. result.ComparedSelections ?? [], id] };
+        if (comparisonPending is not { } pending)
+            return result;
+        PageRect[] otherRegions = (PendingComparisonRegions ?? [])
+            .Where(region => !areas.Any(area => Covers(area, region, .99))).ToArray();
+        return result with { PendingComparisonRegions = pending ? [.. otherRegions, .. areas] : otherRegions.Length == 0 ? null : otherRegions };
     }
 
     public PageOcr WithSelection(IEnumerable<OcrLine> lines, PageRect? selection = null)
     {
         var newer = lines.Select(line => line with { IsManual = true }).ToArray();
         if (selection is { } area && newer.Length > 0)
-            return this with { Automatic = KeepOutside(Automatic, area), Manual = [.. KeepOutside(Manual, area), .. newer] };
+            return WithPaddleRegions(newer, [area]);
         return this with { Manual = [.. Manual.Where(old => !newer.Any(line => Covers(line, old))), .. newer] };
+    }
+
+    private PageOcr WithPaddleRegions(OcrLine[] lines, IReadOnlyList<PageRect> areas)
+    {
+        PageRect[] readAreas = areas.Where(area => lines.Any(line => area.Intersect(line.Region.Bounds).Area > 0)).ToArray();
+        return this with
+        {
+            Automatic = KeepOutside(Automatic, readAreas),
+            Manual = [.. KeepOutside(Manual, readAreas), .. lines.Select(line => line with { IsManual = true })]
+        };
     }
 
     internal IReadOnlyList<OcrLine> PrimaryLines() =>
@@ -97,27 +121,33 @@ public sealed record PageOcr(OcrLine[] Automatic, OcrLine[] Manual, OcrLine[]? S
 
     public PageOcr WithSurya(OcrLine[] lines, PageRect? selection)
     {
-        lines = [.. lines.Select(line => line with { Engine = OcrEngine.Surya })];
-        if (selection is not { } area)
-            return this with { Surya = lines, SuryaCoverage = null };
-
-        OcrLine[] kept = KeepOutside(Surya ?? [], area);
-        PageRect[]? coverage = Surya switch
+        return selection is { } area ? WithSuryaRegions(lines, [area]) : this with
         {
-            null => [area],
-            _ when SuryaCoverage is null => null,
-            _ when SuryaCoverage.Any(old => old.Intersect(area).Area >= area.Area * .99) => SuryaCoverage,
-            _ => [.. SuryaCoverage.Where(old => old.Intersect(area).Area < old.Area * .99), area]
+            Surya = [.. lines.Select(line => line with { Engine = OcrEngine.Surya })], SuryaCoverage = null, ComparedSelections = null
         };
-        return this with { Surya = [.. kept, .. lines], SuryaCoverage = coverage };
     }
 
-    private static OcrLine[] KeepOutside(OcrLine[] previous, PageRect region) =>
-        [.. previous.SelectMany(line => OcrComparison.OutsideSelection(line, region))];
-
-    private static bool Covers(OcrLine replacement, OcrLine old)
+    private PageOcr WithSuryaRegions(OcrLine[] lines, IReadOnlyList<PageRect> areas)
     {
-        PageRect region = old.Region.Bounds;
-        return region.Area > 0 && replacement.Region.Bounds.Intersect(region).Area >= region.Area * .72;
+        IReadOnlyList<PageRect>? coverage = Surya is null ? [] : SuryaCoverage;
+        if (coverage is not null)
+            foreach (PageRect area in areas)
+            {
+                if (!coverage.Any(old => Covers(old, area, .99)))
+                    coverage = [.. coverage.Where(old => !Covers(area, old, .99)), area];
+            }
+        return this with
+        {
+            Surya = [.. KeepOutside(Surya ?? [], areas), .. lines.Select(line => line with { Engine = OcrEngine.Surya })],
+            SuryaCoverage = coverage?.ToArray()
+        };
     }
+
+    private static OcrLine[] KeepOutside(OcrLine[] previous, IReadOnlyList<PageRect> areas) =>
+        areas.Aggregate(previous, (lines, area) => [.. lines.SelectMany(line => OcrComparison.OutsideSelection(line, area))]);
+
+    private static bool Covers(OcrLine replacement, OcrLine old) => Covers(replacement.Region.Bounds, old.Region.Bounds, .72);
+
+    private static bool Covers(PageRect outer, PageRect inner, double fraction) =>
+        inner.Area > 0 && outer.Intersect(inner).Area >= inner.Area * fraction;
 }

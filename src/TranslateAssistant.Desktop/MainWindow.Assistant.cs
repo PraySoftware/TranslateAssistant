@@ -10,52 +10,45 @@ namespace TranslateAssistant.Desktop;
 
 public sealed partial class MainWindow
 {
-    private Control MakeAssistantActions(DocumentSession owner, SentenceOutlineEntry entry, OcrComparison comparison,
-        TextBox original, TextBox translation)
+    private Button MakeAssistantAction(DocumentSession owner, SentenceOutlineEntry entry, OcrComparison comparison,
+        TextBox original, TextBox translation, AssistantTask task)
     {
-        var actions = new WrapPanel();
-        Add("辅助判断", AssistantTask.OcrReview);
-        Add("辅助翻译", AssistantTask.Translation);
-        return actions;
-
-        void Add(string label, AssistantTask task)
+        bool review = task == AssistantTask.OcrReview;
+        var button = new Button
         {
-            var button = new Button
+            Content = review ? "辅助判断" : "辅助翻译", Classes = { "quiet", "outlineAssistant" },
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
+        };
+        ToolTip.SetTip(button, review ? "用 DeepSeek 核对选区和两份 OCR 结果" : "用 DeepSeek 为选定原文提供译文候选");
+        button.Click += async (_, _) =>
+        {
+            if (!ReferenceEquals(session, owner) || busyWithFile || closing)
+                return;
+            string source = review ? entry.Text : (original.SelectedText is { Length: > 0 } selected ? selected : original.Text ?? "").Trim();
+            string? unavailable = review && comparison.Agreement == OcrAgreement.Unchecked
+                ? "请先完成 PaddleOCR 和 Surya 比对，再发起判断。" : !review && source.Length == 0 ? "请先选定待翻译的原文。" : null;
+            var start = AssistantConversation.Start(entry.Id, task, source, review ? comparison.PaddleText : "",
+                review ? comparison.SuryaText : "", review ? "" : settings.AssistantTargetLanguage,
+                review ? settings.AssistantReviewInstructions : settings.AssistantTranslationInstructions,
+                review ? EntryImageLocations(owner, entry) : []);
+            string apiKey = string.IsNullOrWhiteSpace(deepSeekKey) ? Environment.GetEnvironmentVariable("DEEPSEEK_API_KEY") ?? "" : deepSeekKey;
+            var dialog = new AssistantWindow(owner, start, apiKey, unavailable,
+                (conversation, token) => CaptureAssistantImages(owner.Document, conversation.ImageLocations, token));
+            string? result = await dialog.ShowDialog<string?>(this);
+            if (ReferenceEquals(session, owner))
             {
-                Content = label, Classes = { "secondary" }, FontSize = 11,
-                Padding = new Thickness(8, 4), Margin = new Thickness(0, 0, 6, 0)
-            };
-            button.Click += async (_, _) =>
-            {
-                if (!ReferenceEquals(session, owner) || busyWithFile || closing)
-                    return;
-                bool review = task == AssistantTask.OcrReview;
-                string source = review ? entry.Text : (original.SelectedText is { Length: > 0 } selected ? selected : original.Text ?? "").Trim();
-                string? unavailable = review && comparison.Agreement == OcrAgreement.Unchecked
-                    ? "请先完成 PaddleOCR 和 Surya 比对，再发起判断。" : !review && source.Length == 0 ? "请先选定待翻译的原文。" : null;
-                var start = AssistantConversation.Start(entry.Id, task, source, review ? comparison.PaddleText : "",
-                    review ? comparison.SuryaText : "", review ? "" : settings.AssistantTargetLanguage,
-                    review ? settings.AssistantReviewInstructions : settings.AssistantTranslationInstructions,
-                    review ? EntryImageLocations(owner, entry) : []);
-                string apiKey = string.IsNullOrWhiteSpace(deepSeekKey) ? Environment.GetEnvironmentVariable("DEEPSEEK_API_KEY") ?? "" : deepSeekKey;
-                var dialog = new AssistantWindow(owner, start, apiKey, unavailable,
-                    (conversation, token) => CaptureAssistantImages(owner.Document, conversation.ImageLocations, token));
-                string? result = await dialog.ShowDialog<string?>(this);
-                if (ReferenceEquals(session, owner))
+                if (result is not null && selectedSentenceId == entry.Id)
                 {
-                    if (result is not null && selectedSentenceId == entry.Id)
-                    {
-                        TextBox target = review ? sentenceInput ?? original : translationInput ?? translation;
-                        target.Text = result;
-                        target.Focus();
-                        target.CaretIndex = result.Length;
-                        StatusText.Text = review ? "候选已填入原文，请确认" : "候选已填入译文，请确认";
-                    }
-                    SetControls();
+                    TextBox target = review ? sentenceInput ?? original : translationInput ?? translation;
+                    target.Text = result;
+                    target.Focus();
+                    target.CaretIndex = result.Length;
+                    StatusText.Text = review ? "候选已填入原文，请确认" : "候选已填入译文，请确认";
                 }
-            };
-            actions.Children.Add(button);
-        }
+                SetControls();
+            }
+        };
+        return button;
     }
 
     private static IReadOnlyList<SentenceLocation> EntryImageLocations(DocumentSession owner, SentenceOutlineEntry entry) =>

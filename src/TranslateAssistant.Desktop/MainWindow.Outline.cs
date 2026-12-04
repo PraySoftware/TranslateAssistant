@@ -6,6 +6,7 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using TranslateAssistant.Core.Assistant;
 using TranslateAssistant.Core;
 using TranslateAssistant.Core.Ocr;
 using TranslateAssistant.Core.Projects;
@@ -229,12 +230,20 @@ public sealed partial class MainWindow
             if (showSurya)
                 readings.Children.Add(EngineReading("Surya", comparison.SuryaText, characters.Surya,
                     missing, FillOriginal, out suryaSpacing));
+            var comparisonHeader = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 6 };
+            comparisonHeader.Children.Add(new TextBlock
+            {
+                Text = "点击结果填入原文", Classes = { "outlineMeta" }, VerticalAlignment = VerticalAlignment.Center
+            });
+            var review = MakeAssistantAction(owner, entry, comparison, original, translation, AssistantTask.OcrReview);
+            Grid.SetColumn(review, 1);
+            comparisonHeader.Children.Add(review);
             var comparisonPanel = new StackPanel
             {
                 Spacing = 4,
                 Children =
                 {
-                    new TextBlock { Text = "点击结果填入原文", Classes = { "outlineMeta" } },
+                    comparisonHeader,
                     new Border { Classes = { "outlineReadings" }, Child = readings }
                 }
             };
@@ -243,8 +252,8 @@ public sealed partial class MainWindow
             editor.Children.Add(comparisonPanel);
         }
         editor.Children.Add(EditorField("原文", original, copy, confirmOriginal));
-        editor.Children.Add(EditorField("译文", translation, confirmTranslation));
-        editor.Children.Add(MakeAssistantActions(owner, entry, comparison, original, translation));
+        editor.Children.Add(EditorField("译文", translation,
+            MakeAssistantAction(owner, entry, comparison, original, translation, AssistantTask.Translation), confirmTranslation));
         editor.Children.Add(MakeOutlineReviewActions(owner, entry, edit));
 
         original.TextChanging += (_, _) => UpdateDraft();

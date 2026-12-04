@@ -169,15 +169,12 @@
       <Setter Property="Foreground" Value="{StaticResource ReaderMuted}" />
       <Setter Property="FontSize" Value="11" />
     </Style>
-    <Style Selector="TextBox.outlineInput">
-      <Setter Property="Background" Value="White" />
-      <Setter Property="Foreground" Value="{StaticResource ReaderInk}" />
-      <Setter Property="BorderBrush" Value="{StaticResource ReaderInputBorder}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="7" />
-    </Style>
-    <Style Selector="TextBox.outlineInput:focus /template/ Border#PART_BorderElement">
-      <Setter Property="BorderBrush" Value="{StaticResource ReaderAccent}" />
+    <Style Selector="Button.outlineAssistant">
+      <Setter Property="Foreground" Value="{StaticResource ReaderAccent}" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Padding" Value="8,4" />
+      <Setter Property="CornerRadius" Value="6" />
     </Style>
   </Window.Styles>
 

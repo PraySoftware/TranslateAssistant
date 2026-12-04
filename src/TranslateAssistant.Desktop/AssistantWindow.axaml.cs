@@ -22,6 +22,7 @@ public sealed partial class AssistantWindow : Window
     private AssistantConversation current = null!;
     private CancellationTokenSource? request;
     private bool selectingHistory;
+    private bool initialAttempted;
     private bool closed;
 
     public AssistantWindow() => InitializeComponent();
@@ -38,6 +39,7 @@ public sealed partial class AssistantWindow : Window
         Title = Heading.Text = startingPoint.Task == AssistantTask.OcrReview ? "辅助判断" : "辅助翻译";
         RefreshHistory(preferLatest: true);
         ShowConversation();
+        Opened += async (_, _) => await StartIfNewAsync();
     }
 
     private void RefreshHistory(bool preferLatest = false)
@@ -53,6 +55,7 @@ public sealed partial class AssistantWindow : Window
         }
 
         selectingHistory = true;
+        History.IsVisible = history.Count > 0;
         History.ItemsSource = new[] { "新对话" }.Concat(history.Select(chat =>
             $"{chat.UpdatedAt.ToLocalTime():MM-dd HH:mm} · {Compact(chat.Source)}")).ToArray();
         History.SelectedIndex = history.ToList().FindIndex(item => item.Id == current.Id) + 1;
@@ -61,26 +64,31 @@ public sealed partial class AssistantWindow : Window
         static string Compact(string text) => text.Length <= 22 ? text : text[..22] + "…";
     }
 
-    private void HistoryChanged(object? sender, SelectionChangedEventArgs e)
+    private async void HistoryChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (selectingHistory || History.SelectedIndex < 0)
             return;
         current = History.SelectedIndex == 0 ? startingPoint with { Id = Guid.NewGuid() } : history[History.SelectedIndex - 1];
+        initialAttempted = false;
         Question.Text = null;
         ShowConversation();
+        await StartIfNewAsync();
     }
+
+    private Task StartIfNewAsync() => current.Turns.Count == 0 ? SendAsync() : Task.CompletedTask;
 
     private void ShowConversation()
     {
         bool review = current.Task == AssistantTask.OcrReview;
+        SourceLabel.Text = review ? "OCR 比对" : $"原文 · 译为{current.TargetLanguage}";
         SourceText.Text = review ? $"PaddleOCR：{DisplayReading(current.Paddle)}\nSurya：{DisplayReading(current.Surya)}" :
-            $"译为{current.TargetLanguage}\n{current.Source}";
+            current.Source;
         ChatTurns.Children.Clear();
         foreach (AssistantTurn turn in current.Turns)
         {
             ChatTurns.Children.Add(new Border
             {
-                Background = Brush.Parse("#F1ECFA"), CornerRadius = new CornerRadius(9), Padding = new Thickness(10, 8),
+                Classes = { "assistantQuestion" },
                 HorizontalAlignment = HorizontalAlignment.Right, MaxWidth = 450,
                 Child = new SelectableTextBlock { Text = turn.Question, TextWrapping = TextWrapping.Wrap }
             });
@@ -109,15 +117,14 @@ public sealed partial class AssistantWindow : Window
         apply.Click += (_, _) => Close(option.Text);
         return new Border
         {
-            BorderBrush = Brush.Parse("#E7E2EE"), BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(9), Padding = new Thickness(10),
+            Classes = { "assistantOption" },
             Child = new StackPanel
             {
                 Spacing = 7,
                 Children =
                 {
                     new SelectableTextBlock { Text = option.Text, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold },
-                    new SelectableTextBlock { Text = option.Explanation, TextWrapping = TextWrapping.Wrap, Foreground = Brush.Parse("#63596D") },
+                    new SelectableTextBlock { Text = option.Explanation, Classes = { "assistantExplanation" }, TextWrapping = TextWrapping.Wrap },
                     apply
                 }
             }
@@ -130,11 +137,14 @@ public sealed partial class AssistantWindow : Window
     private void SetControls()
     {
         bool busy = request is not null;
+        bool available = GetAvailability() is null;
+        bool hasReplies = current.Turns.Count > 0;
         History.IsEnabled = Question.IsEnabled = !busy;
-        Send.IsEnabled = !busy && GetAvailability() is null;
-        Send.Content = current.Turns.Count > 0 ? "发送追问" :
-            current.Task == AssistantTask.OcrReview ? "开始判断" : "开始翻译";
-        CancelRequest.IsVisible = busy;
+        Composer.IsVisible = !busy && available && (hasReplies || initialAttempted);
+        Question.IsVisible = hasReplies;
+        Send.IsEnabled = !busy && available;
+        Send.Content = hasReplies ? "发送追问" : "重试";
+        CancelRequest.IsVisible = RequestProgress.IsVisible = busy;
     }
 
     private async void SendClicked(object? sender, RoutedEventArgs e) => await SendAsync();
@@ -158,8 +168,10 @@ public sealed partial class AssistantWindow : Window
         AssistantConversation sent = current;
         using var job = CancellationTokenSource.CreateLinkedTokenSource(owner.Lifetime);
         request = job;
+        initialAttempted = true;
         SetControls();
-        Status.Text = "正在等待 DeepSeek 回复…";
+        Status.Text = sent.Turns.Count > 0 ? "正在等待 DeepSeek 回复…" :
+            sent.Task == AssistantTask.OcrReview ? "DeepSeek 正在核对选区和 OCR 结果…" : "DeepSeek 正在生成译文候选…";
         try
         {
             AssistantImage[] images = sent.Task == AssistantTask.OcrReview ? await capture(sent, job.Token) : [];

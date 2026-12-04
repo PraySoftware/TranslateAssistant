@@ -10,10 +10,10 @@ namespace TranslateAssistant.Desktop;
 
 public sealed partial class MainWindow
 {
-    private static readonly IBrush MutedText = new SolidColorBrush(Color.Parse("#746B85"));
-    private static readonly IBrush AnnotationBackground = new SolidColorBrush(Color.Parse("#FAF9FC"));
-    private static readonly IBrush AnnotationIconBackground = new SolidColorBrush(Color.Parse("#EEE7FA"));
-    private static readonly IBrush AnnotationIconForeground = new SolidColorBrush(Color.Parse("#6749A5"));
+    private static IBrush MutedText => App.Brush("ReaderMuted");
+    private static IBrush AnnotationBackground => App.Brush("ReaderInset");
+    private static IBrush AnnotationIconBackground => App.Brush("ReaderSelected");
+    private static IBrush AnnotationIconForeground => App.Brush("ReaderAccent");
 
     private async void AddOrEditText(PagePoint point) => await EditText(point, PageCanvas.FindText(point));
 

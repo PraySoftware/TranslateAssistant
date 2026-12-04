@@ -10,7 +10,8 @@ public sealed class AppSettingsStore(string? path = null)
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
-        Converters = { new JsonStringEnumConverter<DictionaryLanguage>(JsonNamingPolicy.CamelCase) }
+        Converters = { new JsonStringEnumConverter<DictionaryLanguage>(JsonNamingPolicy.CamelCase),
+            new JsonStringEnumConverter<AppAppearance>(JsonNamingPolicy.CamelCase) }
     };
 
     private readonly string? settingsPath = path is null ? DefaultPath() : Path.GetFullPath(path);
@@ -41,6 +42,8 @@ public sealed class AppSettingsStore(string? path = null)
                     { ValueKind: JsonValueKind.String } path ? path.GetString() : null,
                 UseDefaultOcrStorage = Boolean(nameof(AppSettings.UseDefaultOcrStorage), Defaults.UseDefaultOcrStorage),
                 DictionaryLanguage = ReadLanguage(values.GetValueOrDefault(nameof(AppSettings.DictionaryLanguage))),
+                Appearance = Enum.TryParse(ReadText(nameof(AppSettings.Appearance), ""), true, out AppAppearance appearance)
+                    ? appearance : Defaults.Appearance,
                 FitPageOnOpen = Boolean(nameof(AppSettings.FitPageOnOpen), Defaults.FitPageOnOpen),
                 ShowInspectorOnOpen = Boolean(nameof(AppSettings.ShowInspectorOnOpen), Defaults.ShowInspectorOnOpen),
                 ShowOcrBounds = Boolean(nameof(AppSettings.ShowOcrBounds), false),
@@ -101,6 +104,7 @@ public sealed class AppSettingsStore(string? path = null)
         SelectionOcrDpi = settings.SelectionOcrDpi is 300 or 600 ? settings.SelectionOcrDpi : Defaults.SelectionOcrDpi,
         OcrDataDirectory = settings.OcrDataDirectory is { } directory && Path.IsPathFullyQualified(directory) &&
             !directory.Contains('\0') ? directory : null,
+        Appearance = Enum.IsDefined(settings.Appearance) ? settings.Appearance : Defaults.Appearance,
         DictionaryLanguage = Enum.IsDefined(settings.DictionaryLanguage) ? settings.DictionaryLanguage : Defaults.DictionaryLanguage,
         AssistantTargetLanguage = WithDefault(settings.AssistantTargetLanguage, Defaults.AssistantTargetLanguage),
         AssistantReviewInstructions = WithDefault(settings.AssistantReviewInstructions, Defaults.AssistantReviewInstructions),

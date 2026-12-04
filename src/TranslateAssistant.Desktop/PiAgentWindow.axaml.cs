@@ -54,9 +54,10 @@ public sealed partial class PiAgentWindow : Window
         Title = $"Pi Agent · {owner.State.OriginalName}";
         foreach (AssistantTurn saved in conversation.Turns)
         {
-            var turn = AddTurn(saved.Question);
+            var turn = AddTurn(saved.Question, saved.Attachments);
             turn.Answer.Children.Add(RenderAnswer(saved.Reply.Answer));
         }
+        InitializeRunControls();
         Draft.TextChanged += (_, _) => UpdateComposer();
         AddHandler(KeyDownEvent, SendShortcut, RoutingStrategies.Tunnel);
         Activated += (_, _) => UpdateComposer();
@@ -123,14 +124,19 @@ public sealed partial class PiAgentWindow : Window
         bool missingKey = string.IsNullOrWhiteSpace(apiKey());
         string scope = $"第 {owner.State.CurrentPage + 1} 页 / 共 {owner.Document.PageCount} 页";
         ProjectContext.Text = $"{owner.State.OriginalName}  ·  {scope}";
-        DraftContext.Text = $"DeepSeek Flash  ·  译为{conversation.TargetLanguage}";
+        RunControls.IsEnabled = !busy && !addingAttachments;
+        ScopePicker.IsEnabled = AccessPicker.SelectedIndex != (int)AgentAccess.Conversation;
+        bool imageConflict = ModelPicker.SelectedIndex == 1 && attachments.Any(item => item.Data is not null);
+        AttachmentMessage.Text = imageConflict ? "V4 Pro 仅支持文本。切换 Flash 或移除图像附件。" : attachmentNotice;
+        AttachmentMessage.IsVisible = !string.IsNullOrEmpty(AttachmentMessage.Text);
+        AttachmentChips.IsEnabled = !busy && !addingAttachments;
         SendHint.Text = Mac ? "⌘+Enter 发送" : "Ctrl+Enter 发送";
         SendHint.IsVisible = !busy;
         Welcome.IsVisible = ConversationTurns.Children.Count == 0;
         ConversationTurns.IsVisible = !Welcome.IsVisible;
         Draft.IsEnabled = !busy;
         SendButton.IsVisible = !busy;
-        SendButton.IsEnabled = !busy && !missingKey && choices.Count == 0 && !string.IsNullOrWhiteSpace(Draft.Text);
+        SendButton.IsEnabled = !busy && !addingAttachments && !imageConflict && !missingKey && choices.Count == 0 && !string.IsNullOrWhiteSpace(Draft.Text);
         StopButton.IsVisible = busy;
         StopButton.IsEnabled = request?.IsCancellationRequested == false;
         StopButton.Content = StopButton.IsEnabled ? "停止" : "正在停止…";
@@ -142,13 +148,16 @@ public sealed partial class PiAgentWindow : Window
 
     private async Task SendAsync()
     {
-        if (closed || request is not null || choices.Count > 0 || Draft.Text?.Trim() is not { Length: > 0 } prompt ||
+        if (closed || !SendButton.IsEnabled || request is not null || choices.Count > 0 || Draft.Text?.Trim() is not { Length: > 0 } prompt ||
             apiKey() is not { } key || string.IsNullOrWhiteSpace(key))
             return;
 
         using var job = CancellationTokenSource.CreateLinkedTokenSource(owner.Lifetime);
         request = job;
-        var turn = currentTurn = AddTurn(prompt);
+        AgentRunOptions options = ReadRunOptions();
+        AgentAttachment[] inputs = [.. attachments];
+        string[] filenames = inputs.Select(item => item.Name).ToArray();
+        var turn = currentTurn = AddTurn(prompt, filenames);
         var clock = Stopwatch.StartNew();
         Draft.Text = "";
         UpdateComposer();
@@ -156,19 +165,30 @@ public sealed partial class PiAgentWindow : Window
         QueueScroll();
         try
         {
-            var snapshot = await Task.Run(() => owner.CreateAgentSnapshot(job.Token), job.Token);
+            var snapshot = await Task.Run(() => owner.CreateAgentSnapshot(job.Token,
+                readProject: options.Access != AgentAccess.Conversation, currentPageOnly: options.Scope == AgentScope.CurrentPage), job.Token);
             job.Token.ThrowIfCancellationRequested();
             if (closed)
                 return;
             turn.SetStatus($"第 {snapshot.CurrentPage} 页 · 等待回复", Muted);
-            var reply = await agent.AskAsync(snapshot, conversation, prompt, key, activity => Enqueue(job, activity), job.Token);
+            var reply = await agent.AskAsync(snapshot, conversation, prompt, key, options, inputs, activity => Enqueue(job, activity), job.Token);
             DrainActivities();
             if (closed)
                 return;
             job.Token.ThrowIfCancellationRequested();
-            AssistantConversation saved = owner.TryAppendAssistantTurn(conversation, new(prompt, new(reply.Answer, [])), job.Token)
+            var savedTurn = new AssistantTurn(prompt, new(reply.Answer, []))
+            {
+                Attachments = filenames.Length > 0 ? filenames : null,
+                Access = options.Access,
+                AgentScopePage = options.Access != AgentAccess.Conversation && options.Scope == AgentScope.CurrentPage
+                    ? snapshot.CurrentPage : null
+            };
+            AssistantConversation saved = owner.TryAppendAssistantTurn(conversation, savedTurn, job.Token)
                 ?? throw new InvalidOperationException("对话已在其他窗口更新。请从历史记录重新打开后继续。");
             conversation = saved;
+            attachments.Clear();
+            attachmentNotice = null;
+            RenderAttachments();
             turn.Finish(clock.Elapsed);
             turn.Answer.Children.Clear();
             turn.Answer.Children.Add(RenderAnswer(reply.Answer));
@@ -260,9 +280,10 @@ public sealed partial class PiAgentWindow : Window
         }, DispatcherPriority.Loaded);
     }
 
-    private TurnCard AddTurn(string prompt)
+    private TurnCard AddTurn(string prompt, IReadOnlyList<string>? filenames = null)
     {
-        var turn = new TurnCard(this, prompt);
+        var turn = new TurnCard(this, filenames is { Count: > 0 }
+            ? prompt + "\n附件 · " + string.Join("、", filenames) : prompt);
         ConversationTurns.Children.Add(turn.Root);
         return turn;
     }
@@ -380,8 +401,8 @@ public sealed partial class PiAgentWindow : Window
         this.TryFindResource(key, out object? value) && value is IBrush brush ? brush : Brushes.Gray;
     private IBrush Muted => BrushResource("ReaderMuted");
     private IBrush Accent => BrushResource("ReaderAccent");
-    private IBrush Success => BrushResource("PiSuccess");
-    private IBrush Error => BrushResource("PiError");
+    private IBrush Success => BrushResource("ReaderSuccess");
+    private IBrush Error => BrushResource("ReaderError");
 
     private sealed record ProposalChoice(AgentProjectEdit Edit, CheckBox Select);
 

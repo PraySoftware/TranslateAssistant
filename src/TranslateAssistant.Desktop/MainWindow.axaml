@@ -4,7 +4,7 @@
         x:Class="TranslateAssistant.Desktop.MainWindow"
         Title="TranslateAssistant" Icon="avares://TranslateAssistant.Desktop/Assets/AppIcon.png"
         Width="1280" Height="840" MinWidth="850" MinHeight="560"
-        WindowStartupLocation="CenterScreen" Background="#F7F7FA" Foreground="{StaticResource ReaderInk}" FontSize="13">
+        WindowStartupLocation="CenterScreen" Background="{DynamicResource ReaderInset}" Foreground="{DynamicResource ReaderInk}" FontSize="13">
   <Window.Resources>
     <StreamGeometry x:Key="DocumentIcon">M5,2 H14 L20,8 V22 H5 Z M13,3.5 V9 H18.5 L13,3.5 Z M8,12 V13.5 H17 V12 Z M8,16 V17.5 H15 V16 Z</StreamGeometry>
     <StreamGeometry x:Key="CursorIcon">M5,2 L20,13 L13,14.5 L16.5,21 L13.8,22 L10.3,15.3 L5,20 Z</StreamGeometry>
@@ -28,7 +28,7 @@
       <Setter Property="Height" Value="61" />
       <Setter Property="Padding" Value="0" />
       <Setter Property="CornerRadius" Value="11" />
-      <Setter Property="Foreground" Value="#615A73" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderMuted}" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
@@ -36,12 +36,12 @@
       <Setter Property="FontSize" Value="11" />
     </Style>
     <Style Selector="ToggleButton.readerTool:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#F1EEF8" />
-      <Setter Property="Foreground" Value="#493879" />
+      <Setter Property="Background" Value="{DynamicResource ReaderHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderSecondaryInk}" />
     </Style>
     <Style Selector="ToggleButton.readerTool:checked /template/ ContentPresenter">
-      <Setter Property="Background" Value="#EAE3FA" />
-      <Setter Property="Foreground" Value="#54399A" />
+      <Setter Property="Background" Value="{DynamicResource ReaderHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderSecondaryInk}" />
     </Style>
     <Style Selector="Button.readerNav">
       <Setter Property="Width" Value="32" />
@@ -51,16 +51,16 @@
       <Setter Property="HorizontalContentAlignment" Value="Center" />
     </Style>
     <Style Selector="Button.readerNav PathIcon">
-      <Setter Property="Foreground" Value="#625476" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderSecondaryInk}" />
     </Style>
     <Style Selector="Button.readerNav:disabled PathIcon">
-      <Setter Property="Foreground" Value="#B6ADBF" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderInputBorder}" />
     </Style>
     <Style Selector="Button.readerNav.active">
-      <Setter Property="Background" Value="{StaticResource ReaderSelected}" />
+      <Setter Property="Background" Value="{DynamicResource ReaderSelected}" />
     </Style>
     <Style Selector="Button.readerNav.active PathIcon">
-      <Setter Property="Foreground" Value="{StaticResource ReaderAccent}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderAccent}" />
     </Style>
     <Style Selector="ListBox.pageNavigator ListBoxItem">
       <Setter Property="Padding" Value="7" />
@@ -69,29 +69,29 @@
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     </Style>
     <Style Selector="ListBox.pageNavigator ListBoxItem:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{StaticResource ReaderHover}" />
+      <Setter Property="Background" Value="{DynamicResource ReaderHover}" />
     </Style>
     <Style Selector="ListBox.pageNavigator ListBoxItem:selected /template/ ContentPresenter">
-      <Setter Property="Background" Value="{StaticResource ReaderSelected}" />
+      <Setter Property="Background" Value="{DynamicResource ReaderSelected}" />
     </Style>
     <Style Selector="TextBlock.pageNavigatorCount">
       <Setter Property="FontSize" Value="11" />
       <Setter Property="LineHeight" Value="14" />
-      <Setter Property="Foreground" Value="{StaticResource ReaderMuted}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderMuted}" />
     </Style>
     <Style Selector="TextBlock.pageNavigatorCount.needsCorrection">
-      <Setter Property="Foreground" Value="#A62639" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderError}" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="ToggleButton.readerTool PathIcon">
-      <Setter Property="Foreground" Value="#615572" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderMuted}" />
     </Style>
     <Style Selector="ToggleButton.readerTool:checked PathIcon">
-      <Setter Property="Foreground" Value="#6545B1" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderAccent}" />
     </Style>
     <Style Selector="TextBlock.readerLabel">
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="{StaticResource ReaderInk}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderInk}" />
       <Setter Property="FontSize" Value="15" />
     </Style>
     <Style Selector="TabItem.inspectorTab">
@@ -101,7 +101,7 @@
       <Setter Property="MinHeight" Value="32" />
       <Setter Property="Height" Value="32" />
       <Setter Property="Margin" Value="0,0,4,0" />
-      <Setter Property="Foreground" Value="{StaticResource ReaderMuted}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderMuted}" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Template">
         <ControlTemplate>
@@ -113,14 +113,14 @@
       </Setter>
     </Style>
     <Style Selector="TabItem.inspectorTab:pointerover">
-      <Setter Property="Background" Value="{StaticResource ReaderHover}" />
+      <Setter Property="Background" Value="{DynamicResource ReaderHover}" />
     </Style>
     <Style Selector="TabItem.inspectorTab:selected">
-      <Setter Property="Foreground" Value="{StaticResource ReaderAccent}" />
-      <Setter Property="Background" Value="{StaticResource ReaderSelected}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderAccent}" />
+      <Setter Property="Background" Value="{DynamicResource ReaderSelected}" />
     </Style>
     <Style Selector="Border.outlineRow">
-      <Setter Property="BorderBrush" Value="{StaticResource ReaderDivider}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderDivider}" />
       <Setter Property="BorderThickness" Value="0,0,0,1" />
       <Setter Property="Background" Value="Transparent" />
     </Style>
@@ -131,52 +131,52 @@
       <Setter Property="Background" Value="Transparent" />
     </Style>
     <Style Selector="Border.outlineHeading:pointerover">
-      <Setter Property="Background" Value="{StaticResource ReaderHover}" />
+      <Setter Property="Background" Value="{DynamicResource ReaderHover}" />
     </Style>
     <Style Selector="Border.outlineRow.assistantContext Border.outlineHeading">
-      <Setter Property="Background" Value="#E9F5F0" />
-      <Setter Property="BorderBrush" Value="#267763" />
+      <Setter Property="Background" Value="{DynamicResource ReaderSuccessFill}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderSuccess}" />
     </Style>
     <Style Selector="Border.outlineRow.active Border.outlineHeading">
-      <Setter Property="Background" Value="{StaticResource ReaderSelected}" />
-      <Setter Property="BorderBrush" Value="{StaticResource ReaderAccent}" />
+      <Setter Property="Background" Value="{DynamicResource ReaderSelected}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderAccent}" />
     </Style>
     <Style Selector="Button.outlineLocate:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
     </Style>
     <Style Selector="Button.outlineToggle">
-      <Setter Property="Foreground" Value="{StaticResource ReaderMuted}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderMuted}" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="Padding" Value="0" />
       <Setter Property="Width" Value="29" />
       <Setter Property="Height" Value="29" />
     </Style>
     <Style Selector="Button.outlineToggle PathIcon">
-      <Setter Property="Foreground" Value="{StaticResource ReaderMuted}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderMuted}" />
     </Style>
     <Style Selector="Border.outlineRow.active Button.outlineToggle PathIcon">
-      <Setter Property="Foreground" Value="{StaticResource ReaderAccent}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderAccent}" />
     </Style>
     <Style Selector="Border.inspectorHeading">
-      <Setter Property="BorderBrush" Value="{StaticResource ReaderDivider}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderDivider}" />
       <Setter Property="BorderThickness" Value="0,0,0,1" />
       <Setter Property="Padding" Value="6,1,4,7" />
     </Style>
     <Style Selector="Border.outlineEditor">
-      <Setter Property="Background" Value="{StaticResource ReaderInset}" />
+      <Setter Property="Background" Value="{DynamicResource ReaderInset}" />
       <Setter Property="CornerRadius" Value="8" />
       <Setter Property="Margin" Value="8,7,8,10" />
       <Setter Property="Padding" Value="10" />
     </Style>
     <Style Selector="Border.outlineReadings">
-      <Setter Property="Background" Value="White" />
-      <Setter Property="BorderBrush" Value="{StaticResource ReaderDivider}" />
+      <Setter Property="Background" Value="{DynamicResource ReaderSurface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderDivider}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="7" />
       <Setter Property="Padding" Value="2" />
     </Style>
     <Style Selector="ProgressBar.startupProgress">
-      <Setter Property="Foreground" Value="{StaticResource ReaderAccent}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderAccent}" />
       <Setter Property="Height" Value="3" />
     </Style>
     <Style Selector="Button.outlineReading">
@@ -187,17 +187,17 @@
     <Style Selector="Border.outlineReadingRule">
       <Setter Property="Height" Value="1" />
       <Setter Property="Margin" Value="6,0" />
-      <Setter Property="Background" Value="{StaticResource ReaderDivider}" />
+      <Setter Property="Background" Value="{DynamicResource ReaderDivider}" />
     </Style>
     <Style Selector="TextBlock.outlineField, TextBlock.outlineSummary">
-      <Setter Property="Foreground" Value="{StaticResource ReaderInk}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderInk}" />
     </Style>
     <Style Selector="TextBlock.outlineMeta, TextBlock.outlineEngine">
-      <Setter Property="Foreground" Value="{StaticResource ReaderMuted}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderMuted}" />
       <Setter Property="FontSize" Value="11" />
     </Style>
     <Style Selector="Button.outlineAssistant">
-      <Setter Property="Foreground" Value="{StaticResource ReaderAccent}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderAccent}" />
       <Setter Property="FontSize" Value="11" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Padding" Value="8,4" />
@@ -207,35 +207,49 @@
 
   <Grid>
   <Grid Name="ReaderWorkspace" RowDefinitions="62,*,36" IsVisible="False">
-    <Border Background="#FFFFFF" BorderBrush="{StaticResource ReaderDivider}" BorderThickness="0,0,0,1" Padding="18,0">
+    <Border Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1" Padding="18,0">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="11" VerticalAlignment="Center">
           <Image Source="avares://TranslateAssistant.Desktop/Assets/AppIcon.png" Width="38" Height="38" />
           <Grid Grid.Column="1" RowDefinitions="Auto,Auto" RowSpacing="1" VerticalAlignment="Center">
             <TextBlock Name="DocumentName" TextTrimming="CharacterEllipsis" FontSize="15"
-                       FontWeight="SemiBold" Foreground="{StaticResource ReaderInk}" />
-            <TextBlock Grid.Row="1" Name="DocumentStatus" Foreground="{StaticResource ReaderMuted}" FontSize="11"
+                       FontWeight="SemiBold" Foreground="{DynamicResource ReaderInk}" />
+            <TextBlock Grid.Row="1" Name="DocumentStatus" Foreground="{DynamicResource ReaderMuted}" FontSize="11"
                        TextTrimming="CharacterEllipsis" />
           </Grid>
         </Grid>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <Button Name="OpenFileButton" Classes="secondary" Content="打开" Click="OpenFileClicked" ToolTip.Tip="打开 PDF 或工程" />
-          <Button Name="SaveAsButton" Classes="quiet" Content="另存为" Click="SaveAsClicked" />
-          <Button Name="SaveButton" Classes="primary" Content="保存工程" Click="SaveClicked" />
-          <Button Name="ExportTranslationButton" Classes="quiet" Content="导出译文" Click="ExportTranslationClicked"
-                  ToolTip.Tip="按文档顺序导出已确认的译文为 TXT" />
-          <Button Name="GitSyncButton" Classes="quiet" Content="Git 同步" Click="GitSyncClicked" />
-          <Button Name="AssistantHubButton" Classes="quiet" Content="AI 对话" Click="AssistantHubClicked" />
-          <Button Name="ReaderLayersButton" Classes="quiet" Content="视图">
-            <Button.Flyout>
-              <MenuFlyout>
-                <MenuItem Name="OcrLayerMenu" Header="显示 OCR 边界框" Click="OcrLayerClicked" />
-                <MenuItem Name="TranslationLayerMenu" Header="悬停显示译文" Click="TranslationLayerClicked" />
-              </MenuFlyout>
-            </Button.Flyout>
-          </Button>
-          <Border Width="1" Background="#E8E2EE" Height="22" Margin="4,0" />
-          <Button Name="SettingsButton" Classes="quiet" Content="设置" Click="SettingsClicked" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Menu Background="Transparent" VerticalAlignment="Center" AutomationProperties.Name="主菜单">
+            <MenuItem Header="文件">
+              <MenuItem Name="OpenFileButton" Header="打开 PDF 或工程…" Click="OpenFileClicked" />
+              <Separator />
+              <MenuItem Name="SaveButton" Header="保存工程" Click="SaveClicked" />
+              <MenuItem Name="SaveAsButton" Header="另存为…" Click="SaveAsClicked" />
+              <MenuItem Name="ExportTranslationButton" Header="导出译文…" Click="ExportTranslationClicked" />
+            </MenuItem>
+            <MenuItem Name="ReaderLayersButton" Header="视图">
+              <MenuItem Header="页面导航" Click="TogglePageNavigatorClicked" />
+              <MenuItem Header="适合窗口" Click="FitClicked" />
+              <MenuItem Header="显示或隐藏右侧栏" Click="ToggleInspectorClicked" />
+              <Separator />
+              <MenuItem Name="OcrLayerMenu" Header="显示 OCR 边界框" Click="OcrLayerClicked" />
+              <MenuItem Name="TranslationLayerMenu" Header="悬停显示译文" Click="TranslationLayerClicked" />
+              <Separator />
+              <MenuItem Header="外观">
+                <MenuItem Name="SystemAppearanceMenu" Header="跟随系统" Tag="System" Click="AppearanceClicked" ToggleType="Radio" GroupName="ApplicationAppearance" />
+                <MenuItem Name="LightAppearanceMenu" Header="浅色" Tag="Light" Click="AppearanceClicked" ToggleType="Radio" GroupName="ApplicationAppearance" />
+                <MenuItem Name="DarkAppearanceMenu" Header="深色" Tag="Dark" Click="AppearanceClicked" ToggleType="Radio" GroupName="ApplicationAppearance" />
+              </MenuItem>
+            </MenuItem>
+            <MenuItem Header="工具">
+              <MenuItem Name="PiAgentMenu" Header="Pi Agent" Click="OpenPiAgentClicked" />
+              <MenuItem Name="AssistantHubButton" Header="AI 对话与历史" Click="AssistantHubClicked" />
+              <MenuItem Name="GitSyncButton" Header="Git 工作区" Click="GitSyncClicked" />
+              <Separator />
+              <MenuItem Header="OCR 日志" Click="OcrLogClicked" />
+              <MenuItem Name="SettingsButton" Header="设置…" Click="SettingsClicked" />
+            </MenuItem>
+          </Menu>
           <Button Name="InspectorButton" Classes="quiet readerNav" Click="ToggleInspectorClicked"
                   ToolTip.Tip="隐藏右侧栏" AutomationProperties.Name="显示或隐藏右侧栏">
             <PathIcon Data="{StaticResource PanelIcon}" Width="18" Height="18" />
@@ -245,7 +259,7 @@
     </Border>
 
     <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,*,Auto" RowDefinitions="*,Auto">
-      <Border Grid.RowSpan="2" Name="ToolRail" Background="#FDFCFD" BorderBrush="{StaticResource ReaderDivider}" BorderThickness="0,0,1,0"
+      <Border Grid.RowSpan="2" Name="ToolRail" Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,1,0"
               Width="73" Padding="8,14">
         <StackPanel Spacing="7">
           <ToggleButton Name="BrowseMode" Classes="readerTool" Click="ModeClicked" IsChecked="True"
@@ -269,7 +283,7 @@
               <TextBlock Text="框选查词" HorizontalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
-          <Border Height="1" Margin="7,3" Background="#ECE7F1" />
+          <Border Height="1" Margin="7,3" Background="{DynamicResource ReaderDivider}" />
           <ToggleButton Name="TextMode" Classes="readerTool" Click="ModeClicked"
                         ToolTip.Tip="文本批注 · T" AutomationProperties.Name="文本批注">
             <StackPanel Spacing="5">
@@ -284,7 +298,7 @@
               <TextBlock Text="画笔" HorizontalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
-          <Border Height="1" Margin="7,3" Background="#ECE7F1" />
+          <Border Height="1" Margin="7,3" Background="{DynamicResource ReaderDivider}" />
           <ToggleButton Name="PageNavigatorToggle" Classes="readerTool" Click="TogglePageNavigatorClicked"
                         ToolTip.Tip="显示或隐藏页面导航" AutomationProperties.Name="页面导航">
             <StackPanel Spacing="5">
@@ -295,8 +309,8 @@
         </StackPanel>
       </Border>
 
-      <Border Grid.Column="1" Name="PageNavigatorPanel" Width="196" Background="#FDFCFD" IsVisible="False"
-              BorderBrush="{StaticResource ReaderDivider}" BorderThickness="0,0,1,0">
+      <Border Grid.Column="1" Name="PageNavigatorPanel" Width="196" Background="{DynamicResource ReaderSurface}" IsVisible="False"
+              BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,1,0">
         <Grid RowDefinitions="Auto,*">
           <StackPanel Margin="12,15,12,8" Spacing="8">
             <Grid ColumnDefinitions="*,Auto">
@@ -327,7 +341,7 @@
               <DataTemplate>
                 <Grid ColumnDefinitions="54,*" ColumnSpacing="9" Height="82" AutomationProperties.Name="{Binding Title}">
                   <Border Height="72" CornerRadius="4" Background="White" ClipToBounds="True"
-                          BorderBrush="{StaticResource ReaderDivider}" BorderThickness="1">
+                          BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1">
                     <Image Stretch="Uniform" Loaded="ThumbnailLoaded" Unloaded="ThumbnailUnloaded" DataContextChanged="ThumbnailContextChanged" />
                   </Border>
                   <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
@@ -343,56 +357,56 @@
             </ListBox.ItemTemplate>
           </ListBox>
           <TextBlock Grid.Row="1" Name="PageNavigatorEmpty" IsVisible="False" Text="没有符合筛选的页面"
-                     Foreground="{StaticResource ReaderMuted}" Margin="14,12" TextWrapping="Wrap" IsHitTestVisible="False" />
+                     Foreground="{DynamicResource ReaderMuted}" Margin="14,12" TextWrapping="Wrap" IsHitTestVisible="False" />
         </Grid>
       </Border>
 
-      <Grid Grid.Column="2" Background="#F0EDF4">
+      <Grid Grid.Column="2" Background="{DynamicResource ReaderCanvas}">
         <ScrollViewer Name="PageScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
                       HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                       SizeChanged="PageScrollResized">
           <Border Padding="22">
-            <Border Background="#FFFFFF" BoxShadow="0 5 24 0 #242A1D42" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Border Background="{DynamicResource ReaderSurface}" BoxShadow="0 5 24 0 #242A1D42" HorizontalAlignment="Center" VerticalAlignment="Center">
               <local:PageSurface Name="PageCanvas" Focusable="True" />
             </Border>
           </Border>
         </ScrollViewer>
         <Canvas Name="HoverTranslationCanvas" IsHitTestVisible="False" ClipToBounds="True">
-          <Border Name="HoverTranslationCard" IsVisible="False" MaxWidth="300" Background="White"
-                  BorderBrush="{StaticResource ReaderDivider}" BorderThickness="1" CornerRadius="9" Padding="10,8"
+          <Border Name="HoverTranslationCard" IsVisible="False" MaxWidth="300" Background="{DynamicResource ReaderSurface}"
+                  BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1" CornerRadius="9" Padding="10,8"
                   BoxShadow="0 3 14 0 #302A1D42">
             <TextBlock Name="HoverTranslationText" TextWrapping="Wrap" MaxLines="8" TextTrimming="CharacterEllipsis"
-                       Foreground="{StaticResource ReaderInk}" />
+                       Foreground="{DynamicResource ReaderInk}" />
           </Border>
         </Canvas>
         <StackPanel Name="EmptyState" Width="300" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
-          <Border Width="55" Height="55" Background="#E8DEF9" CornerRadius="16" HorizontalAlignment="Center">
-            <PathIcon Data="{StaticResource DocumentIcon}" Foreground="#6545B1" Width="25" Height="25"
+          <Border Width="55" Height="55" Background="{DynamicResource ReaderSelected}" CornerRadius="16" HorizontalAlignment="Center">
+            <PathIcon Data="{StaticResource DocumentIcon}" Foreground="{DynamicResource ReaderAccent}" Width="25" Height="25"
                       HorizontalAlignment="Center" VerticalAlignment="Center" />
           </Border>
-          <TextBlock Text="打开 PDF 或工程" FontSize="23" FontWeight="SemiBold" Foreground="#292438" TextAlignment="Center" />
+          <TextBlock Text="打开 PDF 或工程" FontSize="23" FontWeight="SemiBold" Foreground="{DynamicResource ReaderInk}" TextAlignment="Center" />
           <Button Classes="primary" Content="选择文件" HorizontalAlignment="Center" Click="OpenFileClicked" />
         </StackPanel>
       </Grid>
 
-        <Border Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Name="ReaderBar" Background="#FDFCFD"
-                BorderBrush="{StaticResource ReaderDivider}" BorderThickness="0,1,0,0" Padding="10,5">
+        <Border Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Name="ReaderBar" Background="{DynamicResource ReaderSurface}"
+                BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,1,0,0" Padding="10,5">
           <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
-            <Border Background="{StaticResource ReaderInset}" BorderBrush="{StaticResource ReaderDivider}" BorderThickness="1"
+            <Border Background="{DynamicResource ReaderInset}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1"
                     CornerRadius="9" Padding="3,1">
               <StackPanel Orientation="Horizontal" Spacing="4">
                 <Button Name="PreviousButton" Classes="quiet readerNav" Click="PreviousClicked" ToolTip.Tip="上一页" AutomationProperties.Name="上一页">
                   <PathIcon Data="{StaticResource BackIcon}" Width="15" Height="15" />
                 </Button>
                 <TextBox Name="PageNumber" Width="43" Height="31" Padding="2" TextAlignment="Center"
-                         BorderBrush="{StaticResource ReaderInputBorder}" CornerRadius="7" KeyDown="PageNumberKeyDown" AutomationProperties.Name="页码" />
-                <TextBlock Name="PageCount" Text="/ 0" Foreground="{StaticResource ReaderMuted}" VerticalAlignment="Center" />
+                         BorderBrush="{DynamicResource ReaderInputBorder}" CornerRadius="7" KeyDown="PageNumberKeyDown" AutomationProperties.Name="页码" />
+                <TextBlock Name="PageCount" Text="/ 0" Foreground="{DynamicResource ReaderMuted}" VerticalAlignment="Center" />
                 <Button Name="NextButton" Classes="quiet readerNav" Click="NextClicked" ToolTip.Tip="下一页" AutomationProperties.Name="下一页">
                   <PathIcon Data="{StaticResource NextIcon}" Width="15" Height="15" />
                 </Button>
               </StackPanel>
             </Border>
-            <Border Background="{StaticResource ReaderInset}" BorderBrush="{StaticResource ReaderDivider}" BorderThickness="1"
+            <Border Background="{DynamicResource ReaderInset}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1"
                     CornerRadius="9" Padding="3,1">
               <StackPanel Orientation="Horizontal" Spacing="3">
                 <Button Name="ZoomOutButton" Classes="quiet readerNav" Content="−" ToolTip.Tip="缩小" Click="ZoomOutClicked" />
@@ -415,13 +429,13 @@
           </StackPanel>
         </Border>
 
-      <Border Grid.Column="3" Grid.RowSpan="2" Name="Inspector" Width="356" Background="#FFFFFF"
-              BorderBrush="#E7E2EE" BorderThickness="1,0,0,0">
+      <Border Grid.Column="3" Grid.RowSpan="2" Name="Inspector" Width="356" Background="{DynamicResource ReaderSurface}"
+              BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1,0,0,0">
         <Grid RowDefinitions="Auto,*">
           <StackPanel Margin="16,17,16,8" Spacing="8">
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
               <TextBlock Text="文字识别" Classes="readerLabel" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="1" Name="OcrPageState" Foreground="{StaticResource ReaderMuted}" FontSize="11" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Name="OcrPageState" Foreground="{DynamicResource ReaderMuted}" FontSize="11" VerticalAlignment="Center" />
               <Button Grid.Column="2" Classes="quiet" Padding="8,3" FontSize="11" Content="日志"
                       AutomationProperties.Name="查看 OCR 日志" ToolTip.Tip="查看 OCR 日志" Click="OcrLogClicked" />
             </Grid>
@@ -433,20 +447,20 @@
               <Button Name="CancelOcrButton" Grid.ColumnSpan="2" Classes="secondary" Content="停止识别" Click="CancelOcrClicked"
                       HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="False" />
             </Grid>
-            <ProgressBar Name="OcrProgress" Foreground="#6545B1" Height="4" IsVisible="False" />
+            <ProgressBar Name="OcrProgress" Foreground="{DynamicResource ReaderAccent}" Height="4" IsVisible="False" />
             <StackPanel Name="OcrPassDetails" IsVisible="False" Spacing="3">
-              <TextBlock Name="PaddlePassText" Foreground="{StaticResource ReaderMuted}" FontSize="11" TextWrapping="Wrap" MaxLines="2" />
-              <TextBlock Name="SuryaPassText" Foreground="{StaticResource ReaderMuted}" FontSize="11" TextWrapping="Wrap" MaxLines="2" />
+              <TextBlock Name="PaddlePassText" Foreground="{DynamicResource ReaderMuted}" FontSize="11" TextWrapping="Wrap" MaxLines="2" />
+              <TextBlock Name="SuryaPassText" Foreground="{DynamicResource ReaderMuted}" FontSize="11" TextWrapping="Wrap" MaxLines="2" />
             </StackPanel>
-            <Border Name="RegionResult" IsVisible="False" Background="#F7F4FC" CornerRadius="11" Padding="12">
+            <Border Name="RegionResult" IsVisible="False" Background="{DynamicResource ReaderInset}" CornerRadius="11" Padding="12">
               <StackPanel Spacing="8">
                 <Grid ColumnDefinitions="*,Auto">
-                  <TextBlock Text="框选结果" FontSize="12" FontWeight="SemiBold" Foreground="#503B7C" VerticalAlignment="Center" />
+                  <TextBlock Text="框选结果" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ReaderSecondaryInk}" VerticalAlignment="Center" />
                   <Button Grid.Column="1" Name="CopyResultButton" Classes="quiet" Padding="8,4"
                           Content="复制" Click="CopyResultClicked" />
                 </Grid>
                 <TextBox Name="OcrResultText" IsVisible="False" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
-                         Background="Transparent" Foreground="#292438" BorderThickness="0" Padding="0"
+                         Background="Transparent" Foreground="{DynamicResource ReaderInk}" BorderThickness="0" Padding="0"
                          FontSize="14" MaxHeight="108" MinHeight="0"
                          VerticalContentAlignment="Top" ScrollViewer.VerticalScrollBarVisibility="Auto" />
               </StackPanel>
@@ -458,7 +472,7 @@
                 <Border Classes="inspectorHeading">
                   <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="7" MinHeight="28">
                     <TextBlock Name="OutlineTitle" Classes="readerLabel" Text="本页大纲" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="1" Name="OutlineCount" Foreground="{StaticResource ReaderMuted}" FontSize="12" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Name="OutlineCount" Foreground="{DynamicResource ReaderMuted}" FontSize="12" VerticalAlignment="Center" />
                     <Button Grid.Column="2" Name="OutlineReturn" Classes="quiet" Padding="6,3" FontSize="11" IsVisible="False"
                             Content="回到本页" Click="ReturnToOutlineClicked" />
                     <ComboBox Grid.Column="3" Name="OutlineScopePicker" MinWidth="82" MaxWidth="122" FontSize="11"
@@ -475,8 +489,7 @@
                           AutomationProperties.Name="清空 AI 上下文" IsVisible="False" Click="ClearAssistantContextClicked" />
                 </StackPanel>
                 <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="5" Margin="5,0,4,3">
-                  <Button Name="SplitSentenceButton" Classes="quiet" Content="拆分句子" FontSize="11" Padding="7,4" Click="SplitSentenceClicked" />
-                  <Button Name="MergeSentenceButton" Classes="quiet" Content="合并句子" FontSize="11" Padding="7,4" Click="MergeSentenceClicked" />
+                  <Button Name="MergeSentenceButton" Classes="quiet" Content="合并句子" IsVisible="False" FontSize="11" Padding="7,4" Click="MergeSentenceClicked" />
                   <Button Name="CancelMergeButton" Classes="quiet" Content="取消" FontSize="11" Padding="7,4"
                           IsVisible="False" Click="CancelMergeClicked" />
                   <Button Name="UndoLayoutButton" Classes="quiet" Content="撤销重组" FontSize="11" Padding="7,4" Click="UndoLayoutClicked" />
@@ -491,7 +504,7 @@
                 <Border Classes="inspectorHeading">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="7" MinHeight="28">
                     <TextBlock Text="本页批注" Classes="readerLabel" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="1" Name="AnnotationCount" Foreground="{StaticResource ReaderMuted}" FontSize="12" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Name="AnnotationCount" Foreground="{DynamicResource ReaderMuted}" FontSize="12" VerticalAlignment="Center" />
                   </Grid>
                 </Border>
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -504,17 +517,17 @@
       </Border>
       <Canvas Grid.ColumnSpan="3" Name="DictionaryLayer" ZIndex="3" SizeChanged="DictionaryBoundsChanged">
         <Border Name="DictionaryPanel" IsVisible="False" Width="358" MaxHeight="392" SizeChanged="DictionaryBoundsChanged"
-                Background="White" BorderBrush="{StaticResource ReaderInputBorder}" BorderThickness="1"
+                Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderInputBorder}" BorderThickness="1"
                 CornerRadius="12" BoxShadow="0 8 28 0 #35291C42">
           <Grid RowDefinitions="Auto,Auto,Auto,*">
-            <Border Background="{StaticResource ReaderInset}" BorderBrush="{StaticResource ReaderDivider}"
+            <Border Background="{DynamicResource ReaderInset}" BorderBrush="{DynamicResource ReaderDivider}"
                     BorderThickness="0,0,0,1" CornerRadius="11,11,0,0">
               <Grid ColumnDefinitions="*,Auto" Margin="7,4,7,4">
                 <Border Background="Transparent" Cursor="SizeAll" Padding="7,4" ToolTip.Tip="拖动词典面板"
                         PointerPressed="DictionaryHeaderPressed" PointerMoved="DictionaryHeaderMoved"
                         PointerReleased="DictionaryHeaderReleased" PointerCaptureLost="DictionaryHeaderCaptureLost">
                   <StackPanel Orientation="Horizontal" Spacing="8">
-                    <PathIcon Data="{StaticResource DictionaryIcon}" Width="16" Height="16" Foreground="{StaticResource ReaderAccent}" />
+                    <PathIcon Data="{StaticResource DictionaryIcon}" Width="16" Height="16" Foreground="{DynamicResource ReaderAccent}" />
                     <TextBlock Classes="readerLabel" Text="词典" />
                   </StackPanel>
                 </Border>
@@ -528,7 +541,7 @@
               <TextBox Name="DictionaryQuery" Classes="outlineInput" Padding="7,5" MinHeight="34" MaxLength="120"
                        Watermark="输入单词或短语" AutomationProperties.Name="查词内容" KeyDown="DictionaryQueryKeyDown" />
               <ComboBox Grid.Column="1" Name="DictionaryLanguageChoice" Width="77" SelectedIndex="0"
-                        BorderBrush="{StaticResource ReaderInputBorder}" CornerRadius="7" AutomationProperties.Name="查词语言">
+                        BorderBrush="{DynamicResource ReaderInputBorder}" CornerRadius="7" AutomationProperties.Name="查词语言">
                 <ComboBoxItem Content="自动" />
                 <ComboBoxItem Content="中文" />
                 <ComboBoxItem Content="日文" />
@@ -539,7 +552,7 @@
             </Grid>
             <StackPanel Grid.Row="2" Margin="13,3,13,4" Spacing="5">
               <ProgressBar Name="DictionaryProgress" Classes="startupProgress" IsIndeterminate="True" IsVisible="False" />
-              <TextBlock Name="DictionaryStatus" Foreground="{StaticResource ReaderMuted}" FontSize="11" TextWrapping="Wrap" />
+              <TextBlock Name="DictionaryStatus" Foreground="{DynamicResource ReaderMuted}" FontSize="11" TextWrapping="Wrap" />
             </StackPanel>
             <ScrollViewer Grid.Row="3" Name="DictionaryEntryScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
               <StackPanel Name="DictionaryEntries" Margin="12,0,12,10" Spacing="7" />
@@ -549,12 +562,12 @@
       </Canvas>
     </Grid>
 
-    <Border Grid.Row="2" Background="#FAF8FC" BorderBrush="{StaticResource ReaderDivider}" BorderThickness="0,1,0,0" Padding="16,0,12,0">
+    <Border Grid.Row="2" Background="{DynamicResource ReaderInset}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,1,0,0" Padding="16,0,12,0">
       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14">
-        <TextBlock Name="StatusText" Text="打开文件以开始" Foreground="{StaticResource ReaderMuted}" FontSize="12"
+        <TextBlock Name="StatusText" Text="打开文件以开始" Foreground="{DynamicResource ReaderMuted}" FontSize="12"
                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
         <StackPanel Grid.Column="1" Name="ShortcutHints" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center" IsVisible="False" />
-        <Border Grid.Column="2" BorderBrush="{StaticResource ReaderDivider}" BorderThickness="1,0,0,0"
+        <Border Grid.Column="2" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1,0,0,0"
                 Padding="8,0,0,0" VerticalAlignment="Center">
           <Button Name="ShortcutHelpButton" Classes="quiet" Padding="5,3" Click="ShortcutHelpClicked"
                   AutomationProperties.Name="查看全部快捷键" ToolTip.Tip="查看全部快捷键 · F1">
@@ -567,8 +580,8 @@
       </Grid>
     </Border>
   </Grid>
-  <Border Name="StartupPanel" Background="#F0EDF4" Padding="32">
-    <Border Background="White" BorderBrush="{StaticResource ReaderDivider}" BorderThickness="1" CornerRadius="14"
+  <Border Name="StartupPanel" Background="{DynamicResource ReaderCanvas}" Padding="32">
+    <Border Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1" CornerRadius="14"
             Width="470" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center"
             BoxShadow="0 6 28 0 #192A1D42">
       <StackPanel Spacing="14">
@@ -576,22 +589,22 @@
           <Image Source="avares://TranslateAssistant.Desktop/Assets/AppIcon.png" Width="50" Height="50" />
           <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
             <TextBlock Text="正在启动 TranslateAssistant" FontSize="17" FontWeight="SemiBold" />
-            <TextBlock Text="首次准备 OCR 需要联网下载安装包和模型。" Foreground="{StaticResource ReaderMuted}" />
+            <TextBlock Text="首次准备 OCR 需要联网下载安装包和模型。" Foreground="{DynamicResource ReaderMuted}" />
           </StackPanel>
         </Grid>
         <StackPanel Name="StartupStorageOptions" Spacing="7" IsVisible="False">
           <TextBlock Text="选择 OCR 模型与 Python 的存放位置。可选择系统盘以外的目录。"
-                     TextWrapping="Wrap" Foreground="{StaticResource ReaderMuted}" />
+                     TextWrapping="Wrap" Foreground="{DynamicResource ReaderMuted}" />
           <CheckBox Name="StartupAcceleration" Content="启用 GPU 加速" />
           <StackPanel Orientation="Horizontal" Spacing="8">
             <Button Classes="primary" Content="选择目录" Click="SelectStartupStorageClicked" />
             <Button Classes="secondary" Content="使用系统默认目录" Click="DefaultStartupStorageClicked" />
           </StackPanel>
-          <TextBlock Name="StartupStorageError" IsVisible="False" Foreground="#A62639"
+          <TextBlock Name="StartupStorageError" IsVisible="False" Foreground="{DynamicResource ReaderError}"
                      TextWrapping="Wrap" />
         </StackPanel>
         <StackPanel Name="PaddleStartupRow" Spacing="5" />
-        <Border Height="1" Background="{StaticResource ReaderDivider}" />
+        <Border Height="1" Background="{DynamicResource ReaderDivider}" />
         <StackPanel Name="SuryaStartupRow" Spacing="5" />
         <Grid ColumnDefinitions="*,Auto">
           <Button Name="StartupLogButton" Classes="quiet" Padding="8,5" Content="查看 OCR 日志" Click="OcrLogClicked" />

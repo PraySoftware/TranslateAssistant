@@ -1,0 +1,236 @@
+using System.Text;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
+using TranslateAssistant.Core;
+using TranslateAssistant.Core.Assistant;
+using TranslateAssistant.Core.Ocr;
+using TranslateAssistant.Core.Pdf;
+
+namespace TranslateAssistant.Desktop;
+
+public sealed partial class PiAgentWindow
+{
+    private const int AttachmentLimit = 6;
+    private const int ImageByteLimit = 4_000_000;
+    private readonly List<AgentAttachment> attachments = [];
+    private bool addingAttachments;
+    private string? attachmentNotice;
+
+    private void InitializeRunControls()
+    {
+        AccessPicker.ItemsSource = new[] { "仅对话", "只读工程", "审核后修改" };
+        AccessPicker.SelectedIndex = (int)AgentAccess.ProposeEdits;
+        ScopePicker.ItemsSource = new[] { "当前页", "整份工程" };
+        ScopePicker.SelectedIndex = (int)AgentScope.CurrentPage;
+        ModelPicker.ItemsSource = new[] { "V4.1 Flash", "V4 Pro" };
+        ModelPicker.SelectedIndex = 0;
+        UpdateEfforts("off");
+        ModelPicker.SelectionChanged += (_, _) => UpdateEfforts((EffortPicker.SelectedItem as Effort)?.Value);
+        AccessPicker.SelectionChanged += (_, _) => UpdateComposer();
+        ToolTip.SetTip(AccessPicker, "仅对话：只发送对话和附件。只读：允许查询选定范围。审核后修改：可提出修改，由你勾选应用。");
+        ToolTip.SetTip(ScopePicker, "限定本轮可查询的工程范围。切换权限或页范围后，该轮只继续使用相同权限和范围的历史。");
+        ToolTip.SetTip(EffortPicker, "选择思考强度。更高强度会增加等待时间。");
+        ToolTip.SetTip(ModelPicker, "V4.1 Flash 支持图像，V4 Pro 仅支持文本。");
+        ToolTip.SetTip(AttachButton, "图片、PDF 首页或 UTF-8 文本。发送时会把附件内容提交给 DeepSeek。");
+        DragDrop.SetAllowDrop(this, true);
+        AddHandler(DragDrop.DragOverEvent, AttachmentDragOver, RoutingStrategies.Tunnel);
+        AddHandler(DragDrop.DropEvent, AttachmentDrop, RoutingStrategies.Tunnel);
+    }
+
+    private void UpdateEfforts(string? selected)
+    {
+        var efforts = new List<Effort> { new("即时", "off") };
+        if (ModelPicker.SelectedIndex == 0)
+            efforts.Add(new("低 · 思考", "low"));
+        efforts.AddRange([new("高 · 思考", "high"), new("最高 · 思考", "max")]);
+        EffortPicker.ItemsSource = efforts;
+        EffortPicker.SelectedItem = efforts.Find(item => item.Value == selected) ??
+            efforts.Find(item => item.Value == "high");
+        UpdateComposer();
+    }
+
+    private AgentRunOptions ReadRunOptions() => new(ModelPicker.SelectedIndex == 0 ? "deepseek-flash" : "deepseek-v4-pro",
+        ((Effort?)EffortPicker.SelectedItem)?.Value ?? "off", (AgentAccess)AccessPicker.SelectedIndex,
+        (AgentScope)ScopePicker.SelectedIndex);
+
+    private async void AttachClicked(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await AddFiles(await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "添加 Pi Agent 附件", AllowMultiple = true,
+                FileTypeFilter = [new("图片、PDF 和文本") { Patterns =
+                    ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.gif", "*.pdf", "*.txt", "*.md", "*.csv", "*.tsv", "*.json"] }]
+            }));
+        }
+        catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            attachmentNotice = error.Message;
+            UpdateComposer();
+        }
+    }
+
+    private void AttachmentDragOver(object? sender, DragEventArgs e)
+    {
+        if (!e.DataTransfer.Contains(DataFormat.File))
+            return;
+        e.DragEffects = request is null && !addingAttachments && attachments.Count < AttachmentLimit
+            ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private async void AttachmentDrop(object? sender, DragEventArgs e)
+    {
+        if (e.DataTransfer.TryGetFiles() is not { Length: > 0 } items)
+            return;
+        e.Handled = true;
+        await AddFiles(items.OfType<IStorageFile>().ToArray());
+    }
+
+    private async Task AddFiles(IReadOnlyList<IStorageFile> files)
+    {
+        if (closed || addingAttachments || request is not null || files.Count == 0)
+            return;
+        addingAttachments = true;
+        UpdateComposer();
+        var errors = new List<string>();
+        try
+        {
+            int free = AttachmentLimit - attachments.Count;
+            foreach (IStorageFile file in files.Take(free))
+            {
+                try { attachments.Add(await ReadAttachment(file, owner.Lifetime)); }
+                catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException or ArgumentException)
+                { errors.Add($"{file.Name}：{error.Message}"); }
+            }
+            if (files.Count > free)
+                errors.Add("每轮最多添加 6 份附件。");
+            attachmentNotice = errors.Count == 0 ? null : string.Join("  ", errors);
+        }
+        catch (OperationCanceledException) when (owner.Lifetime.IsCancellationRequested) { }
+        finally
+        {
+            foreach (IStorageFile file in files)
+                file.Dispose();
+            addingAttachments = false;
+            RenderAttachments();
+            UpdateComposer();
+        }
+    }
+
+    internal async Task AttachPageRegionsAsync(string name, IReadOnlyList<SentenceLocation> regions)
+    {
+        if (addingAttachments || closed || request is not null)
+            return;
+        addingAttachments = true;
+        UpdateComposer();
+        try
+        {
+            int free = AttachmentLimit - attachments.Count;
+            var selected = regions.SelectMany(item => item.Regions.Select(region =>
+                new SentenceLocation(item.Page, [region]))).Take(free + 1).ToArray();
+            var images = await MainWindow.CaptureAssistantImages(owner.Document, selected.Take(free).ToArray(), owner.Lifetime);
+            attachments.AddRange(images.Where(item => item.Png.Length <= ImageByteLimit)
+                .Select((item, index) => new AgentAttachment($"{name} · 图 {index + 1}", MimeType: "image/png", Data: item.Png)));
+            attachmentNotice = selected.Length > free || images.Any(item => item.Png.Length > ImageByteLimit)
+                ? "仅接收最多 6 张、每张不超过 4 MB 的图片。" : images.Length == 0 ? "没有可以加入的选区图像。" : null;
+        }
+        catch (OperationCanceledException) when (owner.Lifetime.IsCancellationRequested) { }
+        catch (Exception error) when (error is IOException or InvalidOperationException or ArgumentException)
+        { attachmentNotice = error.Message; }
+        finally
+        {
+            addingAttachments = false;
+            RenderAttachments();
+            UpdateComposer();
+        }
+    }
+
+    internal void AttachContextText(string name, string text)
+    {
+        if (attachments.Count >= AttachmentLimit || string.IsNullOrWhiteSpace(text))
+            return;
+        attachments.Add(new(name, Text: text[..Math.Min(40000, text.Length)]));
+        RenderAttachments();
+        UpdateComposer();
+    }
+
+    private static async Task<AgentAttachment> ReadAttachment(IStorageFile file, CancellationToken token)
+    {
+        string name = file.Name.Length > 235 ? file.Name[..235] : file.Name;
+        string extension = Path.GetExtension(file.Name).ToLowerInvariant();
+        if (extension == ".pdf")
+        {
+            string location = file.TryGetLocalPath() ?? throw new IOException("请从本机磁盘添加 PDF。");
+            using PdfDocument pdf = await Task.Run(() => PdfDocument.Open(location), token);
+            AssistantImage[] firstPage = await MainWindow.CaptureAssistantImages(pdf,
+                [new SentenceLocation(0, [PageQuad.FromRect(PageRect.FullPage)])], token);
+            if (firstPage.FirstOrDefault() is not { Png.Length: > 0 and <= ImageByteLimit } image)
+                throw new IOException("无法生成 4 MB 以内的 PDF 首页图像。");
+            return new(name + " · 首页", MimeType: "image/png", Data: image.Png);
+        }
+
+        string? mime = extension switch
+        {
+            ".jpg" or ".jpeg" => "image/jpeg", ".png" => "image/png",
+            ".gif" => "image/gif", ".webp" => "image/webp", _ => null
+        };
+        if (mime is null && extension is not (".txt" or ".md" or ".csv" or ".tsv" or ".json"))
+            throw new IOException("请选择图片、PDF 或 UTF-8 文本。");
+        int limit = mime is null ? 160_003 : ImageByteLimit;
+        byte[] data = new byte[limit + 1];
+        await using Stream stream = await file.OpenReadAsync();
+        int length = await stream.ReadAtLeastAsync(data, data.Length, false, token);
+        if (length == 0 || length > limit)
+            throw new IOException(mime is null ? "文本为空或过长。" : "图片为空或超过 4 MB。");
+        if (mime is not null)
+        {
+            bool valid = mime switch
+            {
+                "image/png" => data.AsSpan(0, length).StartsWith(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }),
+                "image/jpeg" => data.AsSpan(0, length).StartsWith(new byte[] { 255, 216, 255 }),
+                "image/gif" => data.AsSpan(0, length).StartsWith("GIF8"u8),
+                _ => length >= 12 && data.AsSpan(0, 4).SequenceEqual("RIFF"u8) &&
+                    data.AsSpan(8, 4).SequenceEqual("WEBP"u8)
+            };
+            if (!valid)
+                throw new IOException("图片内容与文件类型不符。");
+            return new(name, MimeType: mime, Data: data[..length]);
+        }
+        string text = new UTF8Encoding(false, true).GetString(data, 0, length).TrimStart('\uFEFF');
+        if (string.IsNullOrWhiteSpace(text) || text.Length > 40000 || text.Contains('\0'))
+            throw new IOException("文本须为非空 UTF-8，且不超过 4 万字符。");
+        return new(name, Text: text);
+    }
+
+    private void RenderAttachments()
+    {
+        if (closed)
+            return;
+        AttachmentChips.Children.Clear();
+        AttachmentChips.IsVisible = attachments.Count > 0;
+        foreach (AgentAttachment attachment in attachments)
+        {
+            var chip = new Button { Content = attachment.Name + "  ×", Classes = { "secondary" },
+                MaxWidth = 255, Margin = new Thickness(0, 0, 5, 5) };
+            ToolTip.SetTip(chip, "移除 " + attachment.Name);
+            chip.Click += (_, _) =>
+            {
+                attachments.Remove(attachment);
+                attachmentNotice = null;
+                RenderAttachments();
+                UpdateComposer();
+            };
+            AttachmentChips.Children.Add(chip);
+        }
+    }
+
+    private sealed record Effort(string Label, string Value)
+    {
+        public override string ToString() => Label;
+    }
+}

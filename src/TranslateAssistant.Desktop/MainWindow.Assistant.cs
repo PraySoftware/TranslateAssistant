@@ -112,7 +112,7 @@ public sealed partial class MainWindow
             entry.SelectionId is { } id && owner.State.Ocr.GetValueOrDefault(location.Page)?.SelectionAreas?.GetValueOrDefault(id) is { } areas
                 ? new SentenceLocation(location.Page, [.. areas.Select(PageQuad.FromRect)]) : location)];
 
-    private static async Task<AssistantImage[]> CaptureAssistantImages(PdfDocument pdf,
+    internal static async Task<AssistantImage[]> CaptureAssistantImages(PdfDocument pdf,
         IReadOnlyList<SentenceLocation> locations, CancellationToken token)
     {
         var images = new List<AssistantImage>();

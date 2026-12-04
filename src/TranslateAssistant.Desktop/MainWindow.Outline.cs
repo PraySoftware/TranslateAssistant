@@ -15,8 +15,8 @@ namespace TranslateAssistant.Desktop;
 
 public sealed partial class MainWindow
 {
-    private static readonly IBrush OutlineDifference = new SolidColorBrush(Color.Parse("#A62639"));
-    private static readonly IBrush CharacterDifferenceBackground = new SolidColorBrush(Color.Parse("#FCE2E7"));
+    private static IBrush OutlineDifference => App.Brush("ReaderError");
+    private static IBrush CharacterDifferenceBackground => App.Brush("ReaderErrorFill");
 
     private SentenceOutline? sentenceOutline;
     private SentenceOutline? unfilteredSentenceOutline;
@@ -191,7 +191,7 @@ public sealed partial class MainWindow
         var contents = new StackPanel { Children = { new Border { Classes = { "outlineHeading" }, Child = heading } } };
         if (expanded)
             contents.Children.Add(MakeSentenceEditor(owner, entry, comparison!, edit));
-        var row = new Border { Classes = { "outlineRow" }, Child = contents };
+        var row = new Border { Classes = { "outlineRow" }, Child = contents, ContextMenu = CreateSentenceMenu(owner, entry) };
         row.Classes.Set("active", active);
         row.Classes.Set("assistantContext", assistantContextIds.Contains(entry.Id) || mergeSentenceIds.Contains(entry.Id));
         return row;

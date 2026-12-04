@@ -5,17 +5,21 @@ namespace TranslateAssistant.Core.Projects;
 
 public sealed partial class DocumentSession
 {
-    public AgentProjectSnapshot CreateAgentSnapshot(CancellationToken token = default)
+    public AgentProjectSnapshot CreateAgentSnapshot(CancellationToken token = default, bool readProject = true, bool currentPageOnly = false)
     {
         ProjectState snapshot;
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
+            if (!readProject)
+                return new(Document.PageCount, State.CurrentPage + 1, []);
             snapshot = State.Snapshot();
         }
         var edits = snapshot.SentenceEdits?.ToLookup(pair => pair.Value.Page);
         var sentences = new List<AgentSentence>();
-        foreach (SentenceOutlineEntry entry in BuildOutline(snapshot).Entries)
+        var outline = BuildOutline(snapshot);
+        var entries = currentPageOnly ? outline.GetPage(snapshot.CurrentPage) : outline.Entries;
+        foreach (SentenceOutlineEntry entry in entries)
         {
             token.ThrowIfCancellationRequested();
             SentenceEdit? edit = edits is null ? null : ReadSentenceEdit(entry, FindSentenceEdits(entry, edits));

@@ -183,9 +183,7 @@ public sealed partial class MainWindow
 
         bool needsReview = tags.Contains(ReviewTag, StringComparer.OrdinalIgnoreCase);
         var quickTag = ReviewButton(needsReview ? "取消待复查" : "标为待复查");
-        quickTag.Click += (_, _) => ChangeTags(needsReview
-            ? tags.Where(tag => !tag.Equals(ReviewTag, StringComparison.OrdinalIgnoreCase)).ToArray()
-            : [.. tags, ReviewTag]);
+        quickTag.Click += (_, _) => ToggleReviewTag(owner, entry);
         var delete = ReviewButton("删除条目");
         delete.Foreground = OutlineDifference;
         delete.Click += (_, _) => SetOutlineDeletion(owner, entry, deleted: true);
@@ -207,16 +205,26 @@ public sealed partial class MainWindow
             ChangeTags([.. tags, tag]);
         }
 
-        void ChangeTags(IReadOnlyList<string> updated)
-        {
-            if (!ReferenceEquals(session, owner) || busyWithFile || closing)
-                return;
-            owner.SetSentenceTags(entry, updated);
-            if (!MatchesOutlineFilter(owner.GetSentenceEdit(entry)))
-                ClearSelection();
-            SetControls();
-            RefreshSentenceOutline(entry.Id);
-        }
+        void ChangeTags(IReadOnlyList<string> updated) => UpdateSentenceTags(owner, entry, updated);
+    }
+
+    private void ToggleReviewTag(DocumentSession owner, SentenceOutlineEntry entry)
+    {
+        IReadOnlyList<string> tags = owner.GetSentenceEdit(entry)?.Tags ?? [];
+        UpdateSentenceTags(owner, entry, tags.Contains(ReviewTag, StringComparer.OrdinalIgnoreCase)
+            ? tags.Where(tag => !tag.Equals(ReviewTag, StringComparison.OrdinalIgnoreCase)).ToArray()
+            : [.. tags, ReviewTag]);
+    }
+
+    private void UpdateSentenceTags(DocumentSession owner, SentenceOutlineEntry entry, IReadOnlyList<string> updated)
+    {
+        if (!ReferenceEquals(session, owner) || busyWithFile || closing)
+            return;
+        owner.SetSentenceTags(entry, updated);
+        if (!MatchesOutlineFilter(owner.GetSentenceEdit(entry)))
+            ClearSelection();
+        SetControls();
+        RefreshSentenceOutline(entry.Id);
     }
 
     private static WrapPanel MakeTagRemovalButtons(IReadOnlyList<string> tags, Action<IReadOnlyList<string>> change)

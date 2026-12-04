@@ -1,0 +1,112 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:git="using:TranslateAssistant.Core.Projects" xmlns:local="using:TranslateAssistant.Desktop"
+        x:Class="TranslateAssistant.Desktop.GitWorkspaceWindow" Title="Git 工作区"
+        Width="1120" Height="740" MinWidth="830" MinHeight="510"
+        WindowStartupLocation="CenterOwner" FontSize="13"
+        Background="{DynamicResource ReaderSurface}" Foreground="{DynamicResource ReaderInk}">
+  <Window.Styles>
+    <Style Selector="TextBlock.gitSection">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.gitMeta">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderMuted}" />
+    </Style>
+    <Style Selector="ListBox.gitList">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="ListBox.gitList ListBoxItem">
+      <Setter Property="Padding" Value="8,5" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+  </Window.Styles>
+  <Grid RowDefinitions="Auto,*,Auto">
+    <Border BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1" Padding="16,12">
+      <Grid RowDefinitions="Auto,Auto" RowSpacing="10">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <StackPanel Spacing="2">
+            <TextBlock Text="Git 工作区" FontSize="18" FontWeight="SemiBold" />
+            <TextBlock Name="GitDocument" Classes="gitMeta" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+            <Button Name="Fetch" Classes="secondary" Content="获取历史" Click="FetchClicked" />
+            <Button Name="Pull" Classes="secondary" Content="拉取并合并" Click="PullClicked" />
+            <Button Name="Push" Classes="primary" Content="合并并推送" Click="PushClicked" />
+            <Button Name="Cancel" Classes="quiet" Content="停止" Click="CancelClicked" IsVisible="False" />
+          </StackPanel>
+        </Grid>
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,190" ColumnSpacing="8">
+          <TextBlock Text="远程" VerticalAlignment="Center" />
+          <TextBox Grid.Column="1" Name="Remote" Classes="outlineInput" Watermark="HTTPS、SSH 或本机仓库路径"
+                   MaxLength="2048" AutomationProperties.Name="Git 远程仓库" />
+          <TextBlock Grid.Column="2" Text="工程分支" VerticalAlignment="Center" />
+          <TextBox Grid.Column="3" Name="Branch" Classes="outlineInput" MaxLength="150" AutomationProperties.Name="Git 工程分支" />
+        </Grid>
+      </Grid>
+    </Border>
+    <Grid Grid.Row="1" ColumnDefinitions="162,4,*,4,1.15*">
+      <Border Background="{DynamicResource ReaderInset}" Padding="10,0,8,0">
+        <Grid RowDefinitions="Auto,*">
+          <TextBlock Text="远程分支" Classes="gitSection" Margin="6,13,2,6" />
+          <ListBox Name="Branches" Grid.Row="1" Classes="gitList" SelectionChanged="BranchSelected"
+                   AutomationProperties.Name="远程分支" />
+        </Grid>
+      </Border>
+      <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="{DynamicResource ReaderDivider}" />
+      <Grid Grid.Column="2" RowDefinitions="Auto,*">
+        <Grid ColumnDefinitions="*,Auto" Margin="12,10,10,6">
+          <TextBlock Text="提交记录" Classes="gitSection" VerticalAlignment="Center" />
+          <Button Name="LocalChangesButton" Grid.Column="1" Classes="quiet" Content="本地改动" Click="LocalClicked" />
+        </Grid>
+        <ListBox Grid.Row="1" Name="Commits" Classes="gitList" SelectionChanged="CommitSelected" AutomationProperties.Name="提交记录">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="git:GitProjectCommit">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                <local:GitCommitGraph Graph="{Binding Graph}" Width="82" Margin="0,-5" ClipToBounds="True" />
+                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Subject}" TextTrimming="CharacterEllipsis" />
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                    <TextBlock Text="{Binding Author}" Classes="gitMeta" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="1" Text="{Binding Time, StringFormat='{}{0:MM-dd HH:mm}'}" Classes="gitMeta" />
+                  </Grid>
+                  <TextBlock Text="{Binding Refs}" Foreground="{DynamicResource ReaderAccent}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock Grid.Row="1" Name="LogEmpty" Text="获取历史后，在这里查看提交。" Classes="gitMeta"
+                   Margin="13,12" TextWrapping="Wrap" IsHitTestVisible="False" />
+      </Grid>
+      <GridSplitter Grid.Column="3" ResizeDirection="Columns" Background="{DynamicResource ReaderDivider}" />
+      <Grid Grid.Column="4" RowDefinitions="Auto,150,4,*">
+        <StackPanel Margin="12,11,12,7" Spacing="2">
+          <TextBlock Name="ChangeHeading" Classes="gitSection" Text="改动文件" />
+          <TextBlock Name="ChangeSummary" Classes="gitMeta" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <ListBox Grid.Row="1" Name="Files" Classes="gitList" SelectionChanged="FileSelected" AutomationProperties.Name="改动文件">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="local:GitFileRow">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                <TextBlock Text="{Binding Status}" Foreground="{DynamicResource ReaderAccent}" Width="17" FontWeight="SemiBold" />
+                <TextBlock Grid.Column="1" Text="{Binding Label}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Path}" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <GridSplitter Grid.Row="2" ResizeDirection="Rows" Background="{DynamicResource ReaderDivider}" />
+        <ScrollViewer Grid.Row="3" Name="DiffScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                      Background="{DynamicResource ReaderInset}">
+          <SelectableTextBlock Name="DiffText" Margin="12,9" FontFamily="monospace, $Default" FontSize="12"
+                               AutomationProperties.Name="文件差异" />
+        </ScrollViewer>
+      </Grid>
+    </Grid>
+    <Border Grid.Row="2" Padding="14,8" Background="{DynamicResource ReaderInset}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,1,0,0">
+      <TextBlock Name="GitStatus" TextWrapping="Wrap" Classes="gitMeta" MaxLines="5" />
+    </Border>
+  </Grid>
+</Window>

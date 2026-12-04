@@ -9,6 +9,7 @@ export function createTools(Type, input, proposals) {
   const preview = ({ id, page, raw, original, translation, tags, confirmed, disagreement }) =>
     ({ id, page, raw, original, translation, tags, confirmed, disagreement });
   const stage = (kind, { id, text }) => {
+    if (!input.editProject) throw new Error("此任务的权限为只读。");
     if (!sentences.has(id)) throw new Error("请先从查询工具获取有效的句子 ID。");
     const normalized = text.trim();
     if (!normalized || normalized.length > (kind === "tag" ? 32 : 8000))
@@ -41,8 +42,8 @@ export function createTools(Type, input, proposals) {
           .some(value => value?.toLocaleLowerCase().includes(word)));
         return { total: matches.length, sentences: matches.slice(offset, offset + 16).map(preview) };
       }),
-    tool("stage_original", "暂存校订", "提出一条原文校订。应用后会确认该条原文。", edit, args => stage("original", args)),
+    ...(input.editProject ? [tool("stage_original", "暂存校订", "提出一条原文校订。应用后会确认该条原文。", edit, args => stage("original", args)),
     tool("stage_translation", "暂存译文", "提出一条译文，须由用户审核应用。", edit, args => stage("translation", args)),
-    tool("stage_tag", "暂存标签", "为条目提出标签，也可使用「待复查」。", edit, args => stage("tag", args))
+    tool("stage_tag", "暂存标签", "为条目提出标签，也可使用「待复查」。", edit, args => stage("tag", args))] : [])
   ];
 }

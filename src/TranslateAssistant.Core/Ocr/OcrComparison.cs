@@ -16,6 +16,9 @@ public sealed record OcrComparison(OcrAgreement Agreement, string PaddleText, st
     public IReadOnlyList<OcrHighlight> DifferenceHighlights(int page) => Regions.GetValueOrDefault(page) ?? [];
     public IReadOnlyList<PageQuad> DifferenceRegions(int page) => DifferenceHighlights(page).Select(highlight => highlight.Region).ToArray();
 
+    public (IReadOnlyList<OcrTextDifference> Paddle, IReadOnlyList<OcrTextDifference> Surya) GetCharacterDifferences() =>
+        Agreement == OcrAgreement.Unchecked || PaddleText == SuryaText ? ([], []) : OcrCharacterDiff.Compare(PaddleText, SuryaText);
+
     public static OcrComparison Compare(SentenceOutlineEntry entry, IReadOnlyDictionary<int, PageOcr> pages)
     {
         var paddle = new StringBuilder();

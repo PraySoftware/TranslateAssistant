@@ -15,6 +15,7 @@ namespace TranslateAssistant.Desktop;
 public sealed partial class MainWindow
 {
     private static readonly IBrush OutlineDifference = new SolidColorBrush(Color.Parse("#A62639"));
+    private static readonly IBrush CharacterDifferenceBackground = new SolidColorBrush(Color.Parse("#FCE2E7"));
 
     private SentenceOutline? sentenceOutline;
     private SentenceOutline? unfilteredSentenceOutline;
@@ -217,16 +218,20 @@ public sealed partial class MainWindow
         string missing = compared ? "该条目未匹配到文字" : "尚无比对结果";
         if (showPaddle || showSurya)
         {
+            (IReadOnlyList<OcrTextDifference> Paddle, IReadOnlyList<OcrTextDifference> Surya) characters =
+                originalConfirmed ? ([], []) : comparison.GetCharacterDifferences();
             var readings = new StackPanel();
+            bool paddleSpacing = false;
+            bool suryaSpacing = false;
             if (showPaddle)
-                readings.Children.Add(EngineReading("PaddleOCR", comparison.PaddleText,
-                    originalConfirmed ? [] : comparison.PaddleDifferences, missing, FillOriginal));
+                readings.Children.Add(EngineReading("PaddleOCR", comparison.PaddleText, characters.Paddle,
+                    missing, FillOriginal, out paddleSpacing));
             if (showPaddle && showSurya)
                 readings.Children.Add(new Border { Classes = { "outlineReadingRule" } });
             if (showSurya)
-                readings.Children.Add(EngineReading("Surya", comparison.SuryaText,
-                    originalConfirmed ? [] : comparison.SuryaDifferences, missing, FillOriginal));
-            editor.Children.Add(new StackPanel
+                readings.Children.Add(EngineReading("Surya", comparison.SuryaText, characters.Surya,
+                    missing, FillOriginal, out suryaSpacing));
+            var comparisonPanel = new StackPanel
             {
                 Spacing = 4,
                 Children =
@@ -234,7 +239,10 @@ public sealed partial class MainWindow
                     new TextBlock { Text = "点击结果填入原文", Classes = { "outlineMeta" } },
                     new Border { Classes = { "outlineReadings" }, Child = readings }
                 }
-            });
+            };
+            if (paddleSpacing || suryaSpacing)
+                comparisonPanel.Children.Add(new TextBlock { Text = "· 表示有差异的空格", Classes = { "outlineMeta" } });
+            editor.Children.Add(comparisonPanel);
         }
         editor.Children.Add(EditorField("原文", original, copy, confirmOriginal));
         editor.Children.Add(EditorField("译文", translation, confirmTranslation));
@@ -348,19 +356,20 @@ public sealed partial class MainWindow
     };
 
     private static Button EngineReading(string engine, string reading, IReadOnlyList<OcrTextDifference> differences,
-        string missing, Action<string, string> fillOriginal)
+        string missing, Action<string, string> fillOriginal, out bool showsSpacing)
     {
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("58,*"), ColumnSpacing = 5 };
         row.Children.Add(new TextBlock { Text = engine, Classes = { "outlineEngine" }, FontWeight = FontWeight.SemiBold,
             Margin = new Thickness(0, 1, 0, 0) });
         var block = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, LineHeight = 17,
             Classes = { "outlineField" } };
-        WriteDifferences(block, string.IsNullOrWhiteSpace(reading) ? missing : reading, differences);
+        bool hasReading = !string.IsNullOrWhiteSpace(reading);
+        showsSpacing = WriteDifferences(block, hasReading ? reading : missing, hasReading ? differences : [], highlightBackground: true);
         Grid.SetColumn(block, 1);
         row.Children.Add(block);
         var button = new Button
         {
-            Content = row, IsEnabled = !string.IsNullOrWhiteSpace(reading), Classes = { "quiet", "outlineReading" },
+            Content = row, IsEnabled = hasReading, Classes = { "quiet", "outlineReading" },
             HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch
         };
         string label = $"将 {engine} 结果填入原文";
@@ -383,7 +392,8 @@ public sealed partial class MainWindow
         WriteDifferences(block, text.Length == 0 ? "原文已清空" : text, differences);
     }
 
-    private static void WriteDifferences(TextBlock block, string text, IReadOnlyList<OcrTextDifference> differences)
+    private static bool WriteDifferences(TextBlock block, string text, IReadOnlyList<OcrTextDifference> differences,
+        bool highlightBackground = false)
     {
         block.Text = null;
         InlineCollection inlines = block.Inlines!;
@@ -391,22 +401,31 @@ public sealed partial class MainWindow
         if (differences.Count == 0)
         {
             block.Text = text;
-            return;
+            return false;
         }
 
         int start = 0;
+        bool showsSpacing = false;
         foreach (OcrTextDifference difference in differences)
         {
             if (difference.Start > start)
                 inlines.Add(new Run(text[start..difference.Start]));
-            inlines.Add(new Run(text.Substring(difference.Start, difference.Length))
+            string changed = text.Substring(difference.Start, difference.Length);
+            if (highlightBackground && changed.Any(char.IsWhiteSpace))
             {
-                Foreground = OutlineDifference
+                showsSpacing = true;
+                changed = new string(changed.Select(character => char.IsWhiteSpace(character) ? '·' : character).ToArray());
+            }
+            inlines.Add(new Run(changed)
+            {
+                Foreground = OutlineDifference,
+                Background = highlightBackground ? CharacterDifferenceBackground : null
             });
             start = difference.Start + difference.Length;
         }
         if (start < text.Length)
             inlines.Add(new Run(text[start..]));
+        return showsSpacing;
     }
 
     private async Task NavigateSentence(SentenceOutlineEntry entry, int page, bool expand)

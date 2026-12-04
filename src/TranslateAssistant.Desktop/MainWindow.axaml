@@ -262,7 +262,7 @@
                       SizeChanged="PageScrollResized">
           <Border Padding="22">
             <Border Background="#FFFFFF" BoxShadow="0 5 24 0 #242A1D42" HorizontalAlignment="Center" VerticalAlignment="Center">
-              <local:PageSurface Name="PageCanvas" />
+              <local:PageSurface Name="PageCanvas" Focusable="True" />
             </Border>
           </Border>
         </ScrollViewer>
@@ -302,6 +302,11 @@
                 </Button>
               </StackPanel>
             </Border>
+            <StackPanel Name="OcrSelectionActions" IsVisible="False" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+              <Button Classes="primary" Content="识别选区" Click="RecognizeSelectionClicked" ToolTip.Tip="识别选区 · Enter" />
+              <Button Classes="quiet" Content="清除" Click="ClearOcrSelectionClicked" ToolTip.Tip="清除选区 · Esc"
+                      AutomationProperties.Name="清除 OCR 选区" />
+            </StackPanel>
           </StackPanel>
         </Border>
       </Grid>

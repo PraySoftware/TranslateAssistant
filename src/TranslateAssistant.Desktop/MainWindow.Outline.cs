@@ -60,6 +60,7 @@ public sealed partial class MainWindow
         sentenceInput = translationInput = tagInput = null;
         sentenceConfirmButton = translationConfirmButton = null;
         var index = CurrentOutline();
+        UpdateSentenceLayoutControls();
         RefreshOutlineFilters();
         SentenceOutlineEntry? selected = index?.Entries.FirstOrDefault(entry => entry.Id == selectedSentenceId);
         if (selectedSentenceId is not null && selected is null)
@@ -75,6 +76,7 @@ public sealed partial class MainWindow
             .Distinct().ToArray() ?? [];
         PageCanvas.ShowDisagreements(red);
         PageCanvas.ShowOverlays(CurrentAnnotations, highlight);
+        RefreshReaderLayers();
 
         int ownerPage = selected?.Page ?? page;
         bool pageScope = outlineFilter.Scope == OutlineScope.Page;
@@ -141,6 +143,8 @@ public sealed partial class MainWindow
             metadata.Add("跨页句子");
         if (assistantContextIds.Contains(entry.Id))
             metadata.Add("AI 上下文");
+        if (mergeSentenceIds.Contains(entry.Id))
+            metadata.Add("待合并");
         if (metadata.Count != 0)
             description.Children.Add(new TextBlock { Text = string.Join(" · ", metadata), Classes = { "outlineMeta" } });
         if (!expanded && edit?.Tags is { Count: > 0 } tags)
@@ -152,7 +156,9 @@ public sealed partial class MainWindow
         };
         locate.Click += async (_, _) =>
         {
-            if (selectingAssistantContext)
+            if (selectingSentenceMerge)
+                ToggleMergeSentence(entry);
+            else if (selectingAssistantContext)
                 ToggleAssistantContext(entry);
             else
                 await NavigateSentence(entry, entry.Page, expand: true);
@@ -187,7 +193,7 @@ public sealed partial class MainWindow
             contents.Children.Add(MakeSentenceEditor(owner, entry, comparison!, edit));
         var row = new Border { Classes = { "outlineRow" }, Child = contents };
         row.Classes.Set("active", active);
-        row.Classes.Set("assistantContext", assistantContextIds.Contains(entry.Id));
+        row.Classes.Set("assistantContext", assistantContextIds.Contains(entry.Id) || mergeSentenceIds.Contains(entry.Id));
         return row;
     }
 
@@ -318,7 +324,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private static Button MakeConfirmation(string label)
+    private Button MakeConfirmation(string label)
     {
         var button = new Button { Content = label, Classes = { "primary" }, FontSize = 11, Padding = new Thickness(8, 4) };
         ToolTip.SetTip(button, $"{label} · {ConfirmShortcut(label).Keys}");

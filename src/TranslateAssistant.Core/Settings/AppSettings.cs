@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using TranslateAssistant.Core.Assistant;
 using TranslateAssistant.Core.Dictionary;
 
@@ -5,6 +6,8 @@ namespace TranslateAssistant.Core.Settings;
 
 public sealed record AppSettings
 {
+    internal static readonly IReadOnlyDictionary<string, string> EmptyShortcuts =
+        new ReadOnlyDictionary<string, string>(new Dictionary<string, string>(StringComparer.Ordinal));
     public int PageOcrDpi { get; init; } = 300;
     public int SelectionOcrDpi { get; init; } = 600;
     public bool CompareWithSurya { get; init; }
@@ -15,6 +18,9 @@ public sealed record AppSettings
     public DictionaryLanguage DictionaryLanguage { get; init; } = DictionaryLanguage.Auto;
     public bool FitPageOnOpen { get; init; } = true;
     public bool ShowInspectorOnOpen { get; init; } = true;
+    public bool ShowOcrBounds { get; init; }
+    public bool ShowHoverTranslation { get; init; }
+    public IReadOnlyDictionary<string, string> Shortcuts { get; init; } = EmptyShortcuts;
     public string AssistantTargetLanguage { get; init; } = AssistantDefaults.TargetLanguage;
     public string AssistantReviewInstructions { get; init; } = AssistantDefaults.ReviewInstructions;
     public string AssistantTranslationInstructions { get; init; } = AssistantDefaults.TranslationInstructions;

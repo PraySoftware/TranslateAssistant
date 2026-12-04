@@ -11,23 +11,35 @@ namespace TranslateAssistant.Desktop;
 
 public sealed partial class MainWindow
 {
-    private static readonly (Key Key, PageTool Tool, string Label)[] ToolShortcuts =
-    [
-        (Key.V, PageTool.Browse, "浏览"),
-        (Key.R, PageTool.Select, "框选 OCR"),
-        (Key.D, PageTool.Lookup, "框选查词"),
-        (Key.T, PageTool.Text, "文本批注"),
-        (Key.P, PageTool.Ink, "画笔")
-    ];
-
     private static string ShortcutModifier => OperatingSystem.IsMacOS() ? "⌘" : "Ctrl+";
-    private static string SaveAsShortcut => OperatingSystem.IsMacOS() ? "⌘⇧S" : "Ctrl+Shift+S";
-    private static ShortcutHint OpenShortcut => new(ShortcutModifier + "O", "打开文件");
-    private static ShortcutHint SaveShortcut => new(ShortcutModifier + "S", "保存工程");
-    private static ShortcutHint SettingsShortcut => new(ShortcutModifier + ",", "设置");
-    private static ShortcutHint ConfirmShortcut(string label) => new(ShortcutModifier + "Enter", label);
     private static bool HasCommandModifier(KeyModifiers modifiers) =>
         (modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0 && (modifiers & KeyModifiers.Alt) == 0;
+
+    private ReaderChord Chord(ShortcutAction action) => ReaderShortcuts.Get(action, settings.Shortcuts);
+    private ShortcutHint Hint(ShortcutAction action, string? label = null) =>
+        new(Chord(action).Label, label ?? ReaderShortcuts.Actions.First(item => item.Id == action).Label);
+    private ShortcutHint OpenShortcut => Hint(ShortcutAction.Open);
+    private ShortcutHint SaveShortcut => Hint(ShortcutAction.Save);
+    private ShortcutHint SettingsShortcut => Hint(ShortcutAction.Settings);
+    private ShortcutHint ConfirmShortcut(string label) => Hint(ShortcutAction.Confirm, label);
+
+    private void UpdateShortcutToolTips()
+    {
+        ToolTip.SetTip(OpenFileButton, $"打开 PDF 或工程 · {OpenShortcut.Keys}");
+        ToolTip.SetTip(SaveButton, $"保存工程 · {SaveShortcut.Keys}");
+        ToolTip.SetTip(SaveAsButton, $"另存为 · {Chord(ShortcutAction.SaveAs).Label}");
+        ToolTip.SetTip(SettingsButton, $"设置 · {SettingsShortcut.Keys}");
+        ToolTip.SetTip(BrowseMode, $"浏览 · {Chord(ShortcutAction.Browse).Label}");
+        ToolTip.SetTip(SelectMode, $"框选 OCR · {Chord(ShortcutAction.Select).Label}");
+        ToolTip.SetTip(DictionaryMode, $"框选查词 · {Chord(ShortcutAction.Lookup).Label}");
+        ToolTip.SetTip(TextMode, $"文本批注 · {Chord(ShortcutAction.Text).Label}");
+        ToolTip.SetTip(InkMode, $"画笔 · {Chord(ShortcutAction.Ink).Label}");
+        ToolTip.SetTip(PageNavigatorToggle, $"页面导航 · {Chord(ShortcutAction.Pages).Label}");
+        ToolTip.SetTip(GitSyncButton, $"Git 同步 · {Chord(ShortcutAction.Sync).Label}");
+        ToolTip.SetTip(AssistantHubButton, $"AI 对话与历史 · {Chord(ShortcutAction.Assistant).Label}");
+        ToolTip.SetTip(ShortcutHelpButton, $"查看全部快捷键 · {Chord(ShortcutAction.Help).Label}");
+        ShortcutHelpKey.Text = Chord(ShortcutAction.Help).Label;
+    }
 
     private ShortcutHint[] visibleShortcuts = [];
     private bool shortcutRefreshQueued;
@@ -89,24 +101,24 @@ public sealed partial class MainWindow
 
         ShortcutHint[] navigation = (PreviousButton.IsEnabled, NextButton.IsEnabled) switch
         {
-            (true, true) => [new("PgUp / PgDn", "翻页")],
-            (true, false) => [new("PgUp", "上一页")],
-            (false, true) => [new("PgDn", "下一页")],
+            (true, true) => [new($"{Chord(ShortcutAction.Previous).Label} / {Chord(ShortcutAction.Next).Label}", "翻页")],
+            (true, false) => [Hint(ShortcutAction.Previous)],
+            (false, true) => [Hint(ShortcutAction.Next)],
             _ => []
         };
 
         if (runningOcr is not null)
             return [new("Esc", "停止识别"), .. navigation];
         if (PageCanvas.OcrSelections.Count > 0)
-            return [new("Enter", "识别选区"), new(ShortcutModifier + "Z", "撤回一框"), new("Esc", "清除选区")];
+            return [new("Enter", "识别选区"), Hint(ShortcutAction.UndoRegion, "撤回一框"), new("Esc", "清除选区")];
         if (session.CanUndoRegionOcr(CurrentPage))
-            return [new(ShortcutModifier + "Z", "撤销框选 OCR"), .. navigation];
+            return [Hint(ShortcutAction.UndoRegion), .. navigation];
         if (PageCanvas.Tool != PageTool.Browse)
             return [new("Esc", "返回浏览"), .. navigation];
 
         return session.IsDirty
-            ? [SaveShortcut, new("D", "框选查词"), .. navigation]
-            : [new("R", "框选 OCR"), new("D", "框选查词"), .. navigation];
+            ? [SaveShortcut, Hint(ShortcutAction.Lookup), .. navigation]
+            : [Hint(ShortcutAction.Select), Hint(ShortcutAction.Lookup), .. navigation];
     }
 
     private static Control MakeShortcutHint(ShortcutHint hint)
@@ -132,23 +144,20 @@ public sealed partial class MainWindow
             return;
 
         var content = new StackPanel { Spacing = 12 };
-        content.Children.Add(ShortcutSection("文件与阅读",
-        [
-            OpenShortcut, SaveShortcut, new(SaveAsShortcut, "另存为"), SettingsShortcut,
-            new("PgUp / PgDn", "上一页 / 下一页"), new("Enter", "输入页码后跳转"),
-            new(ShortcutModifier.TrimEnd('+') + " + 滚轮", "缩放")
-        ]));
-        content.Children.Add(ShortcutSection("页面工具", ToolShortcuts.Select(tool => new ShortcutHint(tool.Key.ToString(), tool.Label))));
+        content.Children.Add(ShortcutSection("按键分配", ReaderShortcuts.Actions.Select(item => Hint(item.Id))));
         content.Children.Add(ShortcutSection("编辑与关闭",
         [
-            ConfirmShortcut("确认正在编辑的原文或译文"),
-            new("Enter", "识别已划定的选区，或在词典输入框查找"),
-            new(ShortcutModifier + "Z", "撤回一框或撤销本页上一次框选 OCR"),
-            new("Esc", "清除选区、关闭词典、停止识别或返回浏览")
+            new("Enter", "跳转页码、识别选区、文本换行或查词"),
+            new("Esc", "清除选区、关闭词典、停止识别或返回浏览"),
+            new(ShortcutModifier.TrimEnd('+') + " + 滚轮", "缩放")
         ]));
+        var settingsButton = new Button { Content = "自定义快捷键", Classes = { "secondary" } };
         var done = new Button { Content = "完成", Classes = { "primary" }, IsDefault = true };
-        Window dialog = MakeDialog("快捷键", content, done);
+        var scroll = new ScrollViewer { Content = content, MaxHeight = 465, HorizontalScrollBarVisibility =
+            Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+        Window dialog = MakeDialog("快捷键", scroll, settingsButton, done);
         dialog.Width = 472;
+        settingsButton.Click += async (_, _) => { dialog.Close(); await ShowSettings(focusShortcuts: true); };
         done.Click += (_, _) => dialog.Close();
         await dialog.ShowDialog(this);
     }
@@ -176,7 +185,7 @@ public sealed partial class MainWindow
 
     private void ConfirmSentenceShortcut(object? sender, KeyEventArgs e)
     {
-        if (!ReaderWorkspace.IsVisible || busyWithFile || closing || e.Key != Key.Enter || !HasCommandModifier(e.KeyModifiers) ||
+        if (!ReaderWorkspace.IsVisible || busyWithFile || closing || !Chord(ShortcutAction.Confirm).Matches(e) ||
             FocusedConfirmation is not { } button)
             return;
         e.Handled = true;

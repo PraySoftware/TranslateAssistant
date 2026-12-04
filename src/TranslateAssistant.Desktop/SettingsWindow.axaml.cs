@@ -29,7 +29,8 @@ public sealed partial class SettingsWindow : Window
 
     public SettingsWindow() : this(new AppSettings(), null) { }
 
-    public SettingsWindow(AppSettings current, int? projectDpi, string? activeDevices = null, string? deepSeekKey = null)
+    public SettingsWindow(AppSettings current, int? projectDpi, string? activeDevices = null, string? deepSeekKey = null,
+        string? credentialError = null)
     {
         InitializeComponent();
         this.current = current;
@@ -48,6 +49,7 @@ public sealed partial class SettingsWindow : Window
         ProjectRow.IsVisible = ProjectDpi.IsEnabled = hasProject;
         ProjectDpi.SelectedIndex = projectDpi == 600 ? 1 : 0;
         DeepSeekKey.Text = deepSeekKey;
+        CredentialStatus.Text = credentialError ?? "密钥保存在此设备的用户凭据中。";
         ShowDefaults(current);
     }
 
@@ -62,6 +64,9 @@ public sealed partial class SettingsWindow : Window
         Language.SelectedIndex = Math.Max(0, Array.FindIndex(Languages, choice => choice.Language == settings.DictionaryLanguage));
         FitPage.IsChecked = settings.FitPageOnOpen;
         ShowInspector.IsChecked = settings.ShowInspectorOnOpen;
+        ShowOcrBounds.IsChecked = settings.ShowOcrBounds;
+        ShowHoverTranslation.IsChecked = settings.ShowHoverTranslation;
+        ShowShortcutSettings(settings.Shortcuts);
         AssistantTarget.Text = settings.AssistantTargetLanguage;
         AssistantReviewPrompt.Text = settings.AssistantReviewInstructions;
         AssistantTranslationPrompt.Text = settings.AssistantTranslationInstructions;
@@ -101,6 +106,8 @@ public sealed partial class SettingsWindow : Window
 
     private void SaveClicked(object? sender, RoutedEventArgs e)
     {
+        if (!ValidateShortcutSettings())
+            return;
         var defaults = current with
         {
             PageOcrDpi = ReadDpi(PageDpi),
@@ -113,6 +120,9 @@ public sealed partial class SettingsWindow : Window
             DictionaryLanguage = Languages[Language.SelectedIndex].Language,
             FitPageOnOpen = FitPage.IsChecked == true,
             ShowInspectorOnOpen = ShowInspector.IsChecked == true,
+            ShowOcrBounds = ShowOcrBounds.IsChecked == true,
+            ShowHoverTranslation = ShowHoverTranslation.IsChecked == true,
+            Shortcuts = ReadShortcutSettings(),
             AssistantTargetLanguage = TextOrDefault(AssistantTarget, AssistantDefaults.TargetLanguage),
             AssistantReviewInstructions = TextOrDefault(AssistantReviewPrompt, AssistantDefaults.ReviewInstructions),
             AssistantTranslationInstructions = TextOrDefault(AssistantTranslationPrompt, AssistantDefaults.TranslationInstructions)

@@ -83,7 +83,7 @@
           <TextBlock Text="DeepSeek 辅助" Classes="section" />
           <TextBlock Text="DeepSeek-V4.1-Flash" Foreground="{StaticResource ReaderMuted}" />
           <TextBox Name="DeepSeekKey" Classes="outlineInput" Watermark="API 密钥" PasswordChar="●" MaxLength="512" AutomationProperties.Name="DeepSeek API 密钥" />
-          <TextBlock Text="密钥仅供本次运行使用。也可通过 DEEPSEEK_API_KEY 环境变量配置。"
+          <TextBlock Name="CredentialStatus"
                      Foreground="{StaticResource ReaderMuted}" TextWrapping="Wrap" />
           <TextBlock Text="目标语言" />
           <TextBox Name="AssistantTarget" Classes="outlineInput" MaxLength="80" AutomationProperties.Name="辅助翻译目标语言" />
@@ -100,6 +100,14 @@
           <TextBlock Text="阅读" Classes="section" />
           <CheckBox Name="FitPage" Content="新打开的 PDF 自动适合窗口" ToolTip.Tip="关闭后以 100% 显示新 PDF" />
           <CheckBox Name="ShowInspector" Content="打开文档时显示右侧面板" />
+          <CheckBox Name="ShowOcrBounds" Content="默认显示 OCR 边界框" />
+          <CheckBox Name="ShowHoverTranslation" Content="默认随鼠标显示已确认译文" />
+        </StackPanel>
+        <Border Height="1" Background="{StaticResource ReaderDivider}" />
+        <StackPanel Spacing="6">
+          <TextBlock Text="快捷键" Classes="section" />
+          <StackPanel Name="ShortcutEditor" Spacing="4" />
+          <TextBlock Name="ShortcutError" Foreground="#A62639" TextWrapping="Wrap" />
         </StackPanel>
       </StackPanel>
     </ScrollViewer>

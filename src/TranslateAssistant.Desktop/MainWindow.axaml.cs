@@ -43,6 +43,8 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         settings = settingsStore.Load();
+        LoadAssistantKey();
+        LoadLayerDefaults();
         ocrDiagnostics = OpenOcrDiagnostics(settings);
         initialProjectPath = initialPath;
         ocr = new OcrProcessor(worker);
@@ -51,15 +53,14 @@ public sealed partial class MainWindow : Window
         PageCanvas.AreaSelected += RegionSelected;
         PageCanvas.TextPositionClicked += AddOrEditText;
         PageCanvas.InkCompleted += AddInk;
-        PageScroll.ScrollChanged += (_, _) => PositionDictionaryPanel();
+        PageCanvas.PointerMoved += TrackHoverTranslation;
+        PageCanvas.PointerExited += (_, _) => HideHoverTranslation();
+        PageScroll.ScrollChanged += (_, _) => { PositionDictionaryPanel(); HideHoverTranslation(); };
         PageScroll.AddHandler(PointerWheelChangedEvent, ZoomWithWheel, RoutingStrategies.Tunnel);
         AddHandler(GotFocusEvent, (_, _) => QueueShortcutHints(), handledEventsToo: true);
         AddHandler(LostFocusEvent, (_, _) => QueueShortcutHints(), handledEventsToo: true);
         AddHandler(KeyDownEvent, ConfirmSentenceShortcut, RoutingStrategies.Tunnel);
-        ToolTip.SetTip(OpenFileButton, $"打开 PDF 或工程 · {OpenShortcut.Keys}");
-        ToolTip.SetTip(SaveButton, $"保存工程 · {SaveShortcut.Keys}");
-        ToolTip.SetTip(SaveAsButton, $"另存为 · {SaveAsShortcut}");
-        ToolTip.SetTip(SettingsButton, $"设置 · {SettingsShortcut.Keys}");
+        UpdateShortcutToolTips();
         Closing += WindowClosing;
         SetControls();
         RebuildOverlays();
@@ -130,12 +131,14 @@ public sealed partial class MainWindow : Window
         {
             DocumentSession next = await load();
             DocumentSession? previous = session;
+            CloseAssistantWindows();
             rendering?.Cancel();
             runningOcr?.Cancel();
             runningOcr = null;
             sentenceDrafts.Clear();
             assistantContextIds.Clear();
             selectingAssistantContext = false;
+            ResetMergeSelection();
             if (next.ProjectPath is null)
                 next.SetView(0, 1, settings.FitPageOnOpen, settings.PageOcrDpi);
             session = next;
@@ -359,6 +362,7 @@ public sealed partial class MainWindow : Window
         if (leavingContext)
             selectingAssistantContext = false;
         PageCanvas.Tool = tool;
+        HideHoverTranslation();
         StatusText.Text = tool switch
         {
             PageTool.Select => OcrSelectionHint,
@@ -828,7 +832,12 @@ public sealed partial class MainWindow : Window
     private void InspectPosition(PagePoint position)
     {
         SentenceOutlineEntry? sentence = CurrentOutline()?.Find(CurrentPage, position);
-        if (selectingAssistantContext)
+        if (selectingSentenceMerge)
+        {
+            if (sentence is not null)
+                ToggleMergeSentence(sentence);
+        }
+        else if (selectingAssistantContext)
         {
             if (sentence is not null)
                 ToggleAssistantContext(sentence);
@@ -879,12 +888,16 @@ public sealed partial class MainWindow : Window
         PageNavigatorToggle.IsChecked = navigatorShown;
         PageNavigatorToggle.IsEnabled = PageNavigatorList.IsEnabled = editable;
         Inspector.IsVisible = hasDocument && inspectorShown;
+        Inspector.IsEnabled = editable;
         InspectorButton.IsEnabled = hasDocument;
         ToolTip.SetTip(InspectorButton, inspectorShown ? "隐藏右侧栏" : "显示右侧栏");
         PageCanvas.IsEnabled = editable;
         EmptyState.IsVisible = !hasDocument;
         OpenFileButton.IsEnabled = !busyWithFile && !closing;
         SettingsButton.IsEnabled = !busyWithFile && !closing;
+        GitSyncButton.IsEnabled = editable && !hasJob;
+        AssistantHubButton.IsEnabled = editable;
+        ReaderLayersButton.IsEnabled = editable;
         SaveButton.IsEnabled = SaveAsButton.IsEnabled = editable;
         SetTranslationControls();
         PreviousButton.IsEnabled = hasDocument && page > 0;
@@ -929,6 +942,7 @@ public sealed partial class MainWindow : Window
                 (pageOcr.SuryaCoverage is null ? "本页已比对" : "部分区域已比对") :
             pageOcr.Automatic.Length + pageOcr.Manual.Length + (pageOcr.Surya?.Length ?? 0) > 0 ? "本页有识别结果" : "本页未找到文字";
         RefreshShortcutHints();
+        UpdateSentenceLayoutControls();
     }
 
     protected override async void OnKeyDown(KeyEventArgs e)
@@ -936,12 +950,6 @@ public sealed partial class MainWindow : Window
         base.OnKeyDown(e);
         if (e.Handled || !ReaderWorkspace.IsVisible || busyWithFile || closing)
             return;
-        if (e.Key == Key.F1 && e.KeyModifiers == KeyModifiers.None)
-        {
-            e.Handled = true;
-            await ShowShortcutHelp();
-            return;
-        }
         if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None && (DictionaryPanel.IsVisible || runningOcr is not null))
         {
             if (DictionaryPanel.IsVisible)
@@ -951,66 +959,71 @@ public sealed partial class MainWindow : Window
             e.Handled = true;
             return;
         }
-        if (HasCommandModifier(e.KeyModifiers))
+        bool editing = e.Source is TextBox { IsReadOnly: false };
+        foreach (var (action, _, _) in ReaderShortcuts.Actions)
         {
-            if (e.Key == Key.O)
-            {
-                e.Handled = true;
-                await PickFile();
-            }
-            else if (e.Key == Key.S)
-            {
-                e.Handled = true;
-                await SaveProject((e.KeyModifiers & KeyModifiers.Shift) != 0);
-            }
-            else if (e.Key == Key.OemComma && (e.KeyModifiers & KeyModifiers.Shift) == 0)
-            {
-                e.Handled = true;
-                await ShowSettings();
-            }
-            else if (e.Key == Key.Z && (e.KeyModifiers & KeyModifiers.Shift) == 0 && e.Source is not TextBox { IsReadOnly: false })
-            {
-                if (PageCanvas.OcrSelections.Count > 0)
-                {
-                    RemoveLastOcrSelection();
-                    e.Handled = true;
-                }
-                else
-                    e.Handled = UndoRegionOcr();
-            }
+            if (action == ShortcutAction.Confirm || !Chord(action).Matches(e) ||
+                editing && (!HasCommandModifier(e.KeyModifiers) || action == ShortcutAction.UndoRegion))
+                continue;
+            e.Handled = true;
+            await RunShortcut(action);
             return;
         }
-        if (session is null || e.KeyModifiers != KeyModifiers.None || e.Source is TextBox { IsReadOnly: false })
+        if (session is null || e.KeyModifiers != KeyModifiers.None || editing)
             return;
-        int tool = Array.FindIndex(ToolShortcuts, shortcut => shortcut.Key == e.Key);
-        if (tool >= 0)
+        if (e.Key == Key.Enter && PageCanvas.OcrSelections.Count > 0)
         {
             e.Handled = true;
-            SetTool(ToolShortcuts[tool].Tool);
-            return;
+            await RecognizeSelection();
         }
-        switch (e.Key)
+        else if (e.Key == Key.Escape)
         {
-            case Key.Enter when PageCanvas.OcrSelections.Count > 0:
-                e.Handled = true;
-                await RecognizeSelection();
-                return;
-            case Key.Escape when PageCanvas.OcrSelections.Count > 0:
+            e.Handled = true;
+            if (selectingSentenceMerge)
+                CancelMergeClicked(null, new RoutedEventArgs());
+            else if (PageCanvas.OcrSelections.Count > 0)
                 ClearOcrSelection();
-                break;
-            case Key.Escape:
+            else
                 SetTool(PageTool.Browse);
-                break;
-            case Key.PageUp:
-                await GoTo(CurrentPage - 1);
-                break;
-            case Key.PageDown:
-                await GoTo(CurrentPage + 1);
-                break;
-            default:
-                return;
         }
-        e.Handled = true;
+    }
+
+    private async Task<bool> RunShortcut(ShortcutAction action)
+    {
+        switch (action)
+        {
+            case ShortcutAction.Open: await PickFile(); return true;
+            case ShortcutAction.Settings: await ShowSettings(); return true;
+            case ShortcutAction.Help: await ShowShortcutHelp(); return true;
+        }
+        if (session is null)
+            return false;
+        switch (action)
+        {
+            case ShortcutAction.Save: await SaveProject(saveAs: false); break;
+            case ShortcutAction.SaveAs: await SaveProject(saveAs: true); break;
+            case ShortcutAction.Previous: await GoTo(CurrentPage - 1); break;
+            case ShortcutAction.Next: await GoTo(CurrentPage + 1); break;
+            case ShortcutAction.Browse: SetTool(PageTool.Browse); break;
+            case ShortcutAction.Select: SetTool(PageTool.Select); break;
+            case ShortcutAction.Lookup: SetTool(PageTool.Lookup); break;
+            case ShortcutAction.Text: SetTool(PageTool.Text); break;
+            case ShortcutAction.Ink: SetTool(PageTool.Ink); break;
+            case ShortcutAction.Pages: TogglePageNavigatorClicked(this, new RoutedEventArgs()); break;
+            case ShortcutAction.OcrBounds: ToggleOcrLayer(); break;
+            case ShortcutAction.HoverTranslation: ToggleTranslationLayer(); break;
+            case ShortcutAction.Assistant: OpenAssistantHub(); break;
+            case ShortcutAction.Sync: await ShowGitSync(); break;
+            case ShortcutAction.Split: await ShowSplitSelectedSentence(); break;
+            case ShortcutAction.Merge: BeginMergeSelectedSentence(); break;
+            case ShortcutAction.UndoRegion:
+                if (PageCanvas.OcrSelections.Count == 0)
+                    return UndoRegionOcr();
+                RemoveLastOcrSelection();
+                break;
+            default: return false;
+        }
+        return true;
     }
 
     private async void WindowClosing(object? sender, WindowClosingEventArgs e)
@@ -1032,6 +1045,7 @@ public sealed partial class MainWindow : Window
         DismissDictionary();
         await StopDictionary();
         await StopOcrSetup();
+        CloseAssistantWindows();
         session?.Dispose();
         session = null;
         PageCanvas.ShowImage(null);

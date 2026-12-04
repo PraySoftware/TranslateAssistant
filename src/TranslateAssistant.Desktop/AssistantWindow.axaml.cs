@@ -18,6 +18,7 @@ public sealed partial class AssistantWindow : Window
     private readonly string? unavailable;
     private readonly string apiKey = "";
     private readonly Func<AssistantConversation, CancellationToken, Task<AssistantImage[]>> capture = null!;
+    private readonly bool canApply;
     private IReadOnlyList<AssistantConversation> history = [];
     private AssistantConversation current = null!;
     private CancellationTokenSource? request;
@@ -28,16 +29,20 @@ public sealed partial class AssistantWindow : Window
     public AssistantWindow() => InitializeComponent();
 
     public AssistantWindow(DocumentSession owner, AssistantConversation startingPoint, string apiKey, string? unavailable,
-        Func<AssistantConversation, CancellationToken, Task<AssistantImage[]>> capture) : this()
+        Func<AssistantConversation, CancellationToken, Task<AssistantImage[]>> capture, bool canApply = true) : this()
     {
         this.owner = owner;
         this.startingPoint = startingPoint;
         this.apiKey = apiKey;
         this.unavailable = unavailable;
         this.capture = capture;
+        this.canApply = canApply;
         current = startingPoint;
-        Title = Heading.Text = startingPoint.Task == AssistantTask.OcrReview ? "辅助判断" : "辅助翻译";
-        RefreshHistory(preferLatest: true);
+        Title = Heading.Text = startingPoint.Task switch
+        {
+            AssistantTask.OcrReview => "辅助判断", AssistantTask.Translation => "辅助翻译", _ => "AI 对话"
+        };
+        RefreshHistory(preferLatest: canApply && startingPoint.Turns.Count == 0);
         ShowConversation();
     }
 
@@ -71,7 +76,7 @@ public sealed partial class AssistantWindow : Window
         selectingHistory = true;
         History.IsVisible = history.Count > 0;
         History.ItemsSource = new[] { "新对话" }.Concat(history.Select(chat =>
-            $"{chat.UpdatedAt.ToLocalTime():MM-dd HH:mm} · {Compact(chat.Source)}")).ToArray();
+            $"{chat.UpdatedAt.ToLocalTime():MM-dd HH:mm} · {Compact(chat.Source.Length > 0 ? chat.Source : chat.Turns.FirstOrDefault()?.Question ?? "")}")).ToArray();
         History.SelectedIndex = history.ToList().FindIndex(item => item.Id == current.Id) + 1;
         selectingHistory = false;
 
@@ -89,12 +94,12 @@ public sealed partial class AssistantWindow : Window
         await StartIfNewAsync();
     }
 
-    private Task StartIfNewAsync() => current.Turns.Count == 0 ? SendAsync() : Task.CompletedTask;
+    private Task StartIfNewAsync() => current.Task != AssistantTask.Chat && current.Turns.Count == 0 ? SendAsync() : Task.CompletedTask;
 
     private void ShowConversation()
     {
         bool review = current.Task == AssistantTask.OcrReview;
-        SourceLabel.Text = review ? "OCR 比对" : $"原文 · 译为{current.TargetLanguage}";
+        SourceLabel.Text = review ? "OCR 比对" : current.Task == AssistantTask.Chat ? "DeepSeek" : $"原文 · 译为{current.TargetLanguage}";
         SourceText.Text = review ? $"PaddleOCR：{DisplayReading(current.Paddle)}\nSurya：{DisplayReading(current.Surya)}" :
             current.Source;
         ContextDetails.IsVisible = current.Context.Count > 0;
@@ -116,7 +121,8 @@ public sealed partial class AssistantWindow : Window
             ChatTurns.Children.Add(response);
         }
         Status.Text = GetAvailability() ?? (current.Turns.Count == 0
-            ? review ? "发送时会将对应的选区图片及两份 OCR 结果发给 DeepSeek。" : "发送时会将选定的原文发给 DeepSeek。"
+            ? current.Task == AssistantTask.Chat ? "对话记录随工程保存。" :
+                review ? "发送时会将对应的选区图片及两份 OCR 结果发给 DeepSeek。" : "发送时会将选定的原文发给 DeepSeek。"
             : "对话记录随工程保存。");
         SetControls();
         Dispatcher.UIThread.Post(() => ChatScroll.ScrollToEnd(), DispatcherPriority.Loaded);
@@ -129,7 +135,7 @@ public sealed partial class AssistantWindow : Window
         var apply = new Button
         {
             Content = label, Classes = { "secondary" }, HorizontalAlignment = HorizontalAlignment.Right,
-            IsVisible = current.SentenceId == startingPoint.SentenceId
+            IsVisible = canApply && current.SentenceId == startingPoint.SentenceId
         };
         apply.Click += (_, _) => Close(option.Text);
         return new Border
@@ -157,10 +163,11 @@ public sealed partial class AssistantWindow : Window
         bool available = GetAvailability() is null;
         bool hasReplies = current.Turns.Count > 0;
         History.IsEnabled = Question.IsEnabled = !busy;
-        Composer.IsVisible = !busy && available && (hasReplies || initialAttempted);
-        Question.IsVisible = hasReplies;
+        bool chat = current.Task == AssistantTask.Chat;
+        Composer.IsVisible = !busy && available && (chat || hasReplies || initialAttempted);
+        Question.IsVisible = chat || hasReplies;
         Send.IsEnabled = !busy && available;
-        Send.Content = hasReplies ? "发送追问" : "重试";
+        Send.Content = hasReplies ? "发送追问" : chat ? "发送" : "重试";
         CancelRequest.IsVisible = RequestProgress.IsVisible = busy;
     }
 
@@ -174,7 +181,7 @@ public sealed partial class AssistantWindow : Window
         string question = Question.Text?.Trim() ?? "";
         if (question.Length == 0)
         {
-            if (current.Turns.Count > 0)
+            if (current.Task == AssistantTask.Chat || current.Turns.Count > 0)
             {
                 Question.Focus();
                 return;
@@ -187,7 +194,7 @@ public sealed partial class AssistantWindow : Window
         request = job;
         initialAttempted = true;
         SetControls();
-        Status.Text = sent.Turns.Count > 0 ? "正在等待 DeepSeek 回复…" :
+        Status.Text = sent.Task == AssistantTask.Chat || sent.Turns.Count > 0 ? "正在等待 DeepSeek 回复…" :
             sent.Task == AssistantTask.OcrReview ? "DeepSeek 正在核对选区和 OCR 结果…" : "DeepSeek 正在生成译文候选…";
         try
         {

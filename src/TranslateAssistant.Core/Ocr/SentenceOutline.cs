@@ -3,10 +3,14 @@ using System.Text;
 namespace TranslateAssistant.Core.Ocr;
 
 public sealed record SentenceLocation(int Page, IReadOnlyList<PageQuad> Regions);
+public sealed record SentenceTextRegion(int Page, int Start, int End, PageQuad Region);
 
 public sealed record SentenceOutlineEntry(string Id, int Page, string Text, IReadOnlyList<SentenceLocation> Locations)
 {
     public Guid? SelectionId { get; init; }
+    public IReadOnlyList<SentenceTextRegion> TextRegions { get; init; } = [];
+    public IReadOnlyList<Guid> LayoutSelections { get; init; } = [];
+    public bool HasCustomLayout => Id.StartsWith("layout:", StringComparison.Ordinal);
 }
 
 public sealed class SentenceOutline
@@ -56,6 +60,7 @@ public sealed class SentenceOutline
     public IReadOnlyList<SentenceOutlineEntry> GetPage(int page) => entriesByPage.GetValueOrDefault(page) ?? [];
 
     internal SentenceOutline Filter(Func<SentenceOutlineEntry, bool> predicate) => new([.. Entries.Where(predicate)]);
+    internal SentenceOutline WithEntries(IEnumerable<SentenceOutlineEntry> entries) => new([.. entries]);
 
     public SentenceOutlineEntry? Find(int page, PagePoint point) =>
         locationsByPage.GetValueOrDefault(page)?.FirstOrDefault(hit => hit.Location.Regions.Any(region => region.Contains(point))).Entry;
@@ -80,7 +85,8 @@ public sealed class SentenceOutline
                 string id = FormattableString.Invariant($"{page}:{anchor.X:F6}:{anchor.Y:F6}:{anchor.Width:F6}:{anchor.Height:F6}:{ordinal}");
                 var location = new SentenceLocation(page, [.. parts.SelectMany(span => RegionsForPart(span, start, end))]);
                 fragments.Add(new Fragment(id, paragraph[start..end], complete, block.IsMarginal,
-                    parts[0].Line, parts[^1].Line, location));
+                    parts[0].Line, parts[^1].Line, location,
+                    [.. parts.SelectMany(span => TextRegionsForPart(page, span, start, end))]));
             }
         }
         AddBoxedSelections(fragments, page, pageOcr);
@@ -96,9 +102,10 @@ public sealed class SentenceOutline
             OcrEngine preferred = group.Any(line => line.Engine == OcrEngine.Paddle) ? OcrEngine.Paddle : OcrEngine.Surya;
             OcrLine[] lines = [.. group.Where(line => line.Engine == preferred)];
             OcrLine[] rows = [.. OcrLineLayout.JoinRowFragments(lines)];
-            string text = SentenceMap.BuildParagraph(rows).Text;
+            (string text, SentenceMap.LineSpan[] spans) = SentenceMap.BuildParagraph(rows);
             var fragment = new Fragment($"{page}:box:{group.Key:N}", text, complete: true, marginal: false,
-                rows[0], rows[^1], new SentenceLocation(page, [.. lines.Select(line => line.Region)])) { SelectionId = group.Key };
+                rows[0], rows[^1], new SentenceLocation(page, [.. lines.Select(line => line.Region)]),
+                [.. spans.SelectMany(span => TextRegionsForPart(page, span, 0, text.Length))]) { SelectionId = group.Key };
             PageRect anchor = fragment.First.Region.Bounds;
             int before = fragments.FindIndex(other =>
             {
@@ -158,6 +165,26 @@ public sealed class SentenceOutline
 
         static PagePoint At(PagePoint start, PagePoint end, double fraction) =>
             new(start.X + (end.X - start.X) * fraction, start.Y + (end.Y - start.Y) * fraction);
+    }
+
+    private static IEnumerable<SentenceTextRegion> TextRegionsForPart(int page, SentenceMap.LineSpan span, int start, int end)
+    {
+        int left = Math.Max(0, start - span.Start);
+        int right = Math.Min(span.Text.Length, end - span.Start);
+        var words = span.Words.Where(word => word.Start < right && word.End > left).ToArray();
+        if (words.Length == 0 || !SentenceMap.CoversLetters(span.Text, left, right, words))
+        {
+            yield return new(page, left + span.Start - start, right + span.Start - start,
+                Slice(span.Line.Region, left, right, span.Text.Length));
+            yield break;
+        }
+        foreach (var word in words)
+        {
+            int from = Math.Max(left, word.Start);
+            int to = Math.Min(right, word.End);
+            yield return new(page, from + span.Start - start, to + span.Start - start,
+                Slice(word.Region, from - word.Start, to - word.Start, word.End - word.Start));
+        }
     }
 
     private static IEnumerable<LineBlock> ReadingOrder(LineBlock[] blocks)
@@ -259,9 +286,10 @@ public sealed class SentenceOutline
     }
 
     private sealed class Fragment(string id, string text, bool complete, bool marginal, OcrLine first, OcrLine last,
-        SentenceLocation location)
+        SentenceLocation location, IReadOnlyList<SentenceTextRegion> mappedText)
     {
         private readonly List<SentenceLocation> locations = [location];
+        private readonly List<SentenceTextRegion> textRegions = [.. mappedText];
         public string Text { get; private set; } = text;
         public bool Complete { get; } = complete;
         public bool IsMarginal { get; } = marginal;
@@ -275,9 +303,13 @@ public sealed class SentenceOutline
             var combined = new StringBuilder(Text);
             OcrLineLayout.AppendText(combined, continuation.Text);
             Text = combined.ToString();
+            int offset = Text.Length - continuation.Text.Length;
+            textRegions.AddRange(continuation.textRegions.Select(region => region with
+                { Start = region.Start + offset, End = region.End + offset }));
             locations.AddRange(continuation.locations);
         }
 
-        public SentenceOutlineEntry ToEntry() => new(id, locations[0].Page, Text, locations.ToArray()) { SelectionId = SelectionId };
+        public SentenceOutlineEntry ToEntry() => new(id, locations[0].Page, Text, locations.ToArray())
+        { SelectionId = SelectionId, TextRegions = [.. textRegions] };
     }
 }

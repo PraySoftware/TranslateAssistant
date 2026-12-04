@@ -9,6 +9,9 @@ public sealed record AgentSentence(string Id, int Page, string Raw, string Origi
 public sealed record AgentProjectSnapshot(int PageCount, int CurrentPage, IReadOnlyList<AgentSentence> Sentences);
 public sealed record AgentProjectEdit(string Kind, string Id, string Text);
 public sealed record AgentProjectReply(string Answer, IReadOnlyList<AgentProjectEdit> Edits);
+public enum AgentActivityKind { ReplyStarted, ReplyDelta, ToolStarted, ToolFinished }
+public sealed record AgentActivity(AgentActivityKind Kind, string? Text = null, string? ToolId = null,
+    string? Tool = null, int? Page = null, bool Failed = false);
 
 public sealed class PiProjectAgent
 {
@@ -18,7 +21,7 @@ public sealed class PiProjectAgent
     };
 
     public async Task<AgentProjectReply> AskAsync(AgentProjectSnapshot snapshot, AssistantConversation conversation, string question,
-        string apiKey, Action<string> progress, CancellationToken token)
+        string apiKey, Action<AgentActivity> progress, CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(apiKey))
             throw new InvalidOperationException("请先在设置中填写 DeepSeek API 密钥。");
@@ -55,8 +58,8 @@ public sealed class PiProjectAgent
             {
                 using JsonDocument message = JsonDocument.Parse(line);
                 JsonElement entry = message.RootElement;
-                if (entry.TryGetProperty("progress", out var step))
-                    progress(step.GetString() ?? "");
+                if (ReadActivity(entry) is { } activity)
+                    progress(activity);
                 else if (entry.TryGetProperty("error", out var error))
                     agentError = error.GetString();
                 else if (entry.TryGetProperty("answer", out _))
@@ -76,6 +79,26 @@ public sealed class PiProjectAgent
             throw new InvalidOperationException("Pi Agent 请求超时，可重试。");
         }
         finally { Stop(process); }
+    }
+
+    internal static AgentActivity? ReadActivity(JsonElement entry)
+    {
+        string? type = ReadText(entry, "event");
+        return type switch
+        {
+            "reply_started" => new(AgentActivityKind.ReplyStarted),
+            "reply_delta" when ReadText(entry, "text") is { Length: > 0 } text => new(AgentActivityKind.ReplyDelta, Text: text),
+            "tool_started" or "tool_finished" when ReadText(entry, "id") is { Length: > 0 } id =>
+                new(type == "tool_started" ? AgentActivityKind.ToolStarted : AgentActivityKind.ToolFinished,
+                    ToolId: id, Tool: ReadText(entry, "tool"),
+                    Page: entry.TryGetProperty("page", out var page) && page.ValueKind == JsonValueKind.Number &&
+                        page.TryGetInt32(out int number) && number > 0 ? number : null,
+                    Failed: entry.TryGetProperty("failed", out var failed) && failed.ValueKind == JsonValueKind.True),
+            _ => null
+        };
+
+        static string? ReadText(JsonElement value, string name) =>
+            value.TryGetProperty(name, out var property) && property.ValueKind == JsonValueKind.String ? property.GetString() : null;
     }
 
     private static Process Open(ProcessStartInfo info)

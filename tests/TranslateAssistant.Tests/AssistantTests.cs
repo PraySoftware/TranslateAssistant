@@ -11,6 +11,22 @@ namespace TranslateAssistant.Tests;
 public sealed class AssistantTests
 {
     [Fact]
+    public void PiActivityKeepsToolIdentitySeparateFromReplyText()
+    {
+        using var started = JsonDocument.Parse("""{"event":"tool_started","id":"read-8","tool":"list_sentences","page":8}""");
+        using var ended = JsonDocument.Parse("""{"event":"tool_finished","id":"read-8","tool":"list_sentences","failed":true}""");
+        using var reply = JsonDocument.Parse("""{"event":"reply_delta","text":"已读取"}""");
+        using var result = JsonDocument.Parse("""{"answer":"完成","edits":[]}""");
+
+        Assert.Equal(new(AgentActivityKind.ToolStarted, ToolId: "read-8", Tool: "list_sentences", Page: 8),
+            PiProjectAgent.ReadActivity(started.RootElement));
+        Assert.Equal(new(AgentActivityKind.ToolFinished, ToolId: "read-8", Tool: "list_sentences", Failed: true),
+            PiProjectAgent.ReadActivity(ended.RootElement));
+        Assert.Equal(new(AgentActivityKind.ReplyDelta, Text: "已读取"), PiProjectAgent.ReadActivity(reply.RootElement));
+        Assert.Null(PiProjectAgent.ReadActivity(result.RootElement));
+    }
+
+    [Fact]
     public async Task ReviewFollowUpReplaysTheSystemPromptImagesBothReadingsAndPriorTurns()
     {
         var chat = Start(AssistantTask.OcrReview) with

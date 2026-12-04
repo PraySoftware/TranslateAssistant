@@ -38,6 +38,12 @@
         <ScrollViewer MaxHeight="90" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <SelectableTextBlock Name="SourceText" TextWrapping="Wrap" />
         </ScrollViewer>
+        <Expander Name="ContextDetails" IsVisible="False" Padding="6,3" FontSize="12"
+                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+          <ScrollViewer MaxHeight="90" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <SelectableTextBlock Name="ContextText" TextWrapping="Wrap" />
+          </ScrollViewer>
+        </Expander>
       </StackPanel>
     </Border>
     <ScrollViewer Grid.Row="2" Name="ChatScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">

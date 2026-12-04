@@ -118,6 +118,7 @@ public sealed record ProjectState(string OriginalName, int CurrentPage, double Z
         if (AssistantConversations?.Any(item => item.Value is not { } chat || item.Key != chat.Id || !Enum.IsDefined(chat.Task) ||
             chat.ImageLocations.Any(location => location is null || !ValidPage(location.Page) ||
                 location.Regions.Count == 0 || location.Regions.Any(region => !ValidQuad(region))) ||
+            chat.Context.Any(line => line is null || !ValidPage(line.Page) || string.IsNullOrWhiteSpace(line.Text)) ||
             chat.Turns.Any(turn => turn is null || turn.Reply.Options.Any(option => option is null))) == true)
             throw new InvalidDataException("工程中含有无效的辅助对话记录。");
 

@@ -2,7 +2,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="using:TranslateAssistant.Desktop"
         x:Class="TranslateAssistant.Desktop.MainWindow"
-        Title="TranslateAssistant" Width="1280" Height="840" MinWidth="850" MinHeight="560"
+        Title="TranslateAssistant" Icon="avares://TranslateAssistant.Desktop/Assets/AppIcon.png"
+        Width="1280" Height="840" MinWidth="850" MinHeight="560"
         WindowStartupLocation="CenterScreen" Background="#F7F7FA" Foreground="{StaticResource ReaderInk}" FontSize="13">
   <Window.Resources>
     <StreamGeometry x:Key="DocumentIcon">M5,2 H14 L20,8 V22 H5 Z M13,3.5 V9 H18.5 L13,3.5 Z M8,12 V13.5 H17 V12 Z M8,16 V17.5 H15 V16 Z</StreamGeometry>
@@ -110,6 +111,10 @@
     <Style Selector="Border.outlineHeading:pointerover">
       <Setter Property="Background" Value="{StaticResource ReaderHover}" />
     </Style>
+    <Style Selector="Border.outlineRow.assistantContext Border.outlineHeading">
+      <Setter Property="Background" Value="#E9F5F0" />
+      <Setter Property="BorderBrush" Value="#267763" />
+    </Style>
     <Style Selector="Border.outlineRow.active Border.outlineHeading">
       <Setter Property="Background" Value="{StaticResource ReaderSelected}" />
       <Setter Property="BorderBrush" Value="{StaticResource ReaderAccent}" />
@@ -183,10 +188,7 @@
     <Border Background="#FFFFFF" BorderBrush="{StaticResource ReaderDivider}" BorderThickness="0,0,0,1" Padding="18,0">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="11" VerticalAlignment="Center">
-          <Border Background="{StaticResource ReaderAccent}" CornerRadius="10" Width="34" Height="34">
-            <PathIcon Data="{StaticResource DocumentIcon}" Foreground="#FFFFFF" Width="18" Height="18"
-                      HorizontalAlignment="Center" VerticalAlignment="Center" />
-          </Border>
+          <Image Source="avares://TranslateAssistant.Desktop/Assets/AppIcon.png" Width="38" Height="38" />
           <Grid Grid.Column="1" RowDefinitions="Auto,Auto" RowSpacing="1" VerticalAlignment="Center">
             <TextBlock Name="DocumentName" TextTrimming="CharacterEllipsis" FontSize="15"
                        FontWeight="SemiBold" Foreground="{StaticResource ReaderInk}" />
@@ -351,7 +353,7 @@
           </StackPanel>
           <TabControl Grid.Row="1" Name="InspectorTabs" SelectedIndex="0" Margin="14,0,14,8" Padding="0">
             <TabItem Classes="inspectorTab" Header="句子大纲">
-              <Grid RowDefinitions="Auto,*" Margin="0,11,0,0" RowSpacing="3">
+              <Grid RowDefinitions="Auto,Auto,*" Margin="0,11,0,0" RowSpacing="3">
                 <Border Classes="inspectorHeading">
                   <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="7" MinHeight="28">
                     <TextBlock Name="OutlineTitle" Classes="readerLabel" Text="本页大纲" VerticalAlignment="Center" />
@@ -364,7 +366,14 @@
                               SelectionChanged="OutlineScopeChanged" />
                   </Grid>
                 </Border>
-                <ScrollViewer Grid.Row="1" Name="OutlineScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" Margin="5,2,4,2">
+                  <Button Name="AssistantContextMode" Classes="secondary" Content="选上下文" FontSize="11" Padding="7,4"
+                          ToolTip.Tip="给辅助判断和辅助翻译添加参考句子" Click="ToggleAssistantContextClicked" />
+                  <TextBlock Name="AssistantContextCount" Classes="outlineMeta" VerticalAlignment="Center" />
+                  <Button Name="AssistantContextClear" Classes="quiet" Content="清空" FontSize="11" Padding="7,4"
+                          AutomationProperties.Name="清空 AI 上下文" IsVisible="False" Click="ClearAssistantContextClicked" />
+                </StackPanel>
+                <ScrollViewer Grid.Row="2" Name="OutlineScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                   <StackPanel Name="OutlineList" Margin="0,0,4,4" />
                 </ScrollViewer>
               </Grid>
@@ -456,9 +465,7 @@
             BoxShadow="0 6 28 0 #192A1D42">
       <StackPanel Spacing="14">
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="13">
-          <Border Width="46" Height="46" Background="{StaticResource ReaderAccent}" CornerRadius="11">
-            <PathIcon Data="{StaticResource DocumentIcon}" Foreground="White" Width="22" Height="22" />
-          </Border>
+          <Image Source="avares://TranslateAssistant.Desktop/Assets/AppIcon.png" Width="50" Height="50" />
           <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
             <TextBlock Text="正在启动 TranslateAssistant" FontSize="17" FontWeight="SemiBold" />
             <TextBlock Text="首次准备 OCR 需要联网下载安装包和模型。" Foreground="{StaticResource ReaderMuted}" />

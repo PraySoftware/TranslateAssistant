@@ -66,6 +66,7 @@ public sealed partial class MainWindow
             ClearSentenceSelection();
 
         int page = CurrentPage;
+        RefreshAssistantContextControls(index, page);
         if (selected is not null)
             highlight = selected.Locations.FirstOrDefault(location => location.Page == page)?.Regions ?? [];
         IReadOnlyList<OcrHighlight> red = index?.Entries.Where(entry => entry.Locations.Any(location => location.Page == page))
@@ -138,6 +139,8 @@ public sealed partial class MainWindow
             metadata.Add(confirmed ? "原文已确认" : "识别有差异");
         if (entry.Locations.Count > 1)
             metadata.Add("跨页句子");
+        if (assistantContextIds.Contains(entry.Id))
+            metadata.Add("AI 上下文");
         if (metadata.Count != 0)
             description.Children.Add(new TextBlock { Text = string.Join(" · ", metadata), Classes = { "outlineMeta" } });
         if (!expanded && edit?.Tags is { Count: > 0 } tags)
@@ -147,7 +150,13 @@ public sealed partial class MainWindow
             Content = description, Classes = { "quiet", "outlineLocate" }, Padding = new Thickness(9, 9, 3, 9),
             HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch
         };
-        locate.Click += async (_, _) => await NavigateSentence(entry, entry.Page, expand: true);
+        locate.Click += async (_, _) =>
+        {
+            if (selectingAssistantContext)
+                ToggleAssistantContext(entry);
+            else
+                await NavigateSentence(entry, entry.Page, expand: true);
+        };
         AutomationProperties.SetName(locate, string.IsNullOrEmpty(source) ? "原文已清空" : source);
         string toggleLabel = expanded ? "收起句子" : "展开句子";
         var toggle = new Button
@@ -178,6 +187,7 @@ public sealed partial class MainWindow
             contents.Children.Add(MakeSentenceEditor(owner, entry, comparison!, edit));
         var row = new Border { Classes = { "outlineRow" }, Child = contents };
         row.Classes.Set("active", active);
+        row.Classes.Set("assistantContext", assistantContextIds.Contains(entry.Id));
         return row;
     }
 
@@ -230,20 +240,12 @@ public sealed partial class MainWindow
             if (showSurya)
                 readings.Children.Add(EngineReading("Surya", comparison.SuryaText, characters.Surya,
                     missing, FillOriginal, out suryaSpacing));
-            var comparisonHeader = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 6 };
-            comparisonHeader.Children.Add(new TextBlock
-            {
-                Text = "点击结果填入原文", Classes = { "outlineMeta" }, VerticalAlignment = VerticalAlignment.Center
-            });
-            var review = MakeAssistantAction(owner, entry, comparison, original, translation, AssistantTask.OcrReview);
-            Grid.SetColumn(review, 1);
-            comparisonHeader.Children.Add(review);
             var comparisonPanel = new StackPanel
             {
                 Spacing = 4,
                 Children =
                 {
-                    comparisonHeader,
+                    new TextBlock { Text = "点击结果填入原文", Classes = { "outlineMeta" } },
                     new Border { Classes = { "outlineReadings" }, Child = readings }
                 }
             };
@@ -251,7 +253,8 @@ public sealed partial class MainWindow
                 comparisonPanel.Children.Add(new TextBlock { Text = "· 表示有差异的空格", Classes = { "outlineMeta" } });
             editor.Children.Add(comparisonPanel);
         }
-        editor.Children.Add(EditorField("原文", original, copy, confirmOriginal));
+        editor.Children.Add(EditorField("原文", original,
+            MakeAssistantAction(owner, entry, comparison, original, translation, AssistantTask.OcrReview), copy, confirmOriginal));
         editor.Children.Add(EditorField("译文", translation,
             MakeAssistantAction(owner, entry, comparison, original, translation, AssistantTask.Translation), confirmTranslation));
         editor.Children.Add(MakeOutlineReviewActions(owner, entry, edit));

@@ -15,11 +15,14 @@ public sealed record AssistantOption(string Text, string Explanation);
 public sealed record AssistantReply(string Answer, IReadOnlyList<AssistantOption> Options);
 public sealed record AssistantTurn(string Question, AssistantReply Reply);
 public sealed record AssistantImage(int Page, byte[] Png);
+public sealed record AssistantContextLine(int Page, string Text);
 
 public sealed record AssistantConversation(Guid Id, string SentenceId, AssistantTask Task, string Source,
     string Paddle, string Surya, string TargetLanguage, string Instructions,
     IReadOnlyList<SentenceLocation> ImageLocations, IReadOnlyList<AssistantTurn> Turns, DateTimeOffset UpdatedAt)
 {
+    public IReadOnlyList<AssistantContextLine> Context { get; init; } = [];
+
     public static AssistantConversation Start(string sentenceId, AssistantTask task, string source, string paddle, string surya,
         string targetLanguage, string instructions, IReadOnlyList<SentenceLocation> imageLocations) =>
         new(Guid.NewGuid(), sentenceId, task, source, paddle, surya, targetLanguage, instructions, imageLocations, [], DateTimeOffset.UtcNow);

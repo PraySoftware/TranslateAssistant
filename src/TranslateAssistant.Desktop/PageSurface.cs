@@ -17,6 +17,8 @@ public sealed class PageSurface : Control
 {
     private static readonly IBrush Highlight = new SolidColorBrush(Color.FromArgb(67, 145, 109, 223));
     private static readonly IBrush SelectionOutline = new SolidColorBrush(Color.Parse("#7959BD"));
+    private static readonly IBrush AssistantContextFill = new SolidColorBrush(Color.FromArgb(49, 31, 130, 106));
+    private static readonly IBrush AssistantContextOutline = new SolidColorBrush(Color.Parse("#267763"));
     private static readonly IBrush DifferenceFill = new SolidColorBrush(Color.FromArgb(53, 208, 45, 63));
     private static readonly IBrush DifferenceOutline = new SolidColorBrush(Color.Parse("#C62D45"));
     private static readonly IBrush Ink = new SolidColorBrush(Color.Parse("#B63354"));
@@ -27,6 +29,7 @@ public sealed class PageSurface : Control
     private PixelRaster? raster;
     private PageAnnotations annotations = PageAnnotations.Empty;
     private IReadOnlyList<PageQuad> highlights = [];
+    private IReadOnlyList<PageQuad> assistantContext = [];
     private IReadOnlyList<PageQuad> disagreements = [];
     private IReadOnlyList<OcrHighlight> disagreementHints = [];
     private PageTool tool;
@@ -82,6 +85,12 @@ public sealed class PageSurface : Control
         InvalidateVisual();
     }
 
+    public void ShowAssistantContext(IReadOnlyList<PageQuad> regions)
+    {
+        assistantContext = regions;
+        InvalidateVisual();
+    }
+
     public void ShowOcrSelections(IReadOnlyList<PageRect> areas)
     {
         OcrSelections = areas;
@@ -115,6 +124,8 @@ public sealed class PageSurface : Control
             context.DrawImage(bitmap, new Rect(bitmap.Size), box);
 
         // Keep the selection border visible around a red mark even when both use the same quad.
+        foreach (PageQuad region in assistantContext)
+            DrawRegion(context, region, AssistantContextFill, AssistantContextOutline, 1.5);
         foreach (PageQuad region in highlights)
             DrawRegion(context, region, Highlight, SelectionOutline, 2.5);
         foreach (PageQuad region in disagreements)

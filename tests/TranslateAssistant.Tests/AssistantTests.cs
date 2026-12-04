@@ -15,6 +15,7 @@ public sealed class AssistantTests
     {
         var chat = Start(AssistantTask.OcrReview) with
         {
+            Context = [new(0, "She opened the door.")],
             Turns = [new("Check the image", new("The light glowed.", [new("The light glowed.", "The image shows a g.")]))]
         };
         using var handler = new ReplyHandler(new("The letter is a g.", []));
@@ -33,6 +34,7 @@ public sealed class AssistantTests
         var parts = messages[1].GetProperty("content");
         Assert.Contains("PaddleOCR：The light flowed.", parts[0].GetProperty("text").GetString());
         Assert.Contains("Surya：The light glowed.", parts[0].GetProperty("text").GetString());
+        Assert.Contains("第 1 页：She opened the door.", parts[0].GetProperty("text").GetString());
         Assert.Equal("data:image/png;base64,AQID", parts[2].GetProperty("image_url").GetProperty("url").GetString());
         Assert.Equal("Check the image", parts[3].GetProperty("text").GetString());
         Assert.Contains("The image shows a g.", messages[2].GetProperty("content").GetString());
@@ -54,13 +56,37 @@ public sealed class AssistantTests
     }
 
     [Fact]
+    public async Task InitialTranslationSendsSelectedReferenceSentencesWithTheirPageNumbers()
+    {
+        var chat = Start(AssistantTask.Translation) with
+        {
+            Context = [new(0, "She opened the door."), new(2, "He was still awake.")]
+        };
+        using var handler = new ReplyHandler(new("Two readings.", [new("灯亮了。", "直接"), new("灯发着光。", "侧重状态")]));
+        using var http = new HttpClient(handler);
+        await new DeepSeekClient(http).ReplyAsync("test-key", chat, "Translate", [], default);
+
+        using var input = JsonDocument.Parse(handler.Body!);
+        var parts = input.RootElement.GetProperty("messages")[1].GetProperty("content");
+        string? prompt = parts[0].GetProperty("text").GetString();
+        Assert.Contains("原文：The light glowed.", prompt);
+        Assert.Contains("第 1 页：She opened the door.\n第 3 页：He was still awake.", prompt);
+        Assert.Equal("Translate", parts[1].GetProperty("text").GetString());
+        Assert.DoesNotContain("image_url", handler.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task BothConversationHistoriesSurviveSavingAndReopeningTheProject()
     {
         using var files = new TestFiles();
         using var source = File.OpenRead(files.WritePdf());
         using var session = await DocumentSession.ImportAsync(source, "synthetic.pdf");
         var context = new SentenceLocation(0, [PageQuad.FromRect(new PageRect(.2, .3, .4, .05))]);
-        var review = Start(AssistantTask.OcrReview) with { ImageLocations = [context] };
+        var review = Start(AssistantTask.OcrReview) with
+        {
+            ImageLocations = [context],
+            Context = [new(0, "She opened the door.")]
+        };
         var translation = Start(AssistantTask.Translation);
         var first = new AssistantTurn("请判断", new("见图", [new("The light glowed.", "理由")]));
         var last = new AssistantTurn("再解释", new("第二轮", []));
@@ -76,8 +102,11 @@ public sealed class AssistantTests
         using var reopened = await DocumentSession.OpenProjectAsync(path);
         var restored = Assert.Single(reopened.GetAssistantConversations(AssistantTask.OcrReview));
         Assert.Equal(context.Regions, Assert.Single(restored.ImageLocations).Regions);
+        Assert.Equal(review.Context, restored.Context);
         Assert.Equal("第二轮", restored.Turns[1].Reply.Answer);
-        Assert.Equal(2, Assert.Single(reopened.GetAssistantConversations(AssistantTask.Translation)).Turns.Single().Reply.Options.Count);
+        var restoredTranslation = Assert.Single(reopened.GetAssistantConversations(AssistantTask.Translation));
+        Assert.Empty(restoredTranslation.Context);
+        Assert.Equal(2, restoredTranslation.Turns.Single().Reply.Options.Count);
     }
 
     private static AssistantConversation Start(AssistantTask mode) => AssistantConversation.Start("sentence", mode,

@@ -134,6 +134,8 @@ public sealed partial class MainWindow : Window
             runningOcr?.Cancel();
             runningOcr = null;
             sentenceDrafts.Clear();
+            assistantContextIds.Clear();
+            selectingAssistantContext = false;
             if (next.ProjectPath is null)
                 next.SetView(0, 1, settings.FitPageOnOpen, settings.PageOcrDpi);
             session = next;
@@ -351,6 +353,9 @@ public sealed partial class MainWindow : Window
             return;
         if (tool != PageTool.Lookup)
             DismissDictionary();
+        bool leavingContext = tool != PageTool.Browse && selectingAssistantContext;
+        if (leavingContext)
+            selectingAssistantContext = false;
         PageCanvas.Tool = tool;
         StatusText.Text = tool switch
         {
@@ -361,6 +366,8 @@ public sealed partial class MainWindow : Window
             _ => session.State.Ocr.ContainsKey(CurrentPage) ? "点击页面上的文字或选择右侧大纲" : "识别文档后可点击文字查看原句"
         };
         SetControls();
+        if (leavingContext)
+            RefreshSentenceOutline();
     }
 
     private async void RecognizeClicked(object? sender, RoutedEventArgs e) => await Recognize(null);
@@ -816,7 +823,15 @@ public sealed partial class MainWindow : Window
 
     private void InspectPosition(PagePoint position)
     {
-        if (CurrentOutline()?.Find(CurrentPage, position) is { } sentence)
+        SentenceOutlineEntry? sentence = CurrentOutline()?.Find(CurrentPage, position);
+        if (selectingAssistantContext)
+        {
+            if (sentence is not null)
+                ToggleAssistantContext(sentence);
+            else
+                StatusText.Text = "这里没有可选的 OCR 句子，请点击已识别的文字";
+        }
+        else if (sentence is not null)
             SelectSentence(sentence, expand: true);
         else
         {
@@ -888,6 +903,7 @@ public sealed partial class MainWindow : Window
         UndoRegionOcrButton.IsEnabled = editable && !hasJob;
         BrowseMode.IsEnabled = TextMode.IsEnabled = InkMode.IsEnabled = editable;
         DictionaryMode.IsEnabled = editable;
+        AssistantContextMode.IsEnabled = AssistantContextClear.IsEnabled = editable;
         BrowseMode.IsChecked = PageCanvas.Tool == PageTool.Browse;
         SelectMode.IsChecked = PageCanvas.Tool == PageTool.Select;
         DictionaryMode.IsChecked = PageCanvas.Tool == PageTool.Lookup;

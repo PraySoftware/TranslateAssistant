@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using TranslateAssistant.Core;
 using TranslateAssistant.Core.Assistant;
 using TranslateAssistant.Core.Ocr;
@@ -10,6 +11,60 @@ namespace TranslateAssistant.Desktop;
 
 public sealed partial class MainWindow
 {
+    private readonly HashSet<string> assistantContextIds = new(StringComparer.Ordinal);
+    private bool selectingAssistantContext;
+
+    private void ToggleAssistantContextClicked(object? sender, RoutedEventArgs e)
+    {
+        if (session is null || busyWithFile || closing)
+            return;
+        DismissDictionary();
+        PageCanvas.Tool = PageTool.Browse;
+        selectingAssistantContext = !selectingAssistantContext;
+        StatusText.Text = selectingAssistantContext ? "点击大纲或 PDF 中的句子来添加或移除上下文" :
+            "已退出上下文选择，可继续选取待判断或翻译的句子";
+        SetControls();
+        RefreshSentenceOutline();
+    }
+
+    private void ClearAssistantContextClicked(object? sender, RoutedEventArgs e)
+    {
+        assistantContextIds.Clear();
+        RefreshSentenceOutline();
+    }
+
+    private void ToggleAssistantContext(SentenceOutlineEntry entry)
+    {
+        if (session is not { } owner || busyWithFile || closing)
+            return;
+        if (!assistantContextIds.Remove(entry.Id))
+        {
+            if (string.IsNullOrWhiteSpace(owner.GetSentenceEdit(entry)?.OriginalText ?? entry.Text))
+            {
+                StatusText.Text = "这句没有可加入上下文的原文";
+                return;
+            }
+            assistantContextIds.Add(entry.Id);
+        }
+        RefreshSentenceOutline();
+    }
+
+    private void RefreshAssistantContextControls(SentenceOutline? outline, int page)
+    {
+        SentenceOutlineEntry[] entries = assistantContextIds.Count == 0 ? [] :
+            outline?.Entries.Where(entry => assistantContextIds.Contains(entry.Id)).ToArray() ?? [];
+        if (entries.Length != assistantContextIds.Count)
+            assistantContextIds.IntersectWith(entries.Select(entry => entry.Id));
+        AssistantContextMode.Content = selectingAssistantContext ? "完成选择" : "选上下文";
+        AssistantContextMode.Classes.Set("primary", selectingAssistantContext);
+        AssistantContextMode.Classes.Set("secondary", !selectingAssistantContext);
+        AssistantContextCount.Text = entries.Length > 0 ? $"已选 {entries.Length} 句" :
+            selectingAssistantContext ? "点击大纲或 PDF 选句" : "";
+        AssistantContextClear.IsVisible = entries.Length > 0;
+        PageCanvas.ShowAssistantContext([.. entries.SelectMany(entry => entry.Locations)
+            .Where(location => location.Page == page).SelectMany(location => location.Regions)]);
+    }
+
     private Button MakeAssistantAction(DocumentSession owner, SentenceOutlineEntry entry, OcrComparison comparison,
         TextBox original, TextBox translation, AssistantTask task)
     {
@@ -27,14 +82,19 @@ public sealed partial class MainWindow
             string source = review ? entry.Text : (original.SelectedText is { Length: > 0 } selected ? selected : original.Text ?? "").Trim();
             string? unavailable = review && comparison.Agreement == OcrAgreement.Unchecked
                 ? "请先完成 PaddleOCR 和 Surya 比对，再发起判断。" : !review && source.Length == 0 ? "请先选定待翻译的原文。" : null;
+            AssistantContextLine[] context = assistantContextIds.Count == 0 ? [] : CurrentOutline()?.Entries
+                .Where(candidate => assistantContextIds.Contains(candidate.Id))
+                .Select(candidate => new AssistantContextLine(candidate.Page,
+                    (owner.GetSentenceEdit(candidate)?.OriginalText ?? candidate.Text).Trim()))
+                .Where(line => line.Text.Length > 0).ToArray() ?? [];
             var start = AssistantConversation.Start(entry.Id, task, source, review ? comparison.PaddleText : "",
                 review ? comparison.SuryaText : "", review ? "" : settings.AssistantTargetLanguage,
                 review ? settings.AssistantReviewInstructions : settings.AssistantTranslationInstructions,
-                review ? EntryImageLocations(owner, entry) : []);
+                review ? EntryImageLocations(owner, entry) : []) with { Context = context };
             string apiKey = string.IsNullOrWhiteSpace(deepSeekKey) ? Environment.GetEnvironmentVariable("DEEPSEEK_API_KEY") ?? "" : deepSeekKey;
             var dialog = new AssistantWindow(owner, start, apiKey, unavailable,
                 (conversation, token) => CaptureAssistantImages(owner.Document, conversation.ImageLocations, token));
-            string? result = await dialog.ShowDialog<string?>(this);
+            string? result = await dialog.ShowFromActionAsync(this);
             if (ReferenceEquals(session, owner))
             {
                 if (result is not null && selectedSentenceId == entry.Id)

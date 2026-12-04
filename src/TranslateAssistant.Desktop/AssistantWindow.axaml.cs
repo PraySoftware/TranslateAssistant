@@ -39,7 +39,20 @@ public sealed partial class AssistantWindow : Window
         Title = Heading.Text = startingPoint.Task == AssistantTask.OcrReview ? "辅助判断" : "辅助翻译";
         RefreshHistory(preferLatest: true);
         ShowConversation();
-        Opened += async (_, _) => await StartIfNewAsync();
+    }
+
+    internal async Task<string?> ShowFromActionAsync(Window parent)
+    {
+        Task firstReply = StartIfNewAsync();
+        try
+        {
+            return await ShowDialog<string?>(parent);
+        }
+        finally
+        {
+            request?.Cancel();
+            await firstReply;
+        }
     }
 
     private void RefreshHistory(bool preferLatest = false)
@@ -49,7 +62,8 @@ public sealed partial class AssistantWindow : Window
         {
             AssistantConversation? latest = history.FirstOrDefault(chat => chat.SentenceId == startingPoint.SentenceId && chat.Source == startingPoint.Source &&
                 chat.Paddle == startingPoint.Paddle && chat.Surya == startingPoint.Surya &&
-                chat.TargetLanguage == startingPoint.TargetLanguage && chat.Instructions == startingPoint.Instructions);
+                chat.TargetLanguage == startingPoint.TargetLanguage && chat.Instructions == startingPoint.Instructions &&
+                chat.Context.SequenceEqual(startingPoint.Context));
             if (latest is not null)
                 current = latest;
         }
@@ -83,6 +97,9 @@ public sealed partial class AssistantWindow : Window
         SourceLabel.Text = review ? "OCR 比对" : $"原文 · 译为{current.TargetLanguage}";
         SourceText.Text = review ? $"PaddleOCR：{DisplayReading(current.Paddle)}\nSurya：{DisplayReading(current.Surya)}" :
             current.Source;
+        ContextDetails.IsVisible = current.Context.Count > 0;
+        ContextDetails.Header = $"参考上下文 · {current.Context.Count} 句";
+        ContextText.Text = string.Join("\n", current.Context.Select(line => $"第 {line.Page + 1} 页 · {line.Text}"));
         ChatTurns.Children.Clear();
         foreach (AssistantTurn turn in current.Turns)
         {

@@ -55,6 +55,23 @@ public class AppSettingsTests
     }
 
     [Fact]
+    public async Task ShortcutOverridesAndLayerDefaultsSurviveRestart()
+    {
+        using var files = new TestFiles();
+        string path = files.PathFor("settings.json");
+        var settings = new AppSettings
+        {
+            ShowOcrBounds = true, ShowHoverTranslation = true,
+            Shortcuts = new Dictionary<string, string> { ["OcrBounds"] = "4:F8" }
+        };
+        await new AppSettingsStore(path).SaveAsync(settings);
+        AppSettings restored = new AppSettingsStore(path).Load();
+        Assert.True(restored.ShowOcrBounds);
+        Assert.True(restored.ShowHoverTranslation);
+        Assert.Equal("4:F8", restored.Shortcuts["OcrBounds"]);
+    }
+
+    [Fact]
     public void PartialSettingsKeepValidFieldsAndDefaultMissingAndInvalidOnes()
     {
         using var files = new TestFiles();

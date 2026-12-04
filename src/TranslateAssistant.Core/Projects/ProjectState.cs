@@ -74,6 +74,10 @@ public sealed record ProjectState(string OriginalName, int CurrentPage, double Z
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<Guid, AssistantConversation>? AssistantConversations { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<Guid, SentenceLayoutEdit>? SentenceLayouts { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GitSyncLink? GitSync { get; init; }
 
     public static ProjectState Create(string originalName) => new(originalName, 0, 1, true, 300, [], []);
 
@@ -81,7 +85,8 @@ public sealed record ProjectState(string OriginalName, int CurrentPage, double Z
     {
         Ocr = new(Ocr), Annotations = new(Annotations),
         SentenceEdits = SentenceEdits is null ? null : new(SentenceEdits),
-        AssistantConversations = AssistantConversations is null ? null : new(AssistantConversations)
+        AssistantConversations = AssistantConversations is null ? null : new(AssistantConversations),
+        SentenceLayouts = SentenceLayouts is null ? null : new(SentenceLayouts)
     };
 
     public void Validate(int pageCount)
@@ -122,7 +127,25 @@ public sealed record ProjectState(string OriginalName, int CurrentPage, double Z
             chat.Turns.Any(turn => turn is null || turn.Reply.Options.Any(option => option is null))) == true)
             throw new InvalidDataException("工程中含有无效的辅助对话记录。");
 
+        if (SentenceLayouts is { } layouts)
+        {
+            if (layouts.Any(pair => pair.Value is not { } edit || pair.Key != edit.Id ||
+                edit.Inputs.Count == 0 || edit.Outputs.Count == 0 ||
+                edit.Inputs.Any(input => input is null || string.IsNullOrWhiteSpace(input.Id) || !ValidLocations(input.Locations)) ||
+                edit.Outputs.Any(entry => entry is null || !entry.HasCustomLayout || !ValidPage(entry.Page) ||
+                    string.IsNullOrWhiteSpace(entry.Text) || !ValidLocations(entry.Locations) || entry.Page != entry.Locations[0].Page ||
+                    entry.TextRegions.Count == 0 || entry.TextRegions.Any(span => span is null || !ValidPage(span.Page) || span.Start < 0 ||
+                        span.End <= span.Start || span.End > entry.Text.Length || !ValidQuad(span.Region)))) ||
+                layouts.Values.SelectMany(edit => edit.Inputs.Select(input => input.Id)).GroupBy(id => id)
+                    .Any(group => group.Count() > 1))
+                throw new InvalidDataException("工程中含有重复或无效的拆分／合并记录。");
+            _ = SentenceLayoutEdit.InOrder(layouts.Values).ToArray();
+        }
+
         bool ValidPage(int page) => page >= 0 && page < pageCount;
+        bool ValidLocations(IReadOnlyList<SentenceLocation> locations) => locations.Count > 0 &&
+            locations.All(location => location is not null && ValidPage(location.Page) &&
+                location.Regions.Count > 0 && location.Regions.All(ValidQuad));
         static bool ValidPoint(PagePoint point) => point.X is >= 0 and <= 1 && point.Y is >= 0 and <= 1;
         static bool ValidQuad(PageQuad quad) => ValidPoint(quad.A) && ValidPoint(quad.B) && ValidPoint(quad.C) && ValidPoint(quad.D);
         static bool ValidArea(PageRect area) => area.Width > 0 && area.Height > 0 &&

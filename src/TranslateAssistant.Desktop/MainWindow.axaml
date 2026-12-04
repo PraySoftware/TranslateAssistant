@@ -224,6 +224,16 @@
           <Button Name="SaveButton" Classes="primary" Content="保存工程" Click="SaveClicked" />
           <Button Name="ExportTranslationButton" Classes="quiet" Content="导出译文" Click="ExportTranslationClicked"
                   ToolTip.Tip="按文档顺序导出已确认的译文为 TXT" />
+          <Button Name="GitSyncButton" Classes="quiet" Content="Git 同步" Click="GitSyncClicked" />
+          <Button Name="AssistantHubButton" Classes="quiet" Content="AI 对话" Click="AssistantHubClicked" />
+          <Button Name="ReaderLayersButton" Classes="quiet" Content="视图">
+            <Button.Flyout>
+              <MenuFlyout>
+                <MenuItem Name="OcrLayerMenu" Header="显示 OCR 边界框" Click="OcrLayerClicked" />
+                <MenuItem Name="TranslationLayerMenu" Header="悬停显示译文" Click="TranslationLayerClicked" />
+              </MenuFlyout>
+            </Button.Flyout>
+          </Button>
           <Border Width="1" Background="#E8E2EE" Height="22" Margin="4,0" />
           <Button Name="SettingsButton" Classes="quiet" Content="设置" Click="SettingsClicked" />
           <Button Name="InspectorButton" Classes="quiet readerNav" Click="ToggleInspectorClicked"
@@ -347,6 +357,14 @@
             </Border>
           </Border>
         </ScrollViewer>
+        <Canvas Name="HoverTranslationCanvas" IsHitTestVisible="False" ClipToBounds="True">
+          <Border Name="HoverTranslationCard" IsVisible="False" MaxWidth="300" Background="White"
+                  BorderBrush="{StaticResource ReaderDivider}" BorderThickness="1" CornerRadius="9" Padding="10,8"
+                  BoxShadow="0 3 14 0 #302A1D42">
+            <TextBlock Name="HoverTranslationText" TextWrapping="Wrap" MaxLines="8" TextTrimming="CharacterEllipsis"
+                       Foreground="{StaticResource ReaderInk}" />
+          </Border>
+        </Canvas>
         <StackPanel Name="EmptyState" Width="300" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
           <Border Width="55" Height="55" Background="#E8DEF9" CornerRadius="16" HorizontalAlignment="Center">
             <PathIcon Data="{StaticResource DocumentIcon}" Foreground="#6545B1" Width="25" Height="25"
@@ -436,7 +454,7 @@
           </StackPanel>
           <TabControl Grid.Row="1" Name="InspectorTabs" SelectedIndex="0" Margin="14,0,14,8" Padding="0">
             <TabItem Classes="inspectorTab" Header="句子大纲">
-              <Grid RowDefinitions="Auto,Auto,*" Margin="0,11,0,0" RowSpacing="3">
+              <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="0,11,0,0" RowSpacing="3">
                 <Border Classes="inspectorHeading">
                   <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="7" MinHeight="28">
                     <TextBlock Name="OutlineTitle" Classes="readerLabel" Text="本页大纲" VerticalAlignment="Center" />
@@ -456,7 +474,14 @@
                   <Button Name="AssistantContextClear" Classes="quiet" Content="清空" FontSize="11" Padding="7,4"
                           AutomationProperties.Name="清空 AI 上下文" IsVisible="False" Click="ClearAssistantContextClicked" />
                 </StackPanel>
-                <ScrollViewer Grid.Row="2" Name="OutlineScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="5" Margin="5,0,4,3">
+                  <Button Name="SplitSentenceButton" Classes="quiet" Content="拆分句子" FontSize="11" Padding="7,4" Click="SplitSentenceClicked" />
+                  <Button Name="MergeSentenceButton" Classes="quiet" Content="合并句子" FontSize="11" Padding="7,4" Click="MergeSentenceClicked" />
+                  <Button Name="CancelMergeButton" Classes="quiet" Content="取消" FontSize="11" Padding="7,4"
+                          IsVisible="False" Click="CancelMergeClicked" />
+                  <Button Name="UndoLayoutButton" Classes="quiet" Content="撤销重组" FontSize="11" Padding="7,4" Click="UndoLayoutClicked" />
+                </StackPanel>
+                <ScrollViewer Grid.Row="3" Name="OutlineScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                   <StackPanel Name="OutlineList" Margin="0,0,4,4" />
                 </ScrollViewer>
               </Grid>
@@ -534,7 +559,7 @@
           <Button Name="ShortcutHelpButton" Classes="quiet" Padding="5,3" Click="ShortcutHelpClicked"
                   AutomationProperties.Name="查看全部快捷键" ToolTip.Tip="查看全部快捷键 · F1">
             <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-              <Border Classes="shortcutKeycap"><TextBlock Text="F1" Classes="shortcutKey" /></Border>
+              <Border Classes="shortcutKeycap"><TextBlock Name="ShortcutHelpKey" Text="F1" Classes="shortcutKey" /></Border>
               <TextBlock Text="快捷键" Classes="shortcutLabel" VerticalAlignment="Center" />
             </StackPanel>
           </Button>

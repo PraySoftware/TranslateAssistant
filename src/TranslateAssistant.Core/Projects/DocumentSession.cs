@@ -5,7 +5,7 @@ using TranslateAssistant.Core.Pdf;
 
 namespace TranslateAssistant.Core.Projects;
 
-public sealed class DocumentSession : IDisposable
+public sealed partial class DocumentSession : IDisposable
 {
     private const string OrphanReviewPrefix = "review:";
     private readonly object gate = new();
@@ -52,12 +52,13 @@ public sealed class DocumentSession : IDisposable
         if (snapshot.SentenceEdits is not { Count: > 0 } edits)
             return [];
 
-        var outlineByPage = SentenceOutline.Create(snapshot.Ocr).Entries.GroupBy(entry => entry.Page)
+        var outlineByPage = BuildOutline(snapshot).Entries.GroupBy(entry => entry.Page)
             .ToDictionary(group => group.Key, group => group.ToArray());
         var editsByPage = edits.ToLookup(pair => pair.Value.Page);
         var represented = new HashSet<string>(StringComparer.Ordinal);
         var selected = new HashSet<string>(StringComparer.Ordinal);
         var superseded = new HashSet<string>(StringComparer.Ordinal);
+        superseded.UnionWith(ConsumedSentenceIds(snapshot));
         var paragraphs = new List<TranslationParagraph>();
 
         foreach ((int page, SentenceOutlineEntry[] entries) in outlineByPage)
@@ -304,7 +305,7 @@ public sealed class DocumentSession : IDisposable
         }
 
         var editsByPage = snapshot.SentenceEdits?.ToLookup(pair => pair.Value.Page);
-        foreach (SentenceOutlineEntry entry in SentenceOutline.Create(snapshot.Ocr).Entries)
+        foreach (SentenceOutlineEntry entry in BuildOutline(snapshot).Entries)
         {
             token.ThrowIfCancellationRequested();
             SentenceEdit? edit = editsByPage is null ? null : ReadSentenceEdit(entry, FindSentenceEdits(entry, editsByPage));
@@ -326,11 +327,11 @@ public sealed class DocumentSession : IDisposable
         return summaries;
     }
 
-    public IReadOnlyList<AssistantConversation> GetAssistantConversations(AssistantTask task)
+    public IReadOnlyList<AssistantConversation> GetAssistantConversations(AssistantTask? task = null)
     {
         lock (gate)
             return State.AssistantConversations is { } conversations
-                ? [.. conversations.Values.Where(chat => chat.Task == task).OrderByDescending(chat => chat.UpdatedAt)] : [];
+                ? [.. conversations.Values.Where(chat => task is null || chat.Task == task).OrderByDescending(chat => chat.UpdatedAt)] : [];
     }
 
     public AssistantConversation? TryAppendAssistantTurn(AssistantConversation chat, AssistantTurn turn, CancellationToken token)
@@ -354,7 +355,7 @@ public sealed class DocumentSession : IDisposable
     {
         lock (gate)
         {
-            SentenceOutline outline = SentenceOutline.Create(State.Ocr);
+            SentenceOutline outline = BuildOutline(State);
             return includeDeleted || State.SentenceEdits?.Values.Any(edit => edit.IsDeleted) != true ? outline :
                 outline.Filter(entry => ReviewMatch(FindSentenceEdits(entry))?.Edit.IsDeleted != true);
         }
@@ -366,7 +367,8 @@ public sealed class DocumentSession : IDisposable
         {
             if (State.SentenceEdits is not { Count: > 0 } edits)
                 return [];
-            var remaining = edits.Where(pair => pair.Value.IsDeleted || pair.Value.Tags is { Count: > 0 })
+            var consumed = ConsumedSentenceIds(State).ToHashSet();
+            var remaining = edits.Where(pair => !consumed.Contains(pair.Key) && (pair.Value.IsDeleted || pair.Value.Tags is { Count: > 0 }))
                 .ToDictionary(StringComparer.Ordinal);
             if (remaining.Count == 0)
                 return [];
@@ -491,6 +493,12 @@ public sealed class DocumentSession : IDisposable
         foreach ((string key, SentenceEdit edit) in sentence.Locations.Select(location => location.Page).Distinct()
             .SelectMany(page => editsByPage[page]))
         {
+            if (sourceKey.StartsWith("layout:", StringComparison.Ordinal) || key.StartsWith("layout:", StringComparison.Ordinal))
+            {
+                if (key == sourceKey)
+                    matches.Add(new(key, edit, true, true, 1));
+                continue;
+            }
             if (sentence.SelectionId != edit.SelectionId)
                 continue;
             if (edit.Locations is { Count: > 0 } saved)

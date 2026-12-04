@@ -19,6 +19,7 @@ public sealed partial class MainWindow
         if (session is null || busyWithFile || closing)
             return;
         DismissDictionary();
+        ResetMergeSelection();
         PageCanvas.Tool = PageTool.Browse;
         selectingAssistantContext = !selectingAssistantContext;
         StatusText.Text = selectingAssistantContext ? "点击大纲或 PDF 中的句子来添加或移除上下文" :
@@ -82,17 +83,12 @@ public sealed partial class MainWindow
             string source = review ? entry.Text : (original.SelectedText is { Length: > 0 } selected ? selected : original.Text ?? "").Trim();
             string? unavailable = review && comparison.Agreement == OcrAgreement.Unchecked
                 ? "请先完成 PaddleOCR 和 Surya 比对，再发起判断。" : !review && source.Length == 0 ? "请先选定待翻译的原文。" : null;
-            AssistantContextLine[] context = assistantContextIds.Count == 0 ? [] : CurrentOutline()?.Entries
-                .Where(candidate => assistantContextIds.Contains(candidate.Id))
-                .Select(candidate => new AssistantContextLine(candidate.Page,
-                    (owner.GetSentenceEdit(candidate)?.OriginalText ?? candidate.Text).Trim()))
-                .Where(line => line.Text.Length > 0).ToArray() ?? [];
+            AssistantContextLine[] context = ChosenAssistantContext(owner);
             var start = AssistantConversation.Start(entry.Id, task, source, review ? comparison.PaddleText : "",
                 review ? comparison.SuryaText : "", review ? "" : settings.AssistantTargetLanguage,
                 review ? settings.AssistantReviewInstructions : settings.AssistantTranslationInstructions,
                 review ? EntryImageLocations(owner, entry) : []) with { Context = context };
-            string apiKey = string.IsNullOrWhiteSpace(deepSeekKey) ? Environment.GetEnvironmentVariable("DEEPSEEK_API_KEY") ?? "" : deepSeekKey;
-            var dialog = new AssistantWindow(owner, start, apiKey, unavailable,
+            var dialog = new AssistantWindow(owner, start, AssistantApiKey, unavailable,
                 (conversation, token) => CaptureAssistantImages(owner.Document, conversation.ImageLocations, token));
             string? result = await dialog.ShowFromActionAsync(this);
             if (ReferenceEquals(session, owner))

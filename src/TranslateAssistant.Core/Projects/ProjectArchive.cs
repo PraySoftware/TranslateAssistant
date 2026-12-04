@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text.Json;
+using TranslateAssistant.Core.Assistant;
 
 namespace TranslateAssistant.Core.Projects;
 
@@ -25,7 +26,7 @@ public static class ProjectArchive
     public const string Extension = ".taproj";
     private const string PdfEntry = "document.pdf";
     private const string ProjectEntry = "project.json";
-    private const int FormatVersion = 1;
+    private const int FormatVersion = 2;
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -56,7 +57,9 @@ public static class ProjectArchive
                     }
 
                     await using Stream json = archive.CreateEntry(ProjectEntry, CompressionLevel.Optimal).Open();
-                    await JsonSerializer.SerializeAsync(json, new Manifest(FormatVersion, state), JsonOptions, token);
+                    bool versionTwo = state.GitSync is not null || state.SentenceLayouts is { Count: > 0 } ||
+                        state.AssistantConversations?.Values.Any(chat => chat.Task is AssistantTask.Chat or AssistantTask.Agent) == true;
+                    await JsonSerializer.SerializeAsync(json, new Manifest(versionTwo ? FormatVersion : 1, state), JsonOptions, token);
                 }
                 await output.FlushAsync(token);
                 output.Flush(flushToDisk: true);
@@ -89,7 +92,7 @@ public static class ProjectArchive
         {
             throw new InvalidDataException("工程数据损坏。", error);
         }
-        if (manifest.FormatVersion != FormatVersion)
+        if (manifest.FormatVersion is not (1 or FormatVersion))
             throw new InvalidDataException($"当前应用不支持工程格式版本 {manifest.FormatVersion}。");
 
         DirectoryInfo directory = Directory.CreateTempSubdirectory("translate-assistant-project-");

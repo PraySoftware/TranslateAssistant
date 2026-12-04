@@ -43,6 +43,9 @@ public sealed class AppSettingsStore(string? path = null)
                 DictionaryLanguage = ReadLanguage(values.GetValueOrDefault(nameof(AppSettings.DictionaryLanguage))),
                 FitPageOnOpen = Boolean(nameof(AppSettings.FitPageOnOpen), Defaults.FitPageOnOpen),
                 ShowInspectorOnOpen = Boolean(nameof(AppSettings.ShowInspectorOnOpen), Defaults.ShowInspectorOnOpen),
+                ShowOcrBounds = Boolean(nameof(AppSettings.ShowOcrBounds), false),
+                ShowHoverTranslation = Boolean(nameof(AppSettings.ShowHoverTranslation), false),
+                Shortcuts = ReadShortcuts(values.GetValueOrDefault(nameof(AppSettings.Shortcuts))),
                 AssistantTargetLanguage = ReadText(nameof(AppSettings.AssistantTargetLanguage), Defaults.AssistantTargetLanguage),
                 AssistantReviewInstructions = ReadText(nameof(AppSettings.AssistantReviewInstructions), Defaults.AssistantReviewInstructions),
                 AssistantTranslationInstructions = ReadText(nameof(AppSettings.AssistantTranslationInstructions), Defaults.AssistantTranslationInstructions)
@@ -117,7 +120,18 @@ public sealed class AppSettingsStore(string? path = null)
         return Defaults.DictionaryLanguage;
     }
 
-    private static string? DefaultPath()
+    private static IReadOnlyDictionary<string, string> ReadShortcuts(JsonElement value)
+    {
+        var shortcuts = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (value.ValueKind == JsonValueKind.Object)
+            foreach (JsonProperty property in value.EnumerateObject())
+                if (property.Name.Length <= 50 && property.Value.ValueKind == JsonValueKind.String &&
+                    property.Value.GetString() is { Length: <= 80 } gesture)
+                    shortcuts[property.Name] = gesture;
+        return shortcuts.Count == 0 ? AppSettings.EmptyShortcuts : shortcuts;
+    }
+
+    internal static string? DefaultPath()
     {
         string localData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
             Environment.SpecialFolderOption.DoNotVerify);

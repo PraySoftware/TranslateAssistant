@@ -23,7 +23,6 @@ jobs:
       - run: test "$(uname -m)" = arm64
       - run: dotnet test TranslateAssistant.slnx -c Release --nologo
   package:
-    needs: apple-silicon
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:

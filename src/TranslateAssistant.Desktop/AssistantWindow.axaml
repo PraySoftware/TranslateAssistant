@@ -1,0 +1,32 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="TranslateAssistant.Desktop.AssistantWindow"
+        Title="DeepSeek 辅助" Width="640" Height="670" MinWidth="440" MinHeight="450"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="White" Foreground="{StaticResource ReaderInk}" FontSize="13">
+  <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" Margin="20" RowSpacing="12">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+      <TextBlock Name="Heading" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center" />
+      <ComboBox Grid.Column="1" Name="History" Width="255" MaxDropDownHeight="220"
+                AutomationProperties.Name="选择历史对话" SelectionChanged="HistoryChanged" />
+    </Grid>
+    <Border Grid.Row="1" Background="{StaticResource ReaderInset}" CornerRadius="9" Padding="10,7">
+      <ScrollViewer MaxHeight="95" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <SelectableTextBlock Name="SourceText" TextWrapping="Wrap" />
+      </ScrollViewer>
+    </Border>
+    <ScrollViewer Grid.Row="2" Name="ChatScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Name="ChatTurns" Spacing="12" Margin="0,0,8,0" />
+    </ScrollViewer>
+    <TextBlock Grid.Row="3" Name="Status" Foreground="{StaticResource ReaderMuted}" TextWrapping="Wrap" />
+    <Grid Grid.Row="4" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+      <TextBox Name="Question" Classes="outlineInput" Watermark="输入追问" AcceptsReturn="True" TextWrapping="Wrap"
+               MinHeight="50" MaxHeight="115" MaxLength="8000" AutomationProperties.Name="输入给 DeepSeek 的问题" />
+      <StackPanel Grid.Column="1" Spacing="6">
+        <Button Name="Send" Classes="primary" Content="发送" IsEnabled="False" Click="SendClicked" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+        <Button Name="CancelRequest" Classes="quiet" Content="停止" IsVisible="False" Click="CancelRequestClicked"
+                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+      </StackPanel>
+    </Grid>
+  </Grid>
+</Window>

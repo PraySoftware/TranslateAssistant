@@ -2,13 +2,14 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using TranslateAssistant.Core.Assistant;
 using TranslateAssistant.Core.Dictionary;
 using TranslateAssistant.Core.Ocr;
 using TranslateAssistant.Core.Settings;
 
 namespace TranslateAssistant.Desktop;
 
-public sealed record SettingsResult(AppSettings Defaults, int? ProjectDpi);
+public sealed record SettingsResult(AppSettings Defaults, int? ProjectDpi, string DeepSeekKey);
 
 public sealed partial class SettingsWindow : Window
 {
@@ -28,7 +29,7 @@ public sealed partial class SettingsWindow : Window
 
     public SettingsWindow() : this(new AppSettings(), null) { }
 
-    public SettingsWindow(AppSettings current, int? projectDpi, string? activeDevices = null)
+    public SettingsWindow(AppSettings current, int? projectDpi, string? activeDevices = null, string? deepSeekKey = null)
     {
         InitializeComponent();
         this.current = current;
@@ -46,6 +47,7 @@ public sealed partial class SettingsWindow : Window
         Accelerate.IsEnabled = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
         ProjectRow.IsVisible = ProjectDpi.IsEnabled = hasProject;
         ProjectDpi.SelectedIndex = projectDpi == 600 ? 1 : 0;
+        DeepSeekKey.Text = deepSeekKey;
         ShowDefaults(current);
     }
 
@@ -60,6 +62,9 @@ public sealed partial class SettingsWindow : Window
         Language.SelectedIndex = Math.Max(0, Array.FindIndex(Languages, choice => choice.Language == settings.DictionaryLanguage));
         FitPage.IsChecked = settings.FitPageOnOpen;
         ShowInspector.IsChecked = settings.ShowInspectorOnOpen;
+        AssistantTarget.Text = settings.AssistantTargetLanguage;
+        AssistantReviewPrompt.Text = settings.AssistantReviewInstructions;
+        AssistantTranslationPrompt.Text = settings.AssistantTranslationInstructions;
     }
 
     private void RestoreClicked(object? sender, RoutedEventArgs e) => ShowDefaults(new AppSettings { OcrDataDirectory = ocrDataDirectory });
@@ -107,9 +112,12 @@ public sealed partial class SettingsWindow : Window
             UseDefaultOcrStorage = ocrDataDirectory is null && current.UseDefaultOcrStorage,
             DictionaryLanguage = Languages[Language.SelectedIndex].Language,
             FitPageOnOpen = FitPage.IsChecked == true,
-            ShowInspectorOnOpen = ShowInspector.IsChecked == true
+            ShowInspectorOnOpen = ShowInspector.IsChecked == true,
+            AssistantTargetLanguage = TextOrDefault(AssistantTarget, AssistantDefaults.TargetLanguage),
+            AssistantReviewInstructions = TextOrDefault(AssistantReviewPrompt, AssistantDefaults.ReviewInstructions),
+            AssistantTranslationInstructions = TextOrDefault(AssistantTranslationPrompt, AssistantDefaults.TranslationInstructions)
         };
-        Close(new SettingsResult(defaults, hasProject ? ReadDpi(ProjectDpi) : null));
+        Close(new SettingsResult(defaults, hasProject ? ReadDpi(ProjectDpi) : null, DeepSeekKey.Text?.Trim() ?? string.Empty));
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -123,4 +131,5 @@ public sealed partial class SettingsWindow : Window
     }
 
     private static int ReadDpi(ComboBox selector) => selector.SelectedIndex == 1 ? 600 : 300;
+    private static string TextOrDefault(TextBox input, string fallback) => input.Text?.Trim() is { Length: > 0 } text ? text : fallback;
 }

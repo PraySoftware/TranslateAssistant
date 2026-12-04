@@ -77,6 +77,42 @@ public sealed class BoxedOcrTests
         Assert.Empty(document.State.Ocr);
     }
 
+    [Theory]
+    [InlineData(OcrEngine.Paddle)]
+    [InlineData(OcrEngine.Surya)]
+    public async Task BoxedRightSentenceKeepsConfirmedLeftSentenceWhenPaddleBoxCoversBoth(OcrEngine firstEngine)
+    {
+        using var files = new TestFiles();
+        using var input = File.OpenRead(files.WritePdf());
+        using var document = await DocumentSession.ImportAsync(input, "neighboring-sentences.pdf");
+        const string left = "First line is confirmed.";
+        const string right = "The second sentence has more text.";
+        OcrLine coarse = Line(left + " " + right, .18, .607, .52);
+        coarse = coarse with { Words = [new(coarse.Text, coarse.Region)] };
+        OcrLine oldSuryaLeft = Line("First line is confirned.", .18, .608, .202);
+        OcrLine refreshed = Line(right, .387, .609, .305);
+        var area = new PageRect(.385, .601, .324, .036);
+        document.TryApplyOcr(0, [coarse], false, default);
+        document.TryApplySurya(0, [oldSuryaLeft, refreshed], null, default);
+        SentenceOutlineEntry original = Assert.Single(document.CreateSentenceOutline().GetPage(0), entry => entry.Text == left);
+        document.ConfirmSentenceOriginal(original, left);
+        document.ConfirmSentenceTranslation(original, "这句话已校对。");
+
+        Guid selection = Guid.NewGuid();
+        var secondEngine = firstEngine == OcrEngine.Paddle ? OcrEngine.Surya : OcrEngine.Paddle;
+        Assert.True(document.TryApplyRegionOcr(0, selection, [refreshed], firstEngine, [area], default, comparisonPending: true));
+        Assert.True(document.TryApplyRegionOcr(0, selection, [refreshed], secondEngine, [area], default, comparisonPending: false));
+
+        SentenceOutline outline = document.CreateSentenceOutline();
+        var retained = Assert.Single(outline.GetPage(0), entry => entry.Text == left);
+        Assert.True(document.GetSentenceEdit(retained)?.OriginalConfirmed);
+        Assert.Equal("这句话已校对。", document.GetSentenceEdit(retained)?.Translation);
+        var comparison = OcrComparison.Compare(retained, document.State.Ocr);
+        Assert.Equal(left, comparison.PaddleText);
+        Assert.Equal(oldSuryaLeft.Text, comparison.SuryaText);
+        Assert.Equal(right, Assert.Single(outline.GetPage(0), entry => entry.SelectionId == selection).Text);
+    }
+
     private static OcrLine Line(string text, double x, double y, double width) =>
         new(text, PageQuad.FromRect(new(x, y, width, .024)), .99, []);
 }

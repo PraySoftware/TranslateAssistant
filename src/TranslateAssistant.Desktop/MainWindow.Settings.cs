@@ -8,6 +8,7 @@ public sealed partial class MainWindow
 {
     private readonly AppSettingsStore settingsStore = new();
     private AppSettings settings = new();
+    private string deepSeekKey = string.Empty;
 
     private async void SettingsClicked(object? sender, RoutedEventArgs e) => await ShowSettings();
 
@@ -20,7 +21,7 @@ public sealed partial class MainWindow
         int? projectDpi = document?.ProjectPath is not null ? document.State.Dpi : null;
         string paddleDevice = $"PaddleOCR {DeviceLabel(worker.Device)}";
         var dialog = new SettingsWindow(settings, projectDpi,
-            $"当前设备 · {paddleDevice} · Surya {DeviceLabel(suryaWorker.Device)}");
+            $"当前设备 · {paddleDevice} · Surya {DeviceLabel(suryaWorker.Device)}", deepSeekKey);
         if (await dialog.ShowDialog<SettingsResult?>(this) is not { } result)
             return;
 
@@ -32,6 +33,7 @@ public sealed partial class MainWindow
                 result.Defaults.OcrDataDirectory != settings.OcrDataDirectory;
             await settingsStore.SaveAsync(result.Defaults);
             settings = result.Defaults;
+            deepSeekKey = result.DeepSeekKey;
             if (document is not null && ReferenceEquals(document, session))
             {
                 int dpi = result.ProjectDpi ?? settings.PageOcrDpi;

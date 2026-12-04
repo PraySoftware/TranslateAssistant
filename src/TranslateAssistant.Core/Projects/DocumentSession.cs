@@ -1,4 +1,5 @@
 using System.Text;
+using TranslateAssistant.Core.Assistant;
 using TranslateAssistant.Core.Ocr;
 using TranslateAssistant.Core.Pdf;
 
@@ -284,6 +285,30 @@ public sealed class DocumentSession : IDisposable
     {
         lock (gate)
             return ReadSentenceEdit(sentence, FindSentenceEdits(sentence));
+    }
+
+    public IReadOnlyList<AssistantConversation> GetAssistantConversations(AssistantTask task)
+    {
+        lock (gate)
+            return State.AssistantConversations is { } conversations
+                ? [.. conversations.Values.Where(chat => chat.Task == task).OrderByDescending(chat => chat.UpdatedAt)] : [];
+    }
+
+    public AssistantConversation? TryAppendAssistantTurn(AssistantConversation chat, AssistantTurn turn, CancellationToken token)
+    {
+        lock (gate)
+        {
+            if (disposed || token.IsCancellationRequested)
+                return null;
+            Dictionary<Guid, AssistantConversation> conversations = State.AssistantConversations ?? [];
+            if ((conversations.GetValueOrDefault(chat.Id)?.Turns.Count ?? 0) != chat.Turns.Count)
+                return null;
+            AssistantConversation updated = chat with { Turns = [.. chat.Turns, turn], UpdatedAt = DateTimeOffset.UtcNow };
+            conversations[chat.Id] = updated;
+            State = State with { AssistantConversations = conversations };
+            revision++;
+            return updated;
+        }
     }
 
     public SentenceOutline CreateSentenceOutline(bool includeDeleted = false)

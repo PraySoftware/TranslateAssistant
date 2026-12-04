@@ -42,7 +42,10 @@ public sealed class AppSettingsStore(string? path = null)
                 UseDefaultOcrStorage = Boolean(nameof(AppSettings.UseDefaultOcrStorage), Defaults.UseDefaultOcrStorage),
                 DictionaryLanguage = ReadLanguage(values.GetValueOrDefault(nameof(AppSettings.DictionaryLanguage))),
                 FitPageOnOpen = Boolean(nameof(AppSettings.FitPageOnOpen), Defaults.FitPageOnOpen),
-                ShowInspectorOnOpen = Boolean(nameof(AppSettings.ShowInspectorOnOpen), Defaults.ShowInspectorOnOpen)
+                ShowInspectorOnOpen = Boolean(nameof(AppSettings.ShowInspectorOnOpen), Defaults.ShowInspectorOnOpen),
+                AssistantTargetLanguage = ReadText(nameof(AppSettings.AssistantTargetLanguage), Defaults.AssistantTargetLanguage),
+                AssistantReviewInstructions = ReadText(nameof(AppSettings.AssistantReviewInstructions), Defaults.AssistantReviewInstructions),
+                AssistantTranslationInstructions = ReadText(nameof(AppSettings.AssistantTranslationInstructions), Defaults.AssistantTranslationInstructions)
             });
 
             int Number(string name, int fallback) => values.TryGetValue(name, out JsonElement value) &&
@@ -50,6 +53,9 @@ public sealed class AppSettingsStore(string? path = null)
 
             bool Boolean(string name, bool fallback) => values.TryGetValue(name, out JsonElement value) &&
                 value.ValueKind is JsonValueKind.True or JsonValueKind.False ? value.GetBoolean() : fallback;
+
+            string ReadText(string name, string fallback) => values.GetValueOrDefault(name) is { ValueKind: JsonValueKind.String } value
+                ? value.GetString() ?? fallback : fallback;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -92,8 +98,13 @@ public sealed class AppSettingsStore(string? path = null)
         SelectionOcrDpi = settings.SelectionOcrDpi is 300 or 600 ? settings.SelectionOcrDpi : Defaults.SelectionOcrDpi,
         OcrDataDirectory = settings.OcrDataDirectory is { } directory && Path.IsPathFullyQualified(directory) &&
             !directory.Contains('\0') ? directory : null,
-        DictionaryLanguage = Enum.IsDefined(settings.DictionaryLanguage) ? settings.DictionaryLanguage : Defaults.DictionaryLanguage
+        DictionaryLanguage = Enum.IsDefined(settings.DictionaryLanguage) ? settings.DictionaryLanguage : Defaults.DictionaryLanguage,
+        AssistantTargetLanguage = WithDefault(settings.AssistantTargetLanguage, Defaults.AssistantTargetLanguage),
+        AssistantReviewInstructions = WithDefault(settings.AssistantReviewInstructions, Defaults.AssistantReviewInstructions),
+        AssistantTranslationInstructions = WithDefault(settings.AssistantTranslationInstructions, Defaults.AssistantTranslationInstructions)
     };
+
+    private static string WithDefault(string value, string fallback) => string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
 
     private static DictionaryLanguage ReadLanguage(JsonElement value)
     {

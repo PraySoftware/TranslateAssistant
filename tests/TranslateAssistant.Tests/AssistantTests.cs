@@ -1,0 +1,104 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using TranslateAssistant.Core;
+using TranslateAssistant.Core.Assistant;
+using TranslateAssistant.Core.Ocr;
+using TranslateAssistant.Core.Projects;
+
+namespace TranslateAssistant.Tests;
+
+public sealed class AssistantTests
+{
+    [Fact]
+    public async Task ReviewFollowUpReplaysTheSystemPromptImagesBothReadingsAndPriorTurns()
+    {
+        var chat = Start(AssistantTask.OcrReview) with
+        {
+            Turns = [new("Check the image", new("The light glowed.", [new("The light glowed.", "The image shows a g.")]))]
+        };
+        using var handler = new ReplyHandler(new("The letter is a g.", []));
+        using var http = new HttpClient(handler);
+        var reply = await new DeepSeekClient(http).ReplyAsync("test-key", chat, "Why?", [new(1, [1, 2, 3])], default);
+
+        Assert.Equal("The letter is a g.", reply.Answer);
+        Assert.Equal("https://api.deepseek.com/chat/completions", handler.Uri?.AbsoluteUri);
+        Assert.Equal("Bearer", handler.Scheme);
+        using var input = JsonDocument.Parse(handler.Body!);
+        var root = input.RootElement;
+        Assert.Equal(DeepSeekClient.Model, root.GetProperty("model").GetString());
+        var messages = root.GetProperty("messages");
+        Assert.Equal(4, messages.GetArrayLength());
+        Assert.Contains("Test instructions", messages[0].GetProperty("content").GetString());
+        var parts = messages[1].GetProperty("content");
+        Assert.Contains("PaddleOCR：The light flowed.", parts[0].GetProperty("text").GetString());
+        Assert.Contains("Surya：The light glowed.", parts[0].GetProperty("text").GetString());
+        Assert.Equal("data:image/png;base64,AQID", parts[2].GetProperty("image_url").GetProperty("url").GetString());
+        Assert.Equal("Check the image", parts[3].GetProperty("text").GetString());
+        Assert.Contains("The image shows a g.", messages[2].GetProperty("content").GetString());
+        Assert.Equal("Why?", messages[3].GetProperty("content").GetString());
+    }
+
+    [Fact]
+    public async Task InitialTranslationRequiresTwoDistinctExplainedOptionsAndSendsOnlyChosenText()
+    {
+        var chat = Start(AssistantTask.Translation);
+        using var handler = new ReplyHandler(new("Two readings.", [new("译文", "解释"), new("译文 ", "另一条解释")]));
+        using var http = new HttpClient(handler);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new DeepSeekClient(http).ReplyAsync("test-key", chat, "Translate", [], default));
+
+        Assert.Contains("The light glowed.", handler.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("The light flowed.", handler.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("image_url", handler.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task BothConversationHistoriesSurviveSavingAndReopeningTheProject()
+    {
+        using var files = new TestFiles();
+        using var source = File.OpenRead(files.WritePdf());
+        using var session = await DocumentSession.ImportAsync(source, "synthetic.pdf");
+        var context = new SentenceLocation(0, [PageQuad.FromRect(new PageRect(.2, .3, .4, .05))]);
+        var review = Start(AssistantTask.OcrReview) with { ImageLocations = [context] };
+        var translation = Start(AssistantTask.Translation);
+        var first = new AssistantTurn("请判断", new("见图", [new("The light glowed.", "理由")]));
+        var last = new AssistantTurn("再解释", new("第二轮", []));
+        Assert.False(session.IsDirty);
+        var saved = Assert.IsType<AssistantConversation>(session.TryAppendAssistantTurn(review, first, default));
+        Assert.NotNull(session.TryAppendAssistantTurn(saved, last, default));
+        Assert.Null(session.TryAppendAssistantTurn(saved, last, default));
+        Assert.NotNull(session.TryAppendAssistantTurn(translation, new("翻译", new("两条", [new("灯亮了。", "直接"), new("灯发着光。", "侧重状态")])), default));
+        Assert.True(session.IsDirty);
+
+        string path = files.PathFor("conversation.taproj");
+        await session.SaveAsync(path);
+        using var reopened = await DocumentSession.OpenProjectAsync(path);
+        var restored = Assert.Single(reopened.GetAssistantConversations(AssistantTask.OcrReview));
+        Assert.Equal(context.Regions, Assert.Single(restored.ImageLocations).Regions);
+        Assert.Equal("第二轮", restored.Turns[1].Reply.Answer);
+        Assert.Equal(2, Assert.Single(reopened.GetAssistantConversations(AssistantTask.Translation)).Turns.Single().Reply.Options.Count);
+    }
+
+    private static AssistantConversation Start(AssistantTask mode) => AssistantConversation.Start("sentence", mode,
+        "The light glowed.", "The light flowed.", "The light glowed.", "简体中文", "Test instructions", []);
+
+    private sealed class ReplyHandler(AssistantReply reply) : HttpMessageHandler
+    {
+        public Uri? Uri { get; private set; }
+        public string? Scheme { get; private set; }
+        public string? Body { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Uri = request.RequestUri;
+            Scheme = request.Headers.Authorization?.Scheme;
+            Body = await request.Content!.ReadAsStringAsync(token);
+            var content = JsonSerializer.Serialize(reply, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new { choices = new[] { new { message = new { content } } } })
+            };
+        }
+    }
+}

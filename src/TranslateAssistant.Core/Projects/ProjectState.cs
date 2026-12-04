@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using TranslateAssistant.Core.Assistant;
 using TranslateAssistant.Core.Ocr;
 
 namespace TranslateAssistant.Core.Projects;
@@ -71,12 +72,16 @@ public sealed record ProjectState(string OriginalName, int CurrentPage, double Z
     public const double MinZoom = .15;
     public const double MaxZoom = 8;
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<Guid, AssistantConversation>? AssistantConversations { get; init; }
+
     public static ProjectState Create(string originalName) => new(originalName, 0, 1, true, 300, [], []);
 
     public ProjectState Snapshot() => this with
     {
         Ocr = new(Ocr), Annotations = new(Annotations),
-        SentenceEdits = SentenceEdits is null ? null : new(SentenceEdits)
+        SentenceEdits = SentenceEdits is null ? null : new(SentenceEdits),
+        AssistantConversations = AssistantConversations is null ? null : new(AssistantConversations)
     };
 
     public void Validate(int pageCount)
@@ -99,7 +104,8 @@ public sealed record ProjectState(string OriginalName, int CurrentPage, double Z
             if (page is null || page.Automatic.Concat(page.Manual).Concat(page.Surya ?? []).Any(line =>
                 line is null || !ValidQuad(line.Region) || line.Words.Any(word => word is null || !ValidQuad(word.Region))) ||
                 page.SuryaCoverage?.Any(area => !ValidArea(area)) == true ||
-                page.PendingComparisonRegions?.Any(area => !ValidArea(area)) == true)
+                page.PendingComparisonRegions?.Any(area => !ValidArea(area)) == true ||
+                page.SelectionAreas?.Values.Any(areas => areas is null || areas.Any(area => !ValidArea(area))) == true)
                 throw new InvalidDataException("工程中含有无效的 OCR 坐标。");
         }
 
@@ -108,6 +114,12 @@ public sealed record ProjectState(string OriginalName, int CurrentPage, double Z
             item.Value.Locations?.Any(location => location is null || !ValidPage(location.Page) ||
                 location.Regions.Count == 0 || location.Regions.Any(region => !ValidQuad(region))) == true) == true)
             throw new InvalidDataException("工程中含有无效的句子校订位置。");
+
+        if (AssistantConversations?.Any(item => item.Value is not { } chat || item.Key != chat.Id || !Enum.IsDefined(chat.Task) ||
+            chat.ImageLocations.Any(location => location is null || !ValidPage(location.Page) ||
+                location.Regions.Count == 0 || location.Regions.Any(region => !ValidQuad(region))) ||
+            chat.Turns.Any(turn => turn is null || turn.Reply.Options.Any(option => option is null))) == true)
+            throw new InvalidDataException("工程中含有无效的辅助对话记录。");
 
         bool ValidPage(int page) => page >= 0 && page < pageCount;
         static bool ValidPoint(PagePoint point) => point.X is >= 0 and <= 1 && point.Y is >= 0 and <= 1;

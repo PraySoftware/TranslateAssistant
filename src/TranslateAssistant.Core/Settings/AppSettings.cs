@@ -1,3 +1,4 @@
+using TranslateAssistant.Core.Assistant;
 using TranslateAssistant.Core.Dictionary;
 
 namespace TranslateAssistant.Core.Settings;
@@ -14,4 +15,7 @@ public sealed record AppSettings
     public DictionaryLanguage DictionaryLanguage { get; init; } = DictionaryLanguage.Auto;
     public bool FitPageOnOpen { get; init; } = true;
     public bool ShowInspectorOnOpen { get; init; } = true;
+    public string AssistantTargetLanguage { get; init; } = AssistantDefaults.TargetLanguage;
+    public string AssistantReviewInstructions { get; init; } = AssistantDefaults.ReviewInstructions;
+    public string AssistantTranslationInstructions { get; init; } = AssistantDefaults.TranslationInstructions;
 }

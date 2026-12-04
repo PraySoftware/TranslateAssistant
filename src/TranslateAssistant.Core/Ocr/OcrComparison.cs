@@ -137,8 +137,14 @@ public sealed record OcrComparison(OcrAgreement Agreement, string PaddleText, st
         PageRect bounds = line.Region.Bounds;
         if (!IntersectsText(bounds, selection))
             return [line];
-        if (SentenceMap.RegionsForWords(line.Text, line.Words).Length > 0)
-            return UnmatchedFragments(line, [selection]);
+
+        var wordSpans = SentenceMap.RegionsForWords(line.Text, line.Words);
+        if (wordSpans.Length > 0)
+        {
+            OcrWord[] words = SplitWordsAtSentenceBoundaries(line.Text, wordSpans);
+            if (words.Length > 1 || wordSpans[0].Start != 0 || wordSpans[0].End != line.Text.TrimEnd().Length)
+                return UnmatchedFragments(line with { Words = words }, [selection]);
+        }
 
         PageRect shared = bounds.Intersect(selection);
         double left = (shared.X - bounds.X) / bounds.Width;
@@ -161,6 +167,26 @@ public sealed record OcrComparison(OcrAgreement Agreement, string PaddleText, st
             int index = Math.Clamp((int)Math.Round(position * characters.Length), 0, characters.Length);
             return index == characters.Length ? line.Text.Length : characters[index];
         }
+    }
+
+    private static OcrWord[] SplitWordsAtSentenceBoundaries(string text, SentenceMap.WordSpan[] words)
+    {
+        // Some engines label a complete row as one word, even when it contains several sentences.
+        int[] ends = [.. SentenceMap.Segments(text).Select(segment => segment.End)];
+        var result = new List<OcrWord>();
+        foreach (var word in words)
+        {
+            int start = word.Start;
+            foreach (int end in ends.Where(end => word.Start < end && end < word.End).Append(word.End))
+            {
+                string fragment = text[start..end].Trim();
+                if (fragment.Length > 0)
+                    result.Add(new OcrWord(fragment, OcrTextDiff.SliceQuad(word.Region,
+                        (double)(start - word.Start) / (word.End - word.Start), (double)(end - word.Start) / (word.End - word.Start))));
+                start = end;
+            }
+        }
+        return [.. result];
     }
 
     private static void Read(IEnumerable<OcrLine> lines, PageRect[] regions, int page, StringBuilder text,

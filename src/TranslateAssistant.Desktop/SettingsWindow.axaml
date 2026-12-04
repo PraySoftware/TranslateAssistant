@@ -79,6 +79,23 @@
         </StackPanel>
 
         <Border Height="1" Background="{StaticResource ReaderDivider}" />
+        <StackPanel Spacing="6">
+          <TextBlock Text="DeepSeek 辅助" Classes="section" />
+          <TextBlock Text="DeepSeek-V4.1-Flash" Foreground="{StaticResource ReaderMuted}" />
+          <TextBox Name="DeepSeekKey" Classes="outlineInput" Watermark="API 密钥" PasswordChar="●" MaxLength="512" AutomationProperties.Name="DeepSeek API 密钥" />
+          <TextBlock Text="密钥仅供本次运行使用。也可通过 DEEPSEEK_API_KEY 环境变量配置。"
+                     Foreground="{StaticResource ReaderMuted}" TextWrapping="Wrap" />
+          <TextBlock Text="目标语言" />
+          <TextBox Name="AssistantTarget" Classes="outlineInput" MaxLength="80" AutomationProperties.Name="辅助翻译目标语言" />
+          <TextBlock Text="判断系统提示词" />
+          <TextBox Name="AssistantReviewPrompt" Classes="outlineInput" Watermark="留空恢复默认"
+                   AcceptsReturn="True" TextWrapping="Wrap" MaxLength="4000" MaxHeight="100" AutomationProperties.Name="判断系统提示词" />
+          <TextBlock Text="翻译系统提示词" />
+          <TextBox Name="AssistantTranslationPrompt" Classes="outlineInput" Watermark="留空恢复默认"
+                   AcceptsReturn="True" TextWrapping="Wrap" MaxLength="4000" MaxHeight="100" AutomationProperties.Name="翻译系统提示词" />
+        </StackPanel>
+
+        <Border Height="1" Background="{StaticResource ReaderDivider}" />
         <StackPanel Spacing="3">
           <TextBlock Text="阅读" Classes="section" />
           <CheckBox Name="FitPage" Content="新打开的 PDF 自动适合窗口" ToolTip.Tip="关闭后以 100% 显示新 PDF" />

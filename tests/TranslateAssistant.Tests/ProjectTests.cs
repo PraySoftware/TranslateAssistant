@@ -9,6 +9,37 @@ namespace TranslateAssistant.Tests;
 public class ProjectTests
 {
     [Fact]
+    public async Task PageReviewCountsFollowTheOutlineAndConfirmedEdits()
+    {
+        using var files = new TestFiles();
+        using var source = File.OpenRead(files.WritePdf(pageCount: 3));
+        using var session = await DocumentSession.ImportAsync(source, "review.pdf");
+        OcrLine opening = Line("这是一个跨页的", .88);
+        OcrLine continuation = Line("中文句子。另一个句子。", .14);
+        session.TryApplyOcr(0, [opening], isSelection: false, default);
+        session.TryApplyOcr(1, [continuation], isSelection: false, default);
+        session.TryApplySurya(0, [opening with { Text = "这是一个跨天的", Engine = OcrEngine.Surya }], null, default);
+        session.TryApplySurya(1, [continuation with { Engine = OcrEngine.Surya }], null, default);
+        session.SetAnnotations(0, new([new(Guid.NewGuid(), new(.2, .3), "笔记")],
+            [new(Guid.NewGuid(), [new(.1, .2), new(.3, .4)])]));
+
+        Assert.Equal(new PageReviewSummary(true, 1, 0, 1, 1, 1), session.GetPageReviewSummaries()[0]);
+        Assert.Equal(new PageReviewSummary(true, 0, 1, 1, 0, 0), session.GetPageReviewSummaries()[1]);
+        Assert.Equal(default, session.GetPageReviewSummaries()[2]);
+
+        var outline = session.CreateSentenceOutline();
+        SentenceOutlineEntry first = Assert.Single(outline.GetPage(0));
+        Assert.Equal(2, first.Locations.Count);
+        session.ConfirmSentenceOriginal(first, first.Text);
+        session.ConfirmSentenceTranslation(first, "A sentence spanning two pages.");
+        session.SetSentenceDeleted(Assert.Single(outline.GetPage(1)), true);
+        Assert.Equal(new PageReviewSummary(true, 0, 0, 0, 1, 1), session.GetPageReviewSummaries()[0]);
+        Assert.Equal(new PageReviewSummary(true, 0, 0, 0, 0, 0), session.GetPageReviewSummaries()[1]);
+
+        static OcrLine Line(string text, double y) => new(text, PageQuad.FromRect(new PageRect(.1, y, .65, .04)), .99, []);
+    }
+
+    [Fact]
     public async Task PortableProjectRestoresExactPdfAndEditableDataAfterOriginalIsDeleted()
     {
         using var files = new TestFiles();

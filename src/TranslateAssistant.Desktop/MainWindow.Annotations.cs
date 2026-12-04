@@ -70,6 +70,7 @@ public sealed partial class MainWindow
 
     private void RefreshAnnotations()
     {
+        InvalidatePageNavigator();
         var annotations = CurrentAnnotations;
         PageCanvas.ShowOverlays(annotations, highlight);
         ListAnnotations(annotations);

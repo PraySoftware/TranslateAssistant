@@ -139,6 +139,7 @@ public sealed partial class MainWindow : Window
             if (next.ProjectPath is null)
                 next.SetView(0, 1, settings.FitPageOnOpen, settings.PageOcrDpi);
             session = next;
+            ResetPageNavigator(next);
             outlineFilter = PageOutlineFilter;
             inspectorShown = settings.ShowInspectorOnOpen;
             outlineDirty = true;
@@ -222,6 +223,7 @@ public sealed partial class MainWindow : Window
             return;
         owner.SetView(index, owner.State.Zoom, owner.State.FitToWindow, owner.State.Dpi);
         SetControls();
+        UpdatePageNavigatorSelection(reveal: true);
         await RenderPage(resetPage: true);
     }
 
@@ -421,6 +423,7 @@ public sealed partial class MainWindow : Window
             return false;
         ClearSelection();
         outlineDirty = true;
+        InvalidatePageNavigator();
         RefreshSentenceOutline();
         StatusText.Text = "已撤销本页上一次框选 OCR";
         SetControls();
@@ -783,6 +786,7 @@ public sealed partial class MainWindow : Window
         void PublishOutlineChange(int page)
         {
             outlineDirty = true;
+            InvalidatePageNavigator();
             if (Math.Abs(CurrentPage - page) <= 1 || sentenceOutline?.Entries.Any(entry =>
                 entry.Id == selectedSentenceId && entry.Locations.Any(location => location.Page == page)) == true)
                 RefreshOutlineDuringRecognition();
@@ -871,6 +875,9 @@ public sealed partial class MainWindow : Window
         int pages = session?.Document.PageCount ?? 0;
         PageScroll.IsVisible = hasDocument;
         ToolRail.IsVisible = ReaderBar.IsVisible = hasDocument;
+        PageNavigatorPanel.IsVisible = hasDocument && navigatorShown;
+        PageNavigatorToggle.IsChecked = navigatorShown;
+        PageNavigatorToggle.IsEnabled = PageNavigatorList.IsEnabled = editable;
         Inspector.IsVisible = hasDocument && inspectorShown;
         InspectorButton.IsEnabled = hasDocument;
         ToolTip.SetTip(InspectorButton, inspectorShown ? "隐藏右侧栏" : "显示右侧栏");

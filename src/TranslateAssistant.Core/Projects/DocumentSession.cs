@@ -287,6 +287,45 @@ public sealed class DocumentSession : IDisposable
             return ReadSentenceEdit(sentence, FindSentenceEdits(sentence));
     }
 
+    public IReadOnlyList<PageReviewSummary> GetPageReviewSummaries(CancellationToken token = default)
+    {
+        ProjectState snapshot;
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            snapshot = State.Snapshot();
+        }
+
+        var summaries = new PageReviewSummary[Document.PageCount];
+        for (int page = 0; page < summaries.Length; page++)
+        {
+            PageAnnotations annotations = snapshot.Annotations.GetValueOrDefault(page, PageAnnotations.Empty);
+            summaries[page] = new(snapshot.Ocr.ContainsKey(page), 0, 0, 0, annotations.Text.Length, annotations.Ink.Length);
+        }
+
+        var editsByPage = snapshot.SentenceEdits?.ToLookup(pair => pair.Value.Page);
+        foreach (SentenceOutlineEntry entry in SentenceOutline.Create(snapshot.Ocr).Entries)
+        {
+            token.ThrowIfCancellationRequested();
+            SentenceEdit? edit = editsByPage is null ? null : ReadSentenceEdit(entry, FindSentenceEdits(entry, editsByPage));
+            if (edit?.IsDeleted == true)
+                continue;
+
+            bool unconfirmed = edit?.OriginalConfirmed != true;
+            bool different = unconfirmed && OcrComparison.Compare(entry, snapshot.Ocr).Agreement == OcrAgreement.Different;
+            bool untranslated = !string.IsNullOrWhiteSpace(edit?.OriginalText ?? entry.Text) &&
+                string.IsNullOrWhiteSpace(edit?.Translation);
+            PageReviewSummary summary = summaries[entry.Page];
+            summaries[entry.Page] = summary with
+            {
+                NeedsCorrection = summary.NeedsCorrection + (different ? 1 : 0),
+                NeedsConfirmation = summary.NeedsConfirmation + (unconfirmed && !different ? 1 : 0),
+                Untranslated = summary.Untranslated + (untranslated ? 1 : 0)
+            };
+        }
+        return summaries;
+    }
+
     public IReadOnlyList<AssistantConversation> GetAssistantConversations(AssistantTask task)
     {
         lock (gate)

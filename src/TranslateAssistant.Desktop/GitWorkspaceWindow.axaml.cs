@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Interactivity;
@@ -224,7 +226,10 @@ public sealed partial class GitWorkspaceWindow : Window
                 DiffText.Inlines?.Add(new Run("… 仅显示前 1600 行 …"));
                 break;
             }
-            var run = new Run(line + "\n");
+            if (line.StartsWith("diff --git ", StringComparison.Ordinal) || line.StartsWith("index ", StringComparison.Ordinal) ||
+                line.StartsWith("--- ", StringComparison.Ordinal) || line.StartsWith("+++ ", StringComparison.Ordinal))
+                continue;
+            var run = new Run(ReadableJson(line) + "\n");
             string? resource = line.StartsWith('+') ? "ReaderSuccess" : line.StartsWith('-') ? "ReaderError"
                 : line.StartsWith("@@", StringComparison.Ordinal) ? "ReaderAccent" : null;
             if (resource is not null)
@@ -233,6 +238,17 @@ public sealed partial class GitWorkspaceWindow : Window
         }
         DiffScroll.Offset = new Avalonia.Vector(0, 0);
     }
+
+    // The sync format escapes Unicode so older projects merge byte-for-byte.
+    // Decode printable characters only in the preview, preserving escaped backslashes.
+    private static string ReadableJson(string line) => EscapedUnicode().Replace(line, match =>
+    {
+        char value = (char)int.Parse(match.Groups[1].ValueSpan, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        return char.IsControl(value) ? match.Value : match.Value[..^6] + value;
+    });
+
+    [GeneratedRegex(@"(?<!\\)(?:\\\\)*\\u([0-9a-fA-F]{4})")]
+    private static partial Regex EscapedUnicode();
 
     private async Task WithOperation(Func<CancellationToken, Task> action, string status)
     {

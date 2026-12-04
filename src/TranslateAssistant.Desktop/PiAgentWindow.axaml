@@ -30,6 +30,10 @@
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="Background" Value="Transparent" />
     </Style>
+    <Style Selector="Border.piComposer.dragging">
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderAccent}" />
+      <Setter Property="Background" Value="{DynamicResource ReaderSelected}" />
+    </Style>
     <Style Selector="Border.piComposer:focus-within">
       <Setter Property="BorderBrush" Value="{DynamicResource ReaderAccent}" />
     </Style>

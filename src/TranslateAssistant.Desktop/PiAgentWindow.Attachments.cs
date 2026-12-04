@@ -36,8 +36,10 @@ public sealed partial class PiAgentWindow
         ToolTip.SetTip(ModelPicker, "V4.1 Flash 支持图像，V4 Pro 仅支持文本。");
         ToolTip.SetTip(AttachButton, "图片、PDF 首页或 UTF-8 文本。发送时会把附件内容提交给 DeepSeek。");
         DragDrop.SetAllowDrop(this, true);
-        AddHandler(DragDrop.DragOverEvent, AttachmentDragOver, RoutingStrategies.Tunnel);
-        AddHandler(DragDrop.DropEvent, AttachmentDrop, RoutingStrategies.Tunnel);
+        AddHandler(DragDrop.DragEnterEvent, AttachmentDragOver, handledEventsToo: true);
+        AddHandler(DragDrop.DragOverEvent, AttachmentDragOver, handledEventsToo: true);
+        AddHandler(DragDrop.DragLeaveEvent, (_, _) => Composer.Classes.Set("dragging", false), handledEventsToo: true);
+        AddHandler(DragDrop.DropEvent, AttachmentDrop, handledEventsToo: true);
     }
 
     private void UpdateEfforts(string? selected)
@@ -78,17 +80,28 @@ public sealed partial class PiAgentWindow
     {
         if (!e.DataTransfer.Contains(DataFormat.File))
             return;
-        e.DragEffects = request is null && !addingAttachments && attachments.Count < AttachmentLimit
-            ? DragDropEffects.Copy : DragDropEffects.None;
+        bool canAttach = !closed && request is null && !addingAttachments && attachments.Count < AttachmentLimit;
+        e.DragEffects = canAttach ? DragDropEffects.Copy : DragDropEffects.None;
+        Composer.Classes.Set("dragging", canAttach);
         e.Handled = true;
     }
 
     private async void AttachmentDrop(object? sender, DragEventArgs e)
     {
-        if (e.DataTransfer.TryGetFiles() is not { Length: > 0 } items)
+        Composer.Classes.Set("dragging", false);
+        if (!e.DataTransfer.Contains(DataFormat.File))
             return;
         e.Handled = true;
-        await AddFiles(items.OfType<IStorageFile>().ToArray());
+        e.DragEffects = DragDropEffects.None;
+        if (closed || request is not null || addingAttachments || attachments.Count >= AttachmentLimit ||
+            e.DataTransfer.TryGetFiles() is not { Length: > 0 } items)
+            return;
+        IStorageFile[] files = items.OfType<IStorageFile>().ToArray();
+        if (files.Length != 0)
+        {
+            e.DragEffects = DragDropEffects.Copy;
+            await AddFiles(files);
+        }
     }
 
     private async Task AddFiles(IReadOnlyList<IStorageFile> files)

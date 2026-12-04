@@ -14,7 +14,12 @@ public static class AssistantDefaults
 
 public sealed record AssistantOption(string Text, string Explanation);
 public sealed record AssistantReply(string Answer, IReadOnlyList<AssistantOption> Options);
-public sealed record AssistantTurn(string Question, AssistantReply Reply);
+public sealed record AssistantTurn(string Question, AssistantReply Reply)
+{
+    public IReadOnlyList<string>? Attachments { get; init; }
+    public AgentAccess? Access { get; init; }
+    public int? AgentScopePage { get; init; }
+}
 public sealed record AssistantImage(int Page, byte[] Png);
 public sealed record AssistantContextLine(int Page, string Text);
 

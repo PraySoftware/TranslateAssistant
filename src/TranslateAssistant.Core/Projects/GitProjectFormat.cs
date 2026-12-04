@@ -50,8 +50,9 @@ internal static class GitProjectFormat
 
     internal static ProjectState Read(IReadOnlyDictionary<string, byte[]> files, ProjectState local, GitProjectHeader expected)
     {
-        if (!files.TryGetValue("project.json", out byte[]? header) || Decode<GitProjectHeader>(header) != expected)
-            throw new InvalidDataException("远程分支的 PDF 指纹、页数或同步格式不匹配。");
+        if (!files.TryGetValue("project.json", out byte[]? header))
+            throw new InvalidDataException("远程分支没有工程清单。");
+        VerifyHeader(header, expected);
         var ocr = new Dictionary<int, PageOcr>();
         var notes = new List<Note>();
         var ink = new List<Ink>();
@@ -97,6 +98,12 @@ internal static class GitProjectFormat
         if (!Write(state, expected).Keys.ToHashSet(StringComparer.Ordinal).SetEquals(files.Keys))
             throw new InvalidDataException("远程分支包含命名不正确或重复的工程文件。");
         return state;
+    }
+
+    internal static void VerifyHeader(byte[] header, GitProjectHeader expected)
+    {
+        if (Decode<GitProjectHeader>(header) != expected)
+            throw new InvalidDataException("远程分支的 PDF 指纹、页数或同步格式不匹配。");
     }
 
     internal static Dictionary<string, byte[]> Merge(IReadOnlyDictionary<string, byte[]> baseline,

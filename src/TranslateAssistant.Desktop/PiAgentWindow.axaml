@@ -2,28 +2,26 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="TranslateAssistant.Desktop.PiAgentWindow"
         Title="Pi Agent" Width="1000" Height="744" MinWidth="660" MinHeight="520"
-        WindowStartupLocation="CenterOwner" Background="White" Foreground="{StaticResource ReaderInk}"
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource ReaderSurface}" Foreground="{DynamicResource ReaderInk}"
         FontSize="13">
   <Window.Resources>
-    <SolidColorBrush x:Key="PiSuccess" Color="#267458" />
-    <SolidColorBrush x:Key="PiError" Color="#A62639" />
     <StreamGeometry x:Key="PiMark">M 4,5 L 20,5 L 20,16 L 12,16 L 8,20 L 8,16 L 4,16 Z M 8,9 L 10,9 L 10,11 L 8,11 Z M 14,9 L 16,9 L 16,11 L 14,11 Z</StreamGeometry>
     <StreamGeometry x:Key="PiReviewIcon">M 5,4 L 19,4 L 19,20 L 5,20 Z M 7,6 L 7,18 L 17,18 L 17,6 Z M 9,9 L 15,9 L 15,10.5 L 9,10.5 Z M 9,13 L 15,13 L 15,14.5 L 9,14.5 Z</StreamGeometry>
   </Window.Resources>
   <Window.Styles>
     <Style Selector="TextBlock.piMeta">
       <Setter Property="FontSize" Value="11" />
-      <Setter Property="Foreground" Value="{StaticResource ReaderMuted}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderMuted}" />
     </Style>
     <Style Selector="Button.piPrompt">
       <Setter Property="HorizontalAlignment" Value="Stretch" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
       <Setter Property="Padding" Value="13,11" />
-      <Setter Property="BorderBrush" Value="{StaticResource ReaderDivider}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderDivider}" />
     </Style>
     <Style Selector="Border.piProposal">
-      <Setter Property="Background" Value="White" />
-      <Setter Property="BorderBrush" Value="{StaticResource ReaderDivider}" />
+      <Setter Property="Background" Value="{DynamicResource ReaderSurface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderDivider}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="8" />
       <Setter Property="Padding" Value="10,8,11,10" />
@@ -32,16 +30,20 @@
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="Background" Value="Transparent" />
     </Style>
+    <Style Selector="Border.piComposer.dragging">
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderAccent}" />
+      <Setter Property="Background" Value="{DynamicResource ReaderSelected}" />
+    </Style>
     <Style Selector="Border.piComposer:focus-within">
-      <Setter Property="BorderBrush" Value="{StaticResource ReaderAccent}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderAccent}" />
     </Style>
   </Window.Styles>
 
   <Grid RowDefinitions="Auto,*">
-    <Border BorderBrush="{StaticResource ReaderDivider}" BorderThickness="0,0,0,1" Padding="20,12" Background="White">
+    <Border BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1" Padding="20,12" Background="{DynamicResource ReaderSurface}">
       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="11">
-        <Border Background="{StaticResource ReaderSelected}" Width="38" Height="38" CornerRadius="10">
-          <PathIcon Data="{StaticResource PiMark}" Width="21" Height="21" Foreground="{StaticResource ReaderAccent}" />
+        <Border Background="{DynamicResource ReaderSelected}" Width="38" Height="38" CornerRadius="10">
+          <PathIcon Data="{StaticResource PiMark}" Width="21" Height="21" Foreground="{DynamicResource ReaderAccent}" />
         </Border>
         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
           <TextBlock Text="Pi Agent" FontSize="17" FontWeight="SemiBold" />
@@ -67,7 +69,7 @@
             <StackPanel Name="Welcome" MaxWidth="540" HorizontalAlignment="Stretch" Margin="0,16,0,0" Spacing="10">
               <TextBlock Text="今天要处理哪些内容？" FontSize="25" FontWeight="SemiBold" TextWrapping="Wrap" />
               <TextBlock Text="可以按页或按关键词指定范围。Pi Agent 会把校订、译文和标签列出来供你审核。"
-                         Foreground="{StaticResource ReaderMuted}" TextWrapping="Wrap" LineHeight="21" />
+                         Foreground="{DynamicResource ReaderMuted}" TextWrapping="Wrap" LineHeight="21" />
               <StackPanel Spacing="7" Margin="0,10,0,0">
                 <Button Classes="secondary piPrompt" Tag="找出本页存在 OCR 识别差异的条目。对明显的错字起草校订，把不确定的条目标为待复查。"
                         Click="PromptClicked">
@@ -76,7 +78,7 @@
                       <TextBlock Text="核对本页 OCR" FontWeight="SemiBold" />
                       <TextBlock Text="整理识别差异和待复查条目" Classes="piMeta" TextWrapping="Wrap" />
                     </StackPanel>
-                    <TextBlock Grid.Column="1" Text="↗" Foreground="{StaticResource ReaderMuted}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="↗" Foreground="{DynamicResource ReaderMuted}" VerticalAlignment="Center" />
                   </Grid>
                 </Button>
                 <Button Classes="secondary piPrompt" Tag="找出本页还没有译文的条目，按项目目标语言起草译文，并保留已确认的译文。"
@@ -86,7 +88,7 @@
                       <TextBlock Text="补齐本页译文" FontWeight="SemiBold" />
                       <TextBlock Text="按项目目标语言起草未译条目" Classes="piMeta" TextWrapping="Wrap" />
                     </StackPanel>
-                    <TextBlock Grid.Column="1" Text="↗" Foreground="{StaticResource ReaderMuted}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="↗" Foreground="{DynamicResource ReaderMuted}" VerticalAlignment="Center" />
                   </Grid>
                 </Button>
                 <Button Classes="secondary piPrompt" Tag="查看本页未确认的句子，找出最值得复查的条目，简述理由并为这些条目暂存待复查标签。"
@@ -96,7 +98,7 @@
                       <TextBlock Text="整理待复查条目" FontWeight="SemiBold" />
                       <TextBlock Text="列出需要人工确认的内容，并起草标签" Classes="piMeta" TextWrapping="Wrap" />
                     </StackPanel>
-                    <TextBlock Grid.Column="1" Text="↗" Foreground="{StaticResource ReaderMuted}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="↗" Foreground="{DynamicResource ReaderMuted}" VerticalAlignment="Center" />
                   </Grid>
                 </Button>
               </StackPanel>
@@ -105,24 +107,33 @@
           </StackPanel>
         </ScrollViewer>
 
-        <Border Grid.Row="1" Padding="24,10,24,14" BorderBrush="{StaticResource ReaderDivider}" BorderThickness="0,1,0,0"
-                Background="{StaticResource ReaderInset}">
+        <Border Grid.Row="1" Padding="24,10,24,14" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,1,0,0"
+                Background="{DynamicResource ReaderInset}">
           <StackPanel MaxWidth="705" Spacing="7">
-            <Border Name="ComposerNotice" CornerRadius="7" Padding="9,6" Background="{StaticResource ReaderSelected}" IsVisible="False">
+            <Border Name="ComposerNotice" CornerRadius="7" Padding="9,6" Background="{DynamicResource ReaderSelected}" IsVisible="False">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                 <TextBlock Name="ComposerMessage" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12" />
                 <Button Grid.Column="1" Name="ConfigureButton" Classes="quiet" Content="打开设置" FontSize="12" Padding="6,4"
                         Click="ConfigureClicked" IsVisible="False" />
               </Grid>
             </Border>
-            <Border Classes="piComposer" BorderThickness="1" BorderBrush="{StaticResource ReaderInputBorder}"
-                    CornerRadius="12" Background="White">
+            <Border Name="Composer" Classes="piComposer" BorderThickness="1" BorderBrush="{DynamicResource ReaderInputBorder}"
+                    CornerRadius="12" Background="{DynamicResource ReaderSurface}">
               <StackPanel>
+                <WrapPanel Name="AttachmentChips" Margin="10,8,10,0" IsVisible="False" />
+                <TextBlock Name="AttachmentMessage" Classes="piMeta" Margin="12,7,12,0" TextWrapping="Wrap" IsVisible="False" />
                 <TextBox Name="Draft" Classes="piDraft" Watermark="描述要完成的校对或翻译任务…"
                          AcceptsReturn="True" TextWrapping="Wrap" MinHeight="61" MaxHeight="156" MaxLength="8000"
                          Padding="12,10" AutomationProperties.Name="输入 Pi Agent 任务" />
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="11,0,7,7">
-                  <TextBlock Name="DraftContext" TextTrimming="CharacterEllipsis" Classes="piMeta" VerticalAlignment="Center" />
+                  <WrapPanel Name="RunControls">
+                    <Button Name="AttachButton" Classes="quiet" Content="＋ 附件" Click="AttachClicked" Margin="0,0,4,4"
+                            ToolTip.Tip="可拖入图片、PDF 或文本文件" AutomationProperties.Name="添加附件" />
+                    <ComboBox Name="AccessPicker" Margin="0,0,4,4" MinWidth="108" AutomationProperties.Name="工程权限" />
+                    <ComboBox Name="ScopePicker" Margin="0,0,4,4" AutomationProperties.Name="工程范围" />
+                    <ComboBox Name="ModelPicker" Margin="0,0,4,4" AutomationProperties.Name="模型" />
+                    <ComboBox Name="EffortPicker" Margin="0,0,4,4" AutomationProperties.Name="思考强度" />
+                  </WrapPanel>
                   <Button Grid.Column="1" Name="SendButton" Classes="primary" Content="发送" Click="SendClicked" />
                   <Button Grid.Column="1" Name="StopButton" Classes="secondary" Content="停止" Click="StopClicked" IsVisible="False" />
                 </Grid>
@@ -133,10 +144,10 @@
         </Border>
       </Grid>
 
-      <Border Grid.Column="1" Name="ReviewPanel" Width="322" Background="{StaticResource ReaderInset}"
-              BorderBrush="{StaticResource ReaderDivider}" BorderThickness="1,0,0,0" IsVisible="False">
+      <Border Grid.Column="1" Name="ReviewPanel" Width="322" Background="{DynamicResource ReaderInset}"
+              BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1,0,0,0" IsVisible="False">
         <Grid RowDefinitions="Auto,*,Auto">
-          <Border Padding="15,13,12,10" BorderBrush="{StaticResource ReaderDivider}" BorderThickness="0,0,0,1">
+          <Border Padding="15,13,12,10" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1">
             <StackPanel Spacing="8">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                 <TextBlock Text="待确认修改" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -152,7 +163,7 @@
                         AutomationProperties.Name="查看拟议修改">
             <StackPanel Name="Proposals" Margin="12,11" Spacing="8" />
           </ScrollViewer>
-          <Border Grid.Row="2" Padding="12,11,12,12" Background="White" BorderBrush="{StaticResource ReaderDivider}" BorderThickness="0,1,0,0">
+          <Border Grid.Row="2" Padding="12,11,12,12" Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,1,0,0">
             <StackPanel Spacing="7">
               <TextBlock Name="ApplyError" IsVisible="False" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource PiError}" />
               <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">

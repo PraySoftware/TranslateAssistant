@@ -1,3 +1,4 @@
+using Avalonia.Controls;
 using Avalonia.Interactivity;
 using TranslateAssistant.Core.Projects;
 using TranslateAssistant.Core.Settings;
@@ -54,6 +55,7 @@ public sealed partial class MainWindow
             bool layerDefaultsChanged = settings.ShowOcrBounds != result.Defaults.ShowOcrBounds ||
                 settings.ShowHoverTranslation != result.Defaults.ShowHoverTranslation;
             settings = result.Defaults;
+            ApplyAppearance();
             if (layerDefaultsChanged)
                 LoadLayerDefaults();
             UpdateShortcutToolTips();
@@ -72,6 +74,42 @@ public sealed partial class MainWindow
         }
         finally
         {
+            busyWithFile = false;
+            SetControls();
+        }
+    }
+    private void ApplyAppearance()
+    {
+        App.SetAppearance(settings.Appearance);
+        SystemAppearanceMenu.IsChecked = settings.Appearance == AppAppearance.System;
+        LightAppearanceMenu.IsChecked = settings.Appearance == AppAppearance.Light;
+        DarkAppearanceMenu.IsChecked = settings.Appearance == AppAppearance.Dark;
+    }
+
+    private async void AppearanceClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { Tag: string name } || !Enum.TryParse(name, out AppAppearance appearance) ||
+            appearance == settings.Appearance || busyWithFile || closing)
+        {
+            ApplyAppearance();
+            return;
+        }
+
+        AppSettings next = settings with { Appearance = appearance };
+        busyWithFile = true;
+        SetControls();
+        try
+        {
+            await settingsStore.SaveAsync(next);
+            settings = next;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            StatusText.Text = $"无法保存外观。{error.Message}";
+        }
+        finally
+        {
+            ApplyAppearance();
             busyWithFile = false;
             SetControls();
         }

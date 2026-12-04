@@ -1,0 +1,112 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using TranslateAssistant.Core;
+using TranslateAssistant.Core.Ocr;
+using TranslateAssistant.Core.Projects;
+
+namespace TranslateAssistant.Desktop;
+
+public sealed partial class MainWindow
+{
+    private void OpenPiAgentClicked(object? sender, RoutedEventArgs e)
+    {
+        if (session is { } owner)
+            OpenPiAgent(owner, null);
+    }
+
+    private void BindReaderContextMenu()
+    {
+        PageCanvas.AddHandler(ContextRequestedEvent, (_, args) =>
+        {
+            if (session is not { } owner || busyWithFile || closing)
+                return;
+
+            SentenceOutlineEntry? entry = args.TryGetPosition(PageCanvas, out Point position) && PageCanvas.Bounds.Width > 0
+                ? CurrentOutline()?.Find(CurrentPage, new PagePoint(position.X / PageCanvas.Bounds.Width,
+                    position.Y / PageCanvas.Bounds.Height)) : SelectedEntry();
+            ContextMenu menu = entry is null ? new ContextMenu() : CreateSentenceMenu(owner, entry);
+            if (PageCanvas.OcrSelections.Count > 0 || entry is null)
+            {
+                if (entry is not null)
+                    menu.Items.Add(new Separator());
+                if (PageCanvas.OcrSelections.Count > 0)
+                    menu.Items.Add(MenuAction("识别已框选区域", RecognizeSelection, runningOcr is null));
+                menu.Items.Add(MenuAction("把本页加入 Pi Agent", () =>
+                {
+                    OpenPiAgent(owner, null, null, CurrentPage);
+                    return Task.CompletedTask;
+                }));
+                menu.Items.Add(MenuAction(showOcrLayer ? "隐藏 OCR 边界框" : "显示 OCR 边界框", () =>
+                {
+                    OcrLayerClicked(null, new RoutedEventArgs());
+                    return Task.CompletedTask;
+                }));
+            }
+            menu.Open(PageCanvas);
+            args.Handled = true;
+        });
+    }
+
+    private SentenceOutlineEntry? SelectedEntry() =>
+        CurrentOutline()?.Entries.FirstOrDefault(entry => entry.Id == selectedSentenceId);
+
+    private ContextMenu CreateSentenceMenu(DocumentSession owner, SentenceOutlineEntry entry)
+    {
+        var menu = new ContextMenu();
+        menu.Items.Add(MenuAction("定位并编辑", () => NavigateSentence(entry, entry.Page, expand: true)));
+        menu.Items.Add(MenuAction("复制原文", async () =>
+        {
+            if (Clipboard is { } clipboard)
+                await clipboard.SetTextAsync(owner.GetSentenceEdit(entry)?.OriginalText ?? entry.Text);
+        }));
+        menu.Items.Add(MenuAction(assistantContextIds.Contains(entry.Id) ? "移出 AI 上下文" : "加入 AI 上下文", () =>
+        {
+            ToggleAssistantContext(entry);
+            return Task.CompletedTask;
+        }));
+        menu.Items.Add(MenuAction("在 Pi Agent 中附上句子与选区", () =>
+        {
+            OpenPiAgent(owner, null, entry);
+            return Task.CompletedTask;
+        }));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(MenuAction("拆分句子…", async () =>
+        {
+            SelectSentence(entry, expand: true);
+            await ShowSplitSelectedSentence();
+        }, CanEditLayout && !selectingSentenceMerge));
+        menu.Items.Add(MenuAction(selectingSentenceMerge ? "加入或移出合并选区" : "从此句开始合并", () =>
+        {
+            if (selectingSentenceMerge)
+                ToggleMergeSentence(entry);
+            else
+            {
+                SelectSentence(entry, expand: false);
+                BeginMergeSelectedSentence();
+            }
+            return Task.CompletedTask;
+        }, CanEditLayout));
+        bool marked = owner.GetSentenceEdit(entry)?.Tags?.Contains(ReviewTag, StringComparer.OrdinalIgnoreCase) == true;
+        menu.Items.Add(new Separator());
+        menu.Items.Add(MenuAction(marked ? "取消待复查" : "标为待复查", () =>
+        {
+            ToggleReviewTag(owner, entry);
+            return Task.CompletedTask;
+        }));
+        menu.Items.Add(MenuAction("删除条目", () =>
+        {
+            SetOutlineDeletion(owner, entry, deleted: true);
+            return Task.CompletedTask;
+        }, CanEditLayout));
+        return menu;
+    }
+
+    private static MenuItem MenuAction(string title, Func<Task> action, bool enabled = true)
+    {
+        var item = new MenuItem { Header = title, IsEnabled = enabled };
+        item.Click += async (_, _) => await action();
+        return item;
+    }
+}

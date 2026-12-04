@@ -72,6 +72,35 @@ public sealed class ProjectWorkflowTests
     }
 
     [Fact]
+    public async Task GitHistorySeparatesLocalChangesFromPublishedCommitDiffs()
+    {
+        using var files = new TestFiles();
+        string repository = files.PathFor("remote.git");
+        await Git("init", "--bare", repository);
+        using var project = await Open(files.WritePdf());
+        project.TryApplyOcr(0, [Line("Alpha beta.", .20)], false, default);
+        await project.SyncGitAsync(repository, "translations", push: true);
+        var entry = project.CreateSentenceOutline().Entries.Single();
+        project.ConfirmSentenceTranslation(entry, "Published translation.");
+        await project.SyncGitAsync(repository, "translations", push: true);
+        project.ConfirmSentenceTranslation(entry, "Unpublished translation.");
+
+        using GitProjectHistory history = await project.OpenGitHistoryAsync(repository, default);
+        Assert.Equal(["translations"], history.Branches);
+        GitProjectBranchView branch = await history.BrowseBranchAsync("translations");
+        Assert.Equal(2, branch.Commits.Count);
+        Assert.All(branch.Commits, commit => Assert.Contains("*", commit.Graph));
+        GitProjectChange local = Assert.Single(branch.LocalChanges);
+        Assert.Equal("M", local.Status);
+        Assert.Contains("Unpublished translation.", await history.ReadDiffAsync(null, local.Path, default));
+        GitProjectChange published = Assert.Single(await history.ReadCommitChangesAsync(branch.Commits[0].Id, default));
+        string diff = await history.ReadDiffAsync(branch.Commits[0].Id, published.Path, default);
+        Assert.Contains("Published translation.", diff);
+        Assert.DoesNotContain("Unpublished translation.", diff);
+        await Assert.ThrowsAsync<ArgumentException>(() => history.ReadDiffAsync(branch.Commits[0].Id, "document.pdf", default));
+    }
+
+    [Fact]
     public async Task AgentAppliesProposalsTogetherAndRejectsAStaleSentence()
     {
         using var files = new TestFiles();
@@ -87,6 +116,17 @@ public sealed class ProjectWorkflowTests
             [new("translation", entries[0].Id, "译文"), new("tag", entries[1].Id, "待复查")]);
         Assert.Equal("译文", source.GetSentenceEdit(entries[0])?.Translation);
         Assert.Equal(["待复查"], source.GetSentenceEdit(entries[1])?.Tags);
+    }
+
+    [Fact]
+    public async Task AgentSnapshotExcludesProjectEntriesWhenPermissionDoesNotAllowThem()
+    {
+        using var files = new TestFiles();
+        using var project = await Open(files.WritePdf());
+        project.TryApplyOcr(0, [Line("Visible to the reviewer.", .20)], false, default);
+
+        Assert.Single(project.CreateAgentSnapshot(currentPageOnly: true).Sentences);
+        Assert.Empty(project.CreateAgentSnapshot(readProject: false).Sentences);
     }
 
     private static async Task<DocumentSession> Open(string pdf)

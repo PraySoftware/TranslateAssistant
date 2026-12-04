@@ -41,6 +41,7 @@ public class AppSettingsTests
             KoreanOcr = true,
             OcrDataDirectory = files.PathFor("ocr-data"),
             DictionaryLanguage = DictionaryLanguage.Japanese,
+            Appearance = AppAppearance.Dark,
             FitPageOnOpen = false,
             ShowInspectorOnOpen = false
         };

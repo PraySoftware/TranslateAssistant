@@ -1,51 +1,87 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             x:Class="TranslateAssistant.Desktop.App"
-             RequestedThemeVariant="Light">
+             x:Class="TranslateAssistant.Desktop.App">
   <Application.Resources>
-    <SolidColorBrush x:Key="ReaderAccent" Color="#6545B1" />
-    <SolidColorBrush x:Key="ReaderInk" Color="#292438" />
-    <SolidColorBrush x:Key="ReaderMuted" Color="#6E647E" />
-    <SolidColorBrush x:Key="ReaderDivider" Color="#E7E2EE" />
-    <SolidColorBrush x:Key="ReaderInputBorder" Color="#DAD2E5" />
-    <SolidColorBrush x:Key="ReaderHover" Color="#F5F1FA" />
-    <SolidColorBrush x:Key="ReaderSelected" Color="#F0EAF9" />
-    <SolidColorBrush x:Key="ReaderInset" Color="#F8F6FB" />
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="ReaderSurface" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="ReaderAccent" Color="#6545B1" />
+          <SolidColorBrush x:Key="ReaderCta" Color="#6545B1" />
+          <SolidColorBrush x:Key="ReaderCtaHover" Color="#553897" />
+          <SolidColorBrush x:Key="ReaderCtaPressed" Color="#442B80" />
+          <SolidColorBrush x:Key="ReaderInk" Color="#292438" />
+          <SolidColorBrush x:Key="ReaderMuted" Color="#6E647E" />
+          <SolidColorBrush x:Key="ReaderDivider" Color="#E7E2EE" />
+          <SolidColorBrush x:Key="ReaderInputBorder" Color="#DAD2E5" />
+          <SolidColorBrush x:Key="ReaderHover" Color="#F5F1FA" />
+          <SolidColorBrush x:Key="ReaderSelected" Color="#F0EAF9" />
+          <SolidColorBrush x:Key="ReaderInset" Color="#F8F6FB" />
+          <SolidColorBrush x:Key="ReaderCanvas" Color="#F0EDF4" />
+          <SolidColorBrush x:Key="ReaderSecondaryInk" Color="#453A58" />
+          <SolidColorBrush x:Key="ReaderSuccess" Color="#267458" />
+          <SolidColorBrush x:Key="ReaderSuccessFill" Color="#E9F5F0" />
+          <SolidColorBrush x:Key="ReaderError" Color="#A62639" />
+          <SolidColorBrush x:Key="ReaderErrorFill" Color="#FCE2E7" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="ReaderSurface" Color="#211D2A" />
+          <SolidColorBrush x:Key="ReaderAccent" Color="#C3A9FE" />
+          <SolidColorBrush x:Key="ReaderCta" Color="#7656BA" />
+          <SolidColorBrush x:Key="ReaderCtaHover" Color="#8263C6" />
+          <SolidColorBrush x:Key="ReaderCtaPressed" Color="#6D4DAF" />
+          <SolidColorBrush x:Key="ReaderInk" Color="#F1EBF9" />
+          <SolidColorBrush x:Key="ReaderMuted" Color="#BDB1CE" />
+          <SolidColorBrush x:Key="ReaderDivider" Color="#3D344B" />
+          <SolidColorBrush x:Key="ReaderInputBorder" Color="#534563" />
+          <SolidColorBrush x:Key="ReaderHover" Color="#30263D" />
+          <SolidColorBrush x:Key="ReaderSelected" Color="#3C2E55" />
+          <SolidColorBrush x:Key="ReaderInset" Color="#282232" />
+          <SolidColorBrush x:Key="ReaderCanvas" Color="#191520" />
+          <SolidColorBrush x:Key="ReaderSecondaryInk" Color="#DACEEC" />
+          <SolidColorBrush x:Key="ReaderSuccess" Color="#82D9B4" />
+          <SolidColorBrush x:Key="ReaderSuccessFill" Color="#243C34" />
+          <SolidColorBrush x:Key="ReaderError" Color="#FFACB4" />
+          <SolidColorBrush x:Key="ReaderErrorFill" Color="#58323F" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
   </Application.Resources>
   <Application.Styles>
     <FluentTheme>
       <FluentTheme.Palettes>
         <ColorPaletteResources x:Key="Light" Accent="#6545B1" />
+        <ColorPaletteResources x:Key="Dark" Accent="#C3A9FE" />
       </FluentTheme.Palettes>
     </FluentTheme>
     <Style Selector="Button.primary">
       <Setter Property="Foreground" Value="#FFFFFF" />
-      <Setter Property="Background" Value="{StaticResource ReaderAccent}" />
-      <Setter Property="BorderBrush" Value="{StaticResource ReaderAccent}" />
+      <Setter Property="Background" Value="{DynamicResource ReaderCta}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderCta}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="8" />
       <Setter Property="Padding" Value="13,7" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#553897" />
-      <Setter Property="BorderBrush" Value="#553897" />
+      <Setter Property="Background" Value="{DynamicResource ReaderCtaHover}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderCtaHover}" />
       <Setter Property="Foreground" Value="#FFFFFF" />
     </Style>
     <Style Selector="Button.primary:pressed /template/ ContentPresenter">
-      <Setter Property="Background" Value="#442B80" />
-      <Setter Property="BorderBrush" Value="#442B80" />
+      <Setter Property="Background" Value="{DynamicResource ReaderCtaPressed}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderCtaPressed}" />
       <Setter Property="Foreground" Value="White" />
     </Style>
     <Style Selector="Button.primary:disabled /template/ ContentPresenter">
-      <Setter Property="Background" Value="#ECE6F6" />
-      <Setter Property="BorderBrush" Value="#ECE6F6" />
-      <Setter Property="Foreground" Value="#70647C" />
+      <Setter Property="Background" Value="{DynamicResource ReaderSelected}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderSelected}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderMuted}" />
     </Style>
     <Style Selector="Button.secondary, Button.quiet">
-      <Setter Property="Foreground" Value="#453A58" />
-      <Setter Property="Background" Value="#FFFFFF" />
-      <Setter Property="BorderBrush" Value="#E1DAEC" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderSecondaryInk}" />
+      <Setter Property="Background" Value="{DynamicResource ReaderSurface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderDivider}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="8" />
       <Setter Property="Padding" Value="12,7" />
@@ -55,38 +91,38 @@
       <Setter Property="Background" Value="Transparent" />
     </Style>
     <Style Selector="Button.secondary:pointerover /template/ ContentPresenter, Button.quiet:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#EEE8F8" />
-      <Setter Property="Foreground" Value="#4E368C" />
+      <Setter Property="Background" Value="{DynamicResource ReaderHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderSecondaryInk}" />
     </Style>
     <Style Selector="Button.secondary:pressed /template/ ContentPresenter, Button.quiet:pressed /template/ ContentPresenter">
-      <Setter Property="Background" Value="#E0D6F1" />
-      <Setter Property="Foreground" Value="#402773" />
+      <Setter Property="Background" Value="{DynamicResource ReaderSelected}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderSecondaryInk}" />
     </Style>
     <Style Selector="Button.secondary:focus-visible /template/ ContentPresenter">
-      <Setter Property="BorderBrush" Value="{StaticResource ReaderAccent}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderAccent}" />
     </Style>
     <Style Selector="Button.secondary:disabled /template/ ContentPresenter">
-      <Setter Property="Background" Value="{StaticResource ReaderInset}" />
-      <Setter Property="BorderBrush" Value="{StaticResource ReaderDivider}" />
-      <Setter Property="Foreground" Value="#756B81" />
+      <Setter Property="Background" Value="{DynamicResource ReaderInset}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderDivider}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderMuted}" />
     </Style>
     <Style Selector="Button.quiet:disabled /template/ ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="#756B81" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderMuted}" />
     </Style>
     <Style Selector="TextBox.outlineInput">
-      <Setter Property="Background" Value="White" />
-      <Setter Property="Foreground" Value="{StaticResource ReaderInk}" />
-      <Setter Property="BorderBrush" Value="{StaticResource ReaderInputBorder}" />
+      <Setter Property="Background" Value="{DynamicResource ReaderSurface}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderInk}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderInputBorder}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="7" />
     </Style>
     <Style Selector="TextBox.outlineInput:focus /template/ Border#PART_BorderElement">
-      <Setter Property="BorderBrush" Value="{StaticResource ReaderAccent}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderAccent}" />
     </Style>
     <Style Selector="Border.shortcutKeycap">
-      <Setter Property="Background" Value="#F1EDF7" />
-      <Setter Property="BorderBrush" Value="{StaticResource ReaderDivider}" />
+      <Setter Property="Background" Value="{DynamicResource ReaderHover}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderDivider}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="4" />
       <Setter Property="Padding" Value="4,1" />
@@ -94,13 +130,13 @@
       <Setter Property="MinWidth" Value="21" />
     </Style>
     <Style Selector="TextBlock.shortcutKey">
-      <Setter Property="Foreground" Value="{StaticResource ReaderInk}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderInk}" />
       <Setter Property="FontSize" Value="11" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="TextAlignment" Value="Center" />
     </Style>
     <Style Selector="TextBlock.shortcutLabel">
-      <Setter Property="Foreground" Value="{StaticResource ReaderMuted}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderMuted}" />
       <Setter Property="FontSize" Value="11" />
     </Style>
   </Application.Styles>

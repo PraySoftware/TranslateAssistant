@@ -21,10 +21,9 @@ public sealed partial class DocumentSession
                 start = revision;
                 local = State.Snapshot();
             }
-            await using FileStream pdf = File.OpenRead(source.PdfPath);
-            string digest = Convert.ToHexStringLower(await SHA256.HashDataAsync(pdf, job.Token).ConfigureAwait(false));
+            GitProjectHeader header = await ReadGitHeader(job.Token).ConfigureAwait(false);
             ProjectState result = await new GitProjectSync(remote, branch)
-                .RunAsync(local, new(1, digest, Document.PageCount), push, job.Token).ConfigureAwait(false);
+                .RunAsync(local, header, push, job.Token).ConfigureAwait(false);
             lock (gate)
             {
                 job.Token.ThrowIfCancellationRequested();
@@ -37,5 +36,23 @@ public sealed partial class DocumentSession
             }
         }
         finally { syncGate.Release(); }
+    }
+    public async Task<GitProjectHistory> OpenGitHistoryAsync(string remote, CancellationToken token)
+    {
+        ProjectState local;
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            local = State.Snapshot();
+        }
+        GitProjectHeader header = await ReadGitHeader(token).ConfigureAwait(false);
+        return await GitProjectHistory.OpenAsync(remote, local, header, token).ConfigureAwait(false);
+    }
+
+    private async Task<GitProjectHeader> ReadGitHeader(CancellationToken token)
+    {
+        await using FileStream pdf = File.OpenRead(source.PdfPath);
+        string digest = Convert.ToHexStringLower(await SHA256.HashDataAsync(pdf, token).ConfigureAwait(false));
+        return new(1, digest, Document.PageCount);
     }
 }

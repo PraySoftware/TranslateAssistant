@@ -118,12 +118,13 @@ internal sealed partial class GitProjectSync(string remote, string branch)
         finally { ProjectArchive.DeleteTemporaryDirectory(directory); }
     }
 
-    private static async Task<(int code, string output)> RunGit(string[] args, string directory, CancellationToken token, bool allowMissing)
+    internal static async Task<(int code, string output)> RunGit(string[] args, string directory, CancellationToken token,
+        bool allowMissing = false, int outputLimit = int.MaxValue)
     {
         token.ThrowIfCancellationRequested();
         using Process process = Start(args, directory);
         using var stop = token.Register(() => Stop(process));
-        Task<string> output = process.StandardOutput.ReadToEndAsync(token);
+        Task<string> output = ReadOutput(process.StandardOutput, outputLimit, token);
         Task<string> error = process.StandardError.ReadToEndAsync(token);
         await process.WaitForExitAsync(token);
         if (process.ExitCode != 0 && !(allowMissing && process.ExitCode is 1 or 2))
@@ -132,6 +133,24 @@ internal sealed partial class GitProjectSync(string remote, string branch)
             throw new IOException($"Git 操作失败（{process.ExitCode}）。{message}");
         }
         return (process.ExitCode, await output);
+    }
+
+    private static async Task<string> ReadOutput(StreamReader reader, int limit, CancellationToken token)
+    {
+        if (limit == int.MaxValue)
+            return await reader.ReadToEndAsync(token);
+        var text = new System.Text.StringBuilder();
+        char[] chunk = new char[4096];
+        bool truncated = false;
+        while (await reader.ReadAsync(chunk, token) is int count && count > 0)
+        {
+            int retained = Math.Min(count, limit - text.Length);
+            text.Append(chunk, 0, retained);
+            truncated |= retained != count;
+        }
+        if (truncated)
+            text.Append("\n… 输出已截断 …");
+        return text.ToString();
     }
 
     private static Process Start(string[] args, string directory)
@@ -156,7 +175,7 @@ internal sealed partial class GitProjectSync(string remote, string branch)
         catch (Exception error) when (error is InvalidOperationException or Win32Exception) { }
     }
 
-    private static void CheckRemote(string address)
+    internal static void CheckRemote(string address)
     {
         if (Path.IsPathFullyQualified(address) && Directory.Exists(address))
             return;
@@ -170,11 +189,11 @@ internal sealed partial class GitProjectSync(string remote, string branch)
     }
 
     [GeneratedRegex(@"^[a-zA-Z0-9][a-zA-Z0-9_-]*(?:/[a-zA-Z0-9][a-zA-Z0-9_-]*)*$")]
-    private static partial Regex BranchPattern();
+    internal static partial Regex BranchPattern();
     [GeneratedRegex(@"^[0-9a-f]{40}(?:[0-9a-f]{24})?$")]
-    private static partial Regex CommitPattern();
+    internal static partial Regex CommitPattern();
     [GeneratedRegex(@"^(?:project\.json|ocr/[0-9]{8}\.json|sentences/[0-9a-f]{64}\.json|(?:notes|ink|layout|chats)/[0-9a-f]{32}\.json)$")]
-    private static partial Regex ProjectPathPattern();
+    internal static partial Regex ProjectPathPattern();
     [GeneratedRegex(@"^[a-zA-Z0-9_-]+@[a-zA-Z0-9.-]+:[a-zA-Z0-9._/~+-]+$")]
     private static partial Regex SshPattern();
 }

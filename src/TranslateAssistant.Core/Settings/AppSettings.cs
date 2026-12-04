@@ -4,6 +4,8 @@ using TranslateAssistant.Core.Dictionary;
 
 namespace TranslateAssistant.Core.Settings;
 
+public enum AppAppearance { System, Light, Dark }
+
 public sealed record AppSettings
 {
     internal static readonly IReadOnlyDictionary<string, string> EmptyShortcuts =
@@ -16,6 +18,7 @@ public sealed record AppSettings
     public string? OcrDataDirectory { get; init; }
     public bool UseDefaultOcrStorage { get; init; }
     public DictionaryLanguage DictionaryLanguage { get; init; } = DictionaryLanguage.Auto;
+    public AppAppearance Appearance { get; init; }
     public bool FitPageOnOpen { get; init; } = true;
     public bool ShowInspectorOnOpen { get; init; } = true;
     public bool ShowOcrBounds { get; init; }

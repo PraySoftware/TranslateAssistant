@@ -16,7 +16,7 @@ public sealed partial class MainWindow
 
     private void UpdateSentenceLayoutControls()
     {
-        SplitSentenceButton.IsEnabled = CanEditLayout && selectedSentenceId is not null && !selectingSentenceMerge;
+        MergeSentenceButton.IsVisible = selectingSentenceMerge;
         MergeSentenceButton.IsEnabled = CanEditLayout && (!selectingSentenceMerge || mergeSentenceIds.Count >= 2);
         MergeSentenceButton.Content = selectingSentenceMerge ? $"合并 · {mergeSentenceIds.Count} 句" : "合并句子";
         MergeSentenceButton.Classes.Set("primary", selectingSentenceMerge);
@@ -25,7 +25,6 @@ public sealed partial class MainWindow
         UndoLayoutButton.IsEnabled = CanEditLayout;
     }
 
-    private void SplitSentenceClicked(object? sender, RoutedEventArgs e) => _ = ShowSplitSelectedSentence();
     private void MergeSentenceClicked(object? sender, RoutedEventArgs e) => BeginMergeSelectedSentence();
     private void CancelMergeClicked(object? sender, RoutedEventArgs e)
     {

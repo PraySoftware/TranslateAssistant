@@ -3,33 +3,33 @@
         x:Class="TranslateAssistant.Desktop.SettingsWindow"
         Title="设置" Width="490" Height="640" MinWidth="360" MinHeight="330"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
-        Background="White" Foreground="{StaticResource ReaderInk}" FontSize="13">
+        Background="{DynamicResource ReaderSurface}" Foreground="{DynamicResource ReaderInk}" FontSize="13">
   <Window.Styles>
     <Style Selector="TextBlock.section">
       <Setter Property="FontSize" Value="15" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="{StaticResource ReaderAccent}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderAccent}" />
     </Style>
     <Style Selector="CheckBox">
       <Setter Property="MinHeight" Value="32" />
-      <Setter Property="Foreground" Value="{StaticResource ReaderInk}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderInk}" />
     </Style>
     <Style Selector="ComboBox">
       <Setter Property="Width" Value="120" />
       <Setter Property="HorizontalAlignment" Value="Right" />
       <Setter Property="MinHeight" Value="34" />
       <Setter Property="Padding" Value="11,5" />
-      <Setter Property="Background" Value="White" />
-      <Setter Property="BorderBrush" Value="{StaticResource ReaderInputBorder}" />
+      <Setter Property="Background" Value="{DynamicResource ReaderSurface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderInputBorder}" />
       <Setter Property="CornerRadius" Value="7" />
     </Style>
     <Style Selector="ComboBox:focus-visible">
-      <Setter Property="BorderBrush" Value="{StaticResource ReaderAccent}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderAccent}" />
     </Style>
   </Window.Styles>
 
   <Grid RowDefinitions="Auto,*,Auto">
-    <Border Padding="24,18" BorderBrush="{StaticResource ReaderDivider}" BorderThickness="0,0,0,1">
+    <Border Padding="24,18" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1">
       <TextBlock Text="偏好设置" FontSize="22" FontWeight="SemiBold" />
     </Border>
     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -47,7 +47,7 @@
             <TextBlock Grid.Row="3" Text="OCR 识别语言" VerticalAlignment="Center" />
             <ComboBox Grid.Row="3" Grid.Column="1" Name="OcrLanguage" AutomationProperties.Name="OCR 识别语言" />
           </Grid>
-          <Border Name="ProjectRow" Background="{StaticResource ReaderInset}" Margin="-8,2,-8,0" Padding="8,8" CornerRadius="8">
+          <Border Name="ProjectRow" Background="{DynamicResource ReaderInset}" Margin="-8,2,-8,0" Padding="8,8" CornerRadius="8">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
               <TextBlock Text="当前文档整页分辨率" FontWeight="Medium" VerticalAlignment="Center" />
               <ComboBox Grid.Column="1" Name="ProjectDpi" AutomationProperties.Name="当前文档整页分辨率" />
@@ -55,21 +55,21 @@
           </Border>
         </StackPanel>
 
-        <Border Height="1" Background="{StaticResource ReaderDivider}" />
+        <Border Height="1" Background="{DynamicResource ReaderDivider}" />
         <StackPanel Spacing="6">
           <TextBlock Text="OCR 运行环境" Classes="section" />
           <CheckBox Name="Accelerate" Content="启用 GPU 加速（重启后生效）" />
-          <TextBlock Name="CurrentOcrDevice" Foreground="{StaticResource ReaderMuted}" TextWrapping="Wrap" />
+          <TextBlock Name="CurrentOcrDevice" Foreground="{DynamicResource ReaderMuted}" TextWrapping="Wrap" />
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <StackPanel Spacing="2" VerticalAlignment="Center">
               <TextBlock Text="模型与 Python 存储位置" />
-              <TextBlock Name="OcrStoragePath" Foreground="{StaticResource ReaderMuted}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Name="OcrStoragePath" Foreground="{DynamicResource ReaderMuted}" TextTrimming="CharacterEllipsis" />
             </StackPanel>
             <Button Grid.Column="1" Classes="secondary" Content="选择目录" Click="ChooseOcrStorageClicked" />
           </Grid>
         </StackPanel>
 
-        <Border Height="1" Background="{StaticResource ReaderDivider}" />
+        <Border Height="1" Background="{DynamicResource ReaderDivider}" />
         <StackPanel Spacing="6">
           <TextBlock Text="词典" Classes="section" />
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
@@ -78,13 +78,13 @@
           </Grid>
         </StackPanel>
 
-        <Border Height="1" Background="{StaticResource ReaderDivider}" />
+        <Border Height="1" Background="{DynamicResource ReaderDivider}" />
         <StackPanel Spacing="6">
           <TextBlock Text="DeepSeek 辅助" Classes="section" />
-          <TextBlock Text="DeepSeek-V4.1-Flash" Foreground="{StaticResource ReaderMuted}" />
+          <TextBlock Text="DeepSeek-V4.1-Flash" Foreground="{DynamicResource ReaderMuted}" />
           <TextBox Name="DeepSeekKey" Classes="outlineInput" Watermark="API 密钥" PasswordChar="●" MaxLength="512" AutomationProperties.Name="DeepSeek API 密钥" />
           <TextBlock Name="CredentialStatus"
-                     Foreground="{StaticResource ReaderMuted}" TextWrapping="Wrap" />
+                     Foreground="{DynamicResource ReaderMuted}" TextWrapping="Wrap" />
           <TextBlock Text="目标语言" />
           <TextBox Name="AssistantTarget" Classes="outlineInput" MaxLength="80" AutomationProperties.Name="辅助翻译目标语言" />
           <TextBlock Text="判断系统提示词" />
@@ -95,23 +95,27 @@
                    AcceptsReturn="True" TextWrapping="Wrap" MaxLength="4000" MaxHeight="100" AutomationProperties.Name="翻译系统提示词" />
         </StackPanel>
 
-        <Border Height="1" Background="{StaticResource ReaderDivider}" />
+        <Border Height="1" Background="{DynamicResource ReaderDivider}" />
         <StackPanel Spacing="3">
-          <TextBlock Text="阅读" Classes="section" />
+          <TextBlock Text="外观与阅读" Classes="section" />
+          <Grid ColumnDefinitions="*,Auto" Margin="0,3,0,5">
+            <TextBlock Text="应用主题" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" Name="Appearance" MinWidth="138" AutomationProperties.Name="应用主题" />
+          </Grid>
           <CheckBox Name="FitPage" Content="新打开的 PDF 自动适合窗口" ToolTip.Tip="关闭后以 100% 显示新 PDF" />
           <CheckBox Name="ShowInspector" Content="打开文档时显示右侧面板" />
           <CheckBox Name="ShowOcrBounds" Content="默认显示 OCR 边界框" />
           <CheckBox Name="ShowHoverTranslation" Content="默认随鼠标显示已确认译文" />
         </StackPanel>
-        <Border Height="1" Background="{StaticResource ReaderDivider}" />
+        <Border Height="1" Background="{DynamicResource ReaderDivider}" />
         <StackPanel Spacing="6">
           <TextBlock Text="快捷键" Classes="section" />
           <StackPanel Name="ShortcutEditor" Spacing="4" />
-          <TextBlock Name="ShortcutError" Foreground="#A62639" TextWrapping="Wrap" />
+          <TextBlock Name="ShortcutError" Foreground="{DynamicResource ReaderError}" TextWrapping="Wrap" />
         </StackPanel>
       </StackPanel>
     </ScrollViewer>
-    <Border Grid.Row="2" Padding="18,12,24,12" Background="{StaticResource ReaderInset}" BorderBrush="{StaticResource ReaderDivider}" BorderThickness="0,1,0,0">
+    <Border Grid.Row="2" Padding="18,12,24,12" Background="{DynamicResource ReaderInset}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,1,0,0">
       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
         <Button Content="恢复默认设置" Classes="quiet" HorizontalAlignment="Left" Click="RestoreClicked" />
         <Button Grid.Column="1" Content="取消" MinWidth="66" HorizontalContentAlignment="Center" Classes="secondary" Click="CancelClicked" />

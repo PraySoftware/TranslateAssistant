@@ -25,18 +25,26 @@ public sealed partial class MainWindow
 
     private void UpdateShortcutToolTips()
     {
-        ToolTip.SetTip(OpenFileButton, $"打开 PDF 或工程 · {OpenShortcut.Keys}");
-        ToolTip.SetTip(SaveButton, $"保存工程 · {SaveShortcut.Keys}");
-        ToolTip.SetTip(SaveAsButton, $"另存为 · {Chord(ShortcutAction.SaveAs).Label}");
-        ToolTip.SetTip(SettingsButton, $"设置 · {SettingsShortcut.Keys}");
+        OpenFileButton.InputGesture = Gesture(ShortcutAction.Open);
+        SaveButton.InputGesture = Gesture(ShortcutAction.Save);
+        SaveAsButton.InputGesture = Gesture(ShortcutAction.SaveAs);
+        SettingsButton.InputGesture = Gesture(ShortcutAction.Settings);
+        GitSyncButton.InputGesture = Gesture(ShortcutAction.Sync);
+        AssistantHubButton.InputGesture = Gesture(ShortcutAction.Assistant);
+        OcrLayerMenu.InputGesture = Gesture(ShortcutAction.OcrBounds);
+        TranslationLayerMenu.InputGesture = Gesture(ShortcutAction.HoverTranslation);
+
+        KeyGesture Gesture(ShortcutAction action)
+        {
+            ReaderChord chord = Chord(action);
+            return new(chord.Key, chord.Modifiers);
+        }
         ToolTip.SetTip(BrowseMode, $"浏览 · {Chord(ShortcutAction.Browse).Label}");
         ToolTip.SetTip(SelectMode, $"框选 OCR · {Chord(ShortcutAction.Select).Label}");
         ToolTip.SetTip(DictionaryMode, $"框选查词 · {Chord(ShortcutAction.Lookup).Label}");
         ToolTip.SetTip(TextMode, $"文本批注 · {Chord(ShortcutAction.Text).Label}");
         ToolTip.SetTip(InkMode, $"画笔 · {Chord(ShortcutAction.Ink).Label}");
         ToolTip.SetTip(PageNavigatorToggle, $"页面导航 · {Chord(ShortcutAction.Pages).Label}");
-        ToolTip.SetTip(GitSyncButton, $"Git 同步 · {Chord(ShortcutAction.Sync).Label}");
-        ToolTip.SetTip(AssistantHubButton, $"AI 对话与历史 · {Chord(ShortcutAction.Assistant).Label}");
         ToolTip.SetTip(ShortcutHelpButton, $"查看全部快捷键 · {Chord(ShortcutAction.Help).Label}");
         ShortcutHelpKey.Text = Chord(ShortcutAction.Help).Label;
     }

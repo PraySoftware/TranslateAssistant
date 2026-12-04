@@ -36,6 +36,7 @@ public sealed partial class SettingsWindow : Window
         this.current = current;
         hasProject = projectDpi.HasValue;
         PageDpi.ItemsSource = SelectionDpi.ItemsSource = ProjectDpi.ItemsSource = Resolutions;
+        Appearance.ItemsSource = new[] { "跟随系统", "浅色", "深色" };
         Language.ItemsSource = Languages.Select(choice => choice.Label).ToArray();
         OcrLanguage.ItemsSource = new[] { "中、日、英", "韩文" };
         OcrLanguage.SelectionChanged += (_, _) =>
@@ -62,6 +63,7 @@ public sealed partial class SettingsWindow : Window
         OcrLanguage.SelectedIndex = settings.KoreanOcr ? 1 : 0;
         SetOcrStorage(settings.OcrDataDirectory);
         Language.SelectedIndex = Math.Max(0, Array.FindIndex(Languages, choice => choice.Language == settings.DictionaryLanguage));
+        Appearance.SelectedIndex = (int)settings.Appearance;
         FitPage.IsChecked = settings.FitPageOnOpen;
         ShowInspector.IsChecked = settings.ShowInspectorOnOpen;
         ShowOcrBounds.IsChecked = settings.ShowOcrBounds;
@@ -118,6 +120,7 @@ public sealed partial class SettingsWindow : Window
             OcrDataDirectory = ocrDataDirectory,
             UseDefaultOcrStorage = ocrDataDirectory is null && current.UseDefaultOcrStorage,
             DictionaryLanguage = Languages[Language.SelectedIndex].Language,
+            Appearance = (AppAppearance)Appearance.SelectedIndex,
             FitPageOnOpen = FitPage.IsChecked == true,
             ShowInspectorOnOpen = ShowInspector.IsChecked == true,
             ShowOcrBounds = ShowOcrBounds.IsChecked == true,

@@ -43,6 +43,13 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         settings = settingsStore.Load();
+        ApplyAppearance();
+        ActualThemeVariantChanged += (_, _) =>
+        {
+            RefreshSentenceOutline();
+            ListAnnotations(CurrentAnnotations);
+        };
+        BindReaderContextMenu();
         LoadAssistantKey();
         LoadLayerDefaults();
         ocrDiagnostics = OpenOcrDiagnostics(settings);
@@ -896,8 +903,9 @@ public sealed partial class MainWindow : Window
         OpenFileButton.IsEnabled = !busyWithFile && !closing;
         SettingsButton.IsEnabled = !busyWithFile && !closing;
         GitSyncButton.IsEnabled = editable && !hasJob;
-        AssistantHubButton.IsEnabled = editable;
-        ReaderLayersButton.IsEnabled = editable;
+        AssistantHubButton.IsEnabled = PiAgentMenu.IsEnabled = editable;
+        ReaderLayersButton.IsEnabled = !busyWithFile && !closing;
+        OcrLayerMenu.IsEnabled = TranslationLayerMenu.IsEnabled = editable;
         SaveButton.IsEnabled = SaveAsButton.IsEnabled = editable;
         SetTranslationControls();
         PreviousButton.IsEnabled = hasDocument && page > 0;

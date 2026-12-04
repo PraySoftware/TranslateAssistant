@@ -37,6 +37,17 @@ public sealed record OcrComparison(OcrAgreement Agreement, string PaddleText, st
 
             PageRect[] regions = location.Regions.Select(quad => quad.Bounds).ToArray();
             IReadOnlyList<OcrLine> primary = page.PrimaryLines();
+            if (entry.SelectionId is { } selectionId)
+            {
+                bool pending = page.PendingComparisonRegions?.Any(area => regions.Any(region => IntersectsText(area, region))) == true;
+                covered &= !pending && page.ComparedSelections?.Contains(selectionId) == true;
+                ReadFragments(primary.Where(line => line.SelectionId == selectionId && line.Engine == OcrEngine.Paddle), location.Page, paddle, paddleLines);
+                ReadFragments((page.Surya ?? []).Where(line => line.SelectionId == selectionId), location.Page, surya, suryaLines);
+                showUncomparedSurya |= surya.Length > 0;
+                continue;
+            }
+
+            primary = [.. primary.Where(line => line.SelectionId is null)];
             OcrLine[] primarySurya = primary.Where(line => line.Engine == OcrEngine.Surya).ToArray();
             bool usesPrimarySurya = primarySurya.Any(line => regions.Any(region => IntersectsText(line.Region.Bounds, region)));
             bool comparisonPending = page.ComparisonPending || page.PendingComparisonRegions?.Any(area =>
@@ -53,7 +64,7 @@ public sealed record OcrComparison(OcrAgreement Agreement, string PaddleText, st
 
             if (usesPrimarySurya || comparisonPending)
                 covered = false;
-            Read(page.SuryaLines(primarySurya), regions, location.Page, surya, suryaLines);
+            Read(page.SuryaLines(primarySurya).Where(line => line.SelectionId is null), regions, location.Page, surya, suryaLines);
         }
 
         string paddleText = paddle.ToString();
@@ -184,7 +195,14 @@ public sealed record OcrComparison(OcrAgreement Agreement, string PaddleText, st
             fragments.Add(line with { Text = line.Text[start..end], Region = region, Words = clippedWords });
         }
 
-        foreach (OcrLine fragment in OcrLineLayout.JoinRowFragments(fragments).OrderBy(line => line.Region.Bounds.Y)
+        ReadFragments(fragments, page, text, locatedLines);
+    }
+
+    private static void ReadFragments(IEnumerable<OcrLine> fragments, int page, StringBuilder text,
+        List<OcrTextDiff.LocatedLine> locatedLines)
+    {
+        foreach (OcrLine fragment in OcrLineLayout.JoinRowFragments(fragments.Where(line => !string.IsNullOrWhiteSpace(line.Text)))
+            .OrderBy(line => line.Region.Bounds.Y)
             .ThenBy(line => line.Region.Bounds.X))
         {
             OcrLineLayout.AppendText(text, fragment.Text);

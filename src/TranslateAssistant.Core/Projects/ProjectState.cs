@@ -17,6 +17,9 @@ public sealed record SentenceEdit(int Page, PageQuad Anchor, string? OriginalTex
     public bool OriginalConfirmed { get; init; } = OriginalText is not null;
     public bool IsDeleted { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? SelectionId { get; init; }
+
     [JsonConverter(typeof(SentenceTagsConverter))]
     public IReadOnlyList<string>? Tags
     {

@@ -42,7 +42,7 @@ public sealed class PageSurface : Control
     public event Action<PageRect>? AreaSelected;
     public event Action<PagePoint[]>? InkCompleted;
 
-    public PageRect? OcrSelection { get; private set; }
+    public IReadOnlyList<PageRect> OcrSelections { get; private set; } = [];
 
     public PageTool Tool
     {
@@ -51,7 +51,7 @@ public sealed class PageSurface : Control
         {
             tool = value;
             if (tool != PageTool.Select)
-                OcrSelection = null;
+                OcrSelections = [];
             Cursor = value == PageTool.Browse ? null : Crosshair;
             CancelDrag();
         }
@@ -82,9 +82,9 @@ public sealed class PageSurface : Control
         InvalidateVisual();
     }
 
-    public void ShowOcrSelection(PageRect? area)
+    public void ShowOcrSelections(IReadOnlyList<PageRect> areas)
     {
-        OcrSelection = area;
+        OcrSelections = areas;
         InvalidateVisual();
     }
 
@@ -131,9 +131,15 @@ public sealed class PageSurface : Control
 
         if (stroke is not null)
             DrawInk(context, stroke, InkAnnotation.DefaultWidth);
+        if (tool == PageTool.Select)
+            foreach (PageRect selected in OcrSelections)
+                DrawSelection(selected);
         PageRect? selection = (tool is PageTool.Select or PageTool.Lookup) && dragStart is { } start && dragEnd is { } end
-            ? PageRect.Between(start, end) : tool == PageTool.Select ? OcrSelection : lookupSelection;
+            ? PageRect.Between(start, end) : lookupSelection;
         if (selection is { } area)
+            DrawSelection(area);
+
+        void DrawSelection(PageRect area)
         {
             var rect = new Rect(area.X * Bounds.Width, area.Y * Bounds.Height,
                 area.Width * Bounds.Width, area.Height * Bounds.Height);

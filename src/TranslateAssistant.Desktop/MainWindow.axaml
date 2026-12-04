@@ -303,10 +303,14 @@
               </StackPanel>
             </Border>
             <StackPanel Name="OcrSelectionActions" IsVisible="False" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-              <Button Classes="primary" Content="识别选区" Click="RecognizeSelectionClicked" ToolTip.Tip="识别选区 · Enter" />
+              <Button Name="RecognizeSelectionButton" Classes="primary" Content="识别选区" Click="RecognizeSelectionClicked" ToolTip.Tip="识别所有选区 · Enter" />
+              <Button Classes="quiet" Content="撤回一框" Click="RemoveLastOcrSelectionClicked" ToolTip.Tip="撤回最后一个选区"
+                      AutomationProperties.Name="撤回最后一个 OCR 选区" />
               <Button Classes="quiet" Content="清除" Click="ClearOcrSelectionClicked" ToolTip.Tip="清除选区 · Esc"
                       AutomationProperties.Name="清除 OCR 选区" />
             </StackPanel>
+            <Button Name="UndoRegionOcrButton" Classes="secondary" IsVisible="False" Content="撤销框选 OCR"
+                    Click="UndoRegionOcrClicked" />
           </StackPanel>
         </Border>
       </Grid>

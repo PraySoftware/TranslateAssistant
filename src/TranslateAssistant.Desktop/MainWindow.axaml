@@ -14,6 +14,7 @@
     <StreamGeometry x:Key="TextIcon">M3,4 H21 V8 H19.4 V5.7 H12.9 V19 H15.3 V20.6 H8.7 V19 H11.1 V5.7 H4.6 V8 H3 Z</StreamGeometry>
     <StreamGeometry x:Key="PenIcon">M3,16.5 L15.7,3.8 Q17.4,2.1 19.1,3.8 L20.2,4.9 Q21.9,6.6 20.2,8.3 L7.5,21 H3 Z M14.9,6.7 L6,15.6 L8.4,18 L17.3,9.1 Z</StreamGeometry>
     <StreamGeometry x:Key="PanelIcon">M2,4 H22 V20 H2 Z M3.7,5.7 V18.3 H14 V5.7 Z M15.7,5.7 V18.3 H20.3 V5.7 Z</StreamGeometry>
+    <StreamGeometry x:Key="PagesIcon">M3,6 H9 V20 H3 Z M4.6,7.6 V12 H7.4 V7.6 Z M4.6,13.6 V18.4 H7.4 V13.6 Z M10.7,4 H21 V20 H10.7 Z M12.4,5.7 V18.3 H19.3 V5.7 Z</StreamGeometry>
     <StreamGeometry x:Key="BackIcon">M15,4 L16.4,5.4 L9.8,12 L16.4,18.6 L15,20 L7,12 Z</StreamGeometry>
     <StreamGeometry x:Key="NextIcon">M9,4 L17,12 L9,20 L7.6,18.6 L14.2,12 L7.6,5.4 Z</StreamGeometry>
     <StreamGeometry x:Key="ExpandIcon">M4,8 L5.5,6.5 L12,13 L18.5,6.5 L20,8 L12,16 Z</StreamGeometry>
@@ -60,6 +61,27 @@
     </Style>
     <Style Selector="Button.readerNav.active PathIcon">
       <Setter Property="Foreground" Value="{StaticResource ReaderAccent}" />
+    </Style>
+    <Style Selector="ListBox.pageNavigator ListBoxItem">
+      <Setter Property="Padding" Value="7" />
+      <Setter Property="Margin" Value="0,0,0,5" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="ListBox.pageNavigator ListBoxItem:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource ReaderHover}" />
+    </Style>
+    <Style Selector="ListBox.pageNavigator ListBoxItem:selected /template/ ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource ReaderSelected}" />
+    </Style>
+    <Style Selector="TextBlock.pageNavigatorCount">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="LineHeight" Value="14" />
+      <Setter Property="Foreground" Value="{StaticResource ReaderMuted}" />
+    </Style>
+    <Style Selector="TextBlock.pageNavigatorCount.needsCorrection">
+      <Setter Property="Foreground" Value="#A62639" />
+      <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="ToggleButton.readerTool PathIcon">
       <Setter Property="Foreground" Value="#615572" />
@@ -212,8 +234,8 @@
       </Grid>
     </Border>
 
-    <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto">
-      <Border Name="ToolRail" Background="#FDFCFD" BorderBrush="{StaticResource ReaderDivider}" BorderThickness="0,0,1,0"
+    <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,*,Auto" RowDefinitions="*,Auto">
+      <Border Grid.RowSpan="2" Name="ToolRail" Background="#FDFCFD" BorderBrush="{StaticResource ReaderDivider}" BorderThickness="0,0,1,0"
               Width="73" Padding="8,14">
         <StackPanel Spacing="7">
           <ToggleButton Name="BrowseMode" Classes="readerTool" Click="ModeClicked" IsChecked="True"
@@ -252,10 +274,70 @@
               <TextBlock Text="画笔" HorizontalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
+          <Border Height="1" Margin="7,3" Background="#ECE7F1" />
+          <ToggleButton Name="PageNavigatorToggle" Classes="readerTool" Click="TogglePageNavigatorClicked"
+                        ToolTip.Tip="显示或隐藏页面导航" AutomationProperties.Name="页面导航">
+            <StackPanel Spacing="5">
+              <PathIcon Data="{StaticResource PagesIcon}" Width="19" Height="19" />
+              <TextBlock Text="页面" HorizontalAlignment="Center" />
+            </StackPanel>
+          </ToggleButton>
         </StackPanel>
       </Border>
 
-      <Grid Grid.Column="1" RowDefinitions="*,Auto" Background="#F0EDF4">
+      <Border Grid.Column="1" Name="PageNavigatorPanel" Width="196" Background="#FDFCFD" IsVisible="False"
+              BorderBrush="{StaticResource ReaderDivider}" BorderThickness="0,0,1,0">
+        <Grid RowDefinitions="Auto,*">
+          <StackPanel Margin="12,15,12,8" Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="页面" Classes="readerLabel" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Classes="quiet readerNav" Click="TogglePageNavigatorClicked"
+                      ToolTip.Tip="收起页面栏" AutomationProperties.Name="收起页面栏">
+                <PathIcon Data="{StaticResource CloseIcon}" Width="13" Height="13" />
+              </Button>
+            </Grid>
+            <ComboBox Name="PageNavigatorFilter" SelectedIndex="0" HorizontalAlignment="Stretch" FontSize="12"
+                      MinHeight="30" Padding="8,3" CornerRadius="7"
+                      SelectionChanged="PageNavigatorFilterChanged" AutomationProperties.Name="筛选页面">
+              <ComboBoxItem>全部页面</ComboBoxItem>
+              <ComboBoxItem>待修正</ComboBoxItem>
+              <ComboBoxItem>待确认</ComboBoxItem>
+              <ComboBoxItem>未翻译</ComboBoxItem>
+              <ComboBoxItem>有笔记</ComboBoxItem>
+              <ComboBoxItem>有画笔批注</ComboBoxItem>
+            </ComboBox>
+          </StackPanel>
+          <ListBox Grid.Row="1" Name="PageNavigatorList" Classes="pageNavigator" Background="Transparent" BorderThickness="0" Padding="7,2"
+                   SelectionChanged="NavigatorPageSelected" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                   AutomationProperties.Name="PDF 页面">
+            <ListBox.ItemsPanel>
+              <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <Grid ColumnDefinitions="54,*" ColumnSpacing="9" Height="82" AutomationProperties.Name="{Binding Title}">
+                  <Border Height="72" CornerRadius="4" Background="White" ClipToBounds="True"
+                          BorderBrush="{StaticResource ReaderDivider}" BorderThickness="1">
+                    <Image Stretch="Uniform" Loaded="ThumbnailLoaded" Unloaded="ThumbnailUnloaded" DataContextChanged="ThumbnailContextChanged" />
+                  </Border>
+                  <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" LineHeight="16" />
+                    <TextBlock Text="{Binding Correction}" Classes="pageNavigatorCount"
+                               Classes.needsCorrection="{Binding HasCorrections}" />
+                    <TextBlock Text="{Binding Confirmation}" Classes="pageNavigatorCount" />
+                    <TextBlock Text="{Binding Translation}" Classes="pageNavigatorCount" />
+                    <TextBlock Text="{Binding Annotations}" Classes="pageNavigatorCount" />
+                  </StackPanel>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <TextBlock Grid.Row="1" Name="PageNavigatorEmpty" IsVisible="False" Text="没有符合筛选的页面"
+                     Foreground="{StaticResource ReaderMuted}" Margin="14,12" TextWrapping="Wrap" IsHitTestVisible="False" />
+        </Grid>
+      </Border>
+
+      <Grid Grid.Column="2" Background="#F0EDF4">
         <ScrollViewer Name="PageScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
                       HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                       SizeChanged="PageScrollResized">
@@ -273,8 +355,10 @@
           <TextBlock Text="打开 PDF 或工程" FontSize="23" FontWeight="SemiBold" Foreground="#292438" TextAlignment="Center" />
           <Button Classes="primary" Content="选择文件" HorizontalAlignment="Center" Click="OpenFileClicked" />
         </StackPanel>
+      </Grid>
 
-        <Border Grid.Row="1" Name="ReaderBar" Background="#FDFCFD" BorderBrush="{StaticResource ReaderDivider}" BorderThickness="0,1,0,0" Padding="10,5">
+        <Border Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Name="ReaderBar" Background="#FDFCFD"
+                BorderBrush="{StaticResource ReaderDivider}" BorderThickness="0,1,0,0" Padding="10,5">
           <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
             <Border Background="{StaticResource ReaderInset}" BorderBrush="{StaticResource ReaderDivider}" BorderThickness="1"
                     CornerRadius="9" Padding="3,1">
@@ -312,9 +396,8 @@
                     Click="UndoRegionOcrClicked" />
           </StackPanel>
         </Border>
-      </Grid>
 
-      <Border Grid.Column="2" Name="Inspector" Width="356" Background="#FFFFFF"
+      <Border Grid.Column="3" Grid.RowSpan="2" Name="Inspector" Width="356" Background="#FFFFFF"
               BorderBrush="#E7E2EE" BorderThickness="1,0,0,0">
         <Grid RowDefinitions="Auto,*">
           <StackPanel Margin="16,17,16,8" Spacing="8">

@@ -269,6 +269,7 @@ public sealed partial class MainWindow
                 return;
             confirmedOriginal = original.Text ?? string.Empty;
             owner.ConfirmSentenceOriginal(entry, confirmedOriginal);
+            InvalidatePageNavigator();
             originalConfirmed = true;
             StatusText.Text = "原文已确认";
             UpdateDraft();
@@ -281,6 +282,7 @@ public sealed partial class MainWindow
                 return;
             confirmedTranslation = translation.Text ?? string.Empty;
             owner.ConfirmSentenceTranslation(entry, confirmedTranslation);
+            InvalidatePageNavigator();
             StatusText.Text = "译文已确认";
             UpdateDraft();
             SetControls();

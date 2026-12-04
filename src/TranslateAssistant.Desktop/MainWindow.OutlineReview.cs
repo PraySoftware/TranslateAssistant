@@ -241,6 +241,7 @@ public sealed partial class MainWindow
             return;
         owner.SetSentenceDeleted(entry, deleted);
         outlineDirty = true;
+        InvalidatePageNavigator();
         ClearSelection();
         StatusText.Text = deleted ? "条目已删除，可从「已删除」恢复" : "条目已恢复";
         SetControls();

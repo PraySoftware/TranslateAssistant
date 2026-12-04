@@ -148,12 +148,10 @@ internal static class OcrTextDiff
                 continue;
             if (surya && value.Value == '<')
             {
-                // Surya emits these formatting delimiters without corresponding boxes on the PDF.
-                string tag = math ? "</math>" : "<math>";
-                if (line.Text.AsSpan(start).StartsWith(tag, StringComparison.Ordinal))
+                int tagLength = ConsumeSuryaMathTag(line.Text.AsSpan(start), ref math);
+                if (tagLength != 0)
                 {
-                    math = !math;
-                    while (graphemes[i] < start + tag.Length)
+                    while (graphemes[i] < start + tagLength)
                         i++;
                     continue;
                 }
@@ -202,6 +200,16 @@ internal static class OcrTextDiff
 
         static bool PartOfWord(Rune value) => Rune.IsLetterOrDigit(value) && value.Value is not
             (>= 0x2E80 and <= 0x9FFF or >= 0xAC00 and <= 0xD7AF or >= 0xF900 and <= 0xFAFF or >= 0x20000 and <= 0x323AF);
+    }
+
+    // Surya emits these formatting delimiters without corresponding glyphs on the PDF.
+    internal static int ConsumeSuryaMathTag(ReadOnlySpan<char> text, ref bool insideMath)
+    {
+        string tag = insideMath ? "</math>" : "<math>";
+        if (!text.StartsWith(tag, StringComparison.Ordinal))
+            return 0;
+        insideMath = !insideMath;
+        return tag.Length;
     }
 
     internal static PageQuad SliceQuad(PageQuad quad, double from, double to)

@@ -1,3 +1,4 @@
+using TranslateAssistant.Core.Assistant;
 using TranslateAssistant.Core.Dictionary;
 using TranslateAssistant.Core.Settings;
 
@@ -23,6 +24,9 @@ public class AppSettingsTests
         Assert.Equal(DictionaryLanguage.Auto, settings.DictionaryLanguage);
         Assert.True(settings.FitPageOnOpen);
         Assert.True(settings.ShowInspectorOnOpen);
+        Assert.Equal(AssistantThinkingEffort.High, settings.AssistantReviewThinkingEffort);
+        Assert.Equal(AssistantThinkingEffort.High, settings.AssistantTranslationThinkingEffort);
+        Assert.Equal(AssistantThinkingEffort.Off, settings.ThinkingEffortFor(AssistantTask.Chat));
         Assert.False(File.Exists(path));
     }
 
@@ -43,7 +47,9 @@ public class AppSettingsTests
             DictionaryLanguage = DictionaryLanguage.Japanese,
             Appearance = AppAppearance.Dark,
             FitPageOnOpen = false,
-            ShowInspectorOnOpen = false
+            ShowInspectorOnOpen = false,
+            AssistantReviewThinkingEffort = AssistantThinkingEffort.Max,
+            AssistantTranslationThinkingEffort = AssistantThinkingEffort.Off
         };
 
         await new AppSettingsStore(path).SaveAsync(settings);
@@ -79,7 +85,8 @@ public class AppSettingsTests
         string path = files.PathFor("settings.json");
         File.WriteAllText(path, """
             { "PAGEOCRDPI": 600, "selectionOcrDpi": 1200, "compareWithSurya": true,
-              "dictionaryLanguage": "Nonexistent", "fitPageOnOpen": "true", "futureSetting": "ignored" }
+              "dictionaryLanguage": "Nonexistent", "fitPageOnOpen": "true", "futureSetting": "ignored",
+              "assistantTranslationThinkingEffort": "unsupported" }
             """);
 
         AppSettings settings = new AppSettingsStore(path).Load();
@@ -90,6 +97,8 @@ public class AppSettingsTests
         Assert.Equal(DictionaryLanguage.Auto, settings.DictionaryLanguage);
         Assert.True(settings.FitPageOnOpen);
         Assert.True(settings.ShowInspectorOnOpen);
+        Assert.Equal(AssistantThinkingEffort.High, settings.AssistantReviewThinkingEffort);
+        Assert.Equal(AssistantThinkingEffort.High, settings.AssistantTranslationThinkingEffort);
     }
 
     [Theory]

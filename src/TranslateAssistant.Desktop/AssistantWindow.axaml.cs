@@ -17,6 +17,7 @@ public sealed partial class AssistantWindow : Window
     private readonly AssistantConversation startingPoint = null!;
     private readonly string? unavailable;
     private readonly string apiKey = "";
+    private readonly AssistantThinkingEffort thinkingEffort;
     private readonly Func<AssistantConversation, CancellationToken, Task<AssistantImage[]>> capture = null!;
     private readonly bool canApply;
     private IReadOnlyList<AssistantConversation> history = [];
@@ -29,13 +30,15 @@ public sealed partial class AssistantWindow : Window
     public AssistantWindow() => InitializeComponent();
 
     public AssistantWindow(DocumentSession owner, AssistantConversation startingPoint, string apiKey, string? unavailable,
-        Func<AssistantConversation, CancellationToken, Task<AssistantImage[]>> capture, bool canApply = true) : this()
+        Func<AssistantConversation, CancellationToken, Task<AssistantImage[]>> capture, AssistantThinkingEffort thinkingEffort,
+        bool canApply = true) : this()
     {
         this.owner = owner;
         this.startingPoint = startingPoint;
         this.apiKey = apiKey;
         this.unavailable = unavailable;
         this.capture = capture;
+        this.thinkingEffort = thinkingEffort;
         this.canApply = canApply;
         current = startingPoint;
         Title = Heading.Text = startingPoint.Task switch
@@ -199,7 +202,7 @@ public sealed partial class AssistantWindow : Window
         try
         {
             AssistantImage[] images = sent.Task == AssistantTask.OcrReview ? await capture(sent, job.Token) : [];
-            AssistantReply reply = await client.ReplyAsync(apiKey, sent, question, images, job.Token);
+            AssistantReply reply = await client.ReplyAsync(apiKey, sent, question, images, thinkingEffort, job.Token);
             if (closed || owner.TryAppendAssistantTurn(sent, new AssistantTurn(question, reply), job.Token) is not { } saved)
                 return;
             current = saved;

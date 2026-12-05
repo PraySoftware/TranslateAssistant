@@ -87,6 +87,12 @@
                      Foreground="{DynamicResource ReaderMuted}" TextWrapping="Wrap" />
           <TextBlock Text="目标语言" />
           <TextBox Name="AssistantTarget" Classes="outlineInput" MaxLength="80" AutomationProperties.Name="辅助翻译目标语言" />
+          <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+            <TextBlock Text="辅助判断思考强度" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" Name="AssistantReviewThinking" MinWidth="138" AutomationProperties.Name="辅助判断思考强度" />
+            <TextBlock Grid.Row="1" Text="辅助翻译思考强度" VerticalAlignment="Center" />
+            <ComboBox Grid.Row="1" Grid.Column="1" Name="AssistantTranslationThinking" MinWidth="138" AutomationProperties.Name="辅助翻译思考强度" />
+          </Grid>
           <TextBlock Text="判断系统提示词" />
           <TextBox Name="AssistantReviewPrompt" Classes="outlineInput" Watermark="留空恢复默认"
                    AcceptsReturn="True" TextWrapping="Wrap" MaxLength="4000" MaxHeight="100" AutomationProperties.Name="判断系统提示词" />

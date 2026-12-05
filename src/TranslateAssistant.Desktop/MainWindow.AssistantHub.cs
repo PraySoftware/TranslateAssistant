@@ -97,7 +97,8 @@ public sealed partial class MainWindow
         var start = conversation ?? AssistantConversation.Start("", AssistantTask.Chat, "", "", "", "",
             AssistantDefaults.ChatInstructions, []) with { Context = ChosenAssistantContext(owner) };
         ShowAssistantWindow(new AssistantWindow(owner, start, AssistantApiKey, null,
-            (chat, token) => CaptureAssistantImages(owner.Document, chat.ImageLocations, token), canApply: false));
+            (chat, token) => CaptureAssistantImages(owner.Document, chat.ImageLocations, token),
+            settings.ThinkingEffortFor(start.Task), canApply: false));
     }
 
     private AssistantContextLine[] ChosenAssistantContext(DocumentSession owner) =>

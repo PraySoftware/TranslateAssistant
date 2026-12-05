@@ -5,6 +5,7 @@ using TranslateAssistant.Core;
 using TranslateAssistant.Core.Assistant;
 using TranslateAssistant.Core.Ocr;
 using TranslateAssistant.Core.Projects;
+using TranslateAssistant.Core.Settings;
 
 namespace TranslateAssistant.Tests;
 
@@ -44,6 +45,8 @@ public sealed class AssistantTests
         using var input = JsonDocument.Parse(handler.Body!);
         var root = input.RootElement;
         Assert.Equal(DeepSeekClient.Model, root.GetProperty("model").GetString());
+        Assert.Equal("enabled", root.GetProperty("thinking").GetProperty("type").GetString());
+        Assert.Equal("high", root.GetProperty("reasoning_effort").GetString());
         var messages = root.GetProperty("messages");
         Assert.Equal(4, messages.GetArrayLength());
         Assert.Contains("Test instructions", messages[0].GetProperty("content").GetString());
@@ -83,12 +86,35 @@ public sealed class AssistantTests
         await new DeepSeekClient(http).ReplyAsync("test-key", chat, "Translate", [], default);
 
         using var input = JsonDocument.Parse(handler.Body!);
+        Assert.Equal("enabled", input.RootElement.GetProperty("thinking").GetProperty("type").GetString());
+        Assert.Equal("high", input.RootElement.GetProperty("reasoning_effort").GetString());
         var parts = input.RootElement.GetProperty("messages")[1].GetProperty("content");
         string? prompt = parts[0].GetProperty("text").GetString();
         Assert.Contains("原文：The light glowed.", prompt);
         Assert.Contains("第 1 页：She opened the door.\n第 3 页：He was still awake.", prompt);
         Assert.Equal("Translate", parts[1].GetProperty("text").GetString());
         Assert.DoesNotContain("image_url", handler.Body, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(AssistantTask.OcrReview, AssistantThinkingEffort.Off, "disabled", "none")]
+    [InlineData(AssistantTask.Translation, AssistantThinkingEffort.Low, "enabled", "low")]
+    [InlineData(AssistantTask.Translation, AssistantThinkingEffort.Max, "enabled", "max")]
+    public async Task RequestUsesTheSelectedThinkingEffortForItsTask(AssistantTask task, AssistantThinkingEffort effort,
+        string expectedMode, string expectedEffort)
+    {
+        var settings = task == AssistantTask.OcrReview
+            ? new AppSettings { AssistantReviewThinkingEffort = effort }
+            : new AppSettings { AssistantTranslationThinkingEffort = effort };
+        var chat = Start(task) with { Turns = [new("First question", new("First reply", []))] };
+        IReadOnlyList<AssistantImage> images = task == AssistantTask.OcrReview ? [new(1, [1, 2, 3])] : [];
+        using var handler = new ReplyHandler(new("Follow-up reply", []));
+        using var http = new HttpClient(handler);
+        await new DeepSeekClient(http).ReplyAsync("test-key", chat, "Follow-up question", images, settings.ThinkingEffortFor(task), default);
+
+        using var input = JsonDocument.Parse(handler.Body!);
+        Assert.Equal(expectedMode, input.RootElement.GetProperty("thinking").GetProperty("type").GetString());
+        Assert.Equal(expectedEffort, input.RootElement.GetProperty("reasoning_effort").GetString());
     }
 
     [Fact]

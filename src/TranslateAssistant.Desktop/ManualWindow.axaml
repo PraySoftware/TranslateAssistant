@@ -1,0 +1,77 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:TranslateAssistant.Desktop"
+        x:Class="TranslateAssistant.Desktop.ManualWindow" Title="TranslateAssistant 功能手册"
+        Width="920" Height="680" MinWidth="650" MinHeight="480" WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource ReaderSurface}" Foreground="{DynamicResource ReaderInk}" FontSize="14">
+  <Window.Styles>
+    <Style Selector="ListBox.manualChapters">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="ListBox.manualChapters ListBoxItem">
+      <Setter Property="Padding" Value="10,9" />
+      <Setter Property="Margin" Value="0,1" />
+      <Setter Property="CornerRadius" Value="7" />
+    </Style>
+    <Style Selector="ListBox.manualChapters ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource ReaderSelected}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderAccent}" />
+    </Style>
+  </Window.Styles>
+  <Grid RowDefinitions="Auto,*">
+    <Border Padding="20,14" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="*,250" ColumnSpacing="14">
+        <TextBlock Text="功能手册" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
+        <TextBox Grid.Column="1" Name="SearchBox" Classes="outlineInput" Watermark="搜索功能或操作"
+                 MaxLength="120" AutomationProperties.Name="搜索功能手册" />
+      </Grid>
+    </Border>
+    <Grid Grid.Row="1" ColumnDefinitions="220,*">
+      <Border Background="{DynamicResource ReaderInset}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,1,0"
+              Padding="11,12">
+        <ListBox Name="ChapterList" Classes="manualChapters" SelectionChanged="ChapterChanged"
+                 AutomationProperties.Name="手册章节">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="local:ManualChapter">
+              <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Border>
+      <ScrollViewer Grid.Column="1" Name="ContentScroll" HorizontalScrollBarVisibility="Disabled"
+                    VerticalScrollBarVisibility="Auto" AutomationProperties.Name="章节内容">
+        <StackPanel Margin="25,22,25,28" Spacing="18" HorizontalAlignment="Stretch" MaxWidth="750">
+          <StackPanel Spacing="5">
+            <TextBlock Name="ChapterTitle" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock Name="Summary" TextWrapping="Wrap" Foreground="{DynamicResource ReaderMuted}" />
+          </StackPanel>
+          <Border Name="IllustrationPanel" IsVisible="False" HorizontalAlignment="Left"
+                  CornerRadius="8" Padding="12" Background="{DynamicResource ReaderInset}"
+                  BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1">
+            <StackPanel Spacing="9">
+              <Image Name="Illustration" MaxWidth="380" HorizontalAlignment="Left" Stretch="Uniform" />
+              <TextBlock Name="Caption" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource ReaderSecondaryInk}" />
+            </StackPanel>
+          </Border>
+          <ItemsControl Name="Sections">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="local:ManualSection">
+                <StackPanel Spacing="7" Margin="0,0,0,18">
+                  <TextBlock Text="{Binding Heading}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <ItemsControl ItemsSource="{Binding Lines}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <SelectableTextBlock Text="{Binding}" TextWrapping="Wrap" LineHeight="23" Margin="0,0,0,5" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
+</Window>

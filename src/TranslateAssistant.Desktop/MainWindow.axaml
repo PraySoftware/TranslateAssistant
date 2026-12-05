@@ -250,6 +250,10 @@
               <MenuItem Header="OCR 日志" Click="OcrLogClicked" />
               <MenuItem Name="SettingsButton" Header="设置…" Click="SettingsClicked" />
             </MenuItem>
+            <MenuItem Name="HelpMenu" Header="帮助">
+              <MenuItem Name="ManualMenu" Header="功能手册" Click="ManualClicked" />
+              <MenuItem Header="快捷键" Click="ShortcutHelpClicked" />
+            </MenuItem>
           </Menu>
           <Button Name="InspectorButton" Classes="quiet readerNav" Click="ToggleInspectorClicked"
                   ToolTip.Tip="隐藏右侧栏" AutomationProperties.Name="显示或隐藏右侧栏">
@@ -608,7 +612,10 @@
         <Border Height="1" Background="{DynamicResource ReaderDivider}" />
         <StackPanel Name="SuryaStartupRow" Spacing="5" />
         <Grid ColumnDefinitions="*,Auto">
-          <Button Name="StartupLogButton" Classes="quiet" Padding="8,5" Content="查看 OCR 日志" Click="OcrLogClicked" />
+          <StackPanel Orientation="Horizontal" Spacing="4">
+            <Button Name="StartupLogButton" Classes="quiet" Padding="8,5" Content="查看 OCR 日志" Click="OcrLogClicked" />
+            <Button Classes="quiet" Padding="8,5" Content="功能手册" Click="ManualClicked" />
+          </StackPanel>
           <Button Grid.Column="1" Name="StartupRetry" Classes="primary" IsVisible="False" Content="重试"
                   Click="StartupRetryClicked" />
         </Grid>

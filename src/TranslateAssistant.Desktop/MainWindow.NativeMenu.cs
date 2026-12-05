@@ -49,7 +49,8 @@ public sealed partial class MainWindow
             void UpdateItem()
             {
                 native.Header = item.Header as string ?? "";
-                native.IsEnabled = ReaderWorkspace.IsVisible && item.IsEnabled && (parent?.IsEnabled ?? true);
+                bool availableDuringStartup = item == HelpMenu || item == ManualMenu;
+                native.IsEnabled = (ReaderWorkspace.IsVisible || availableDuringStartup) && item.IsEnabled && (parent?.IsEnabled ?? true);
                 native.IsChecked = item.IsChecked;
                 native.ToggleType = (NativeMenuItemToggleType)item.ToggleType;
                 native.Gesture = item.InputGesture is { } gesture &&

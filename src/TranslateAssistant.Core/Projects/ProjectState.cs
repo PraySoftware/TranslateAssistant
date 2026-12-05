@@ -78,6 +78,8 @@ public sealed record ProjectState(string OriginalName, int CurrentPage, double Z
     public Dictionary<Guid, SentenceLayoutEdit>? SentenceLayouts { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public GitSyncLink? GitSync { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? GitPdfUrl { get; init; }
 
     public static ProjectState Create(string originalName) => new(originalName, 0, 1, true, 300, [], []);
 

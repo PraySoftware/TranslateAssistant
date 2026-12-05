@@ -219,9 +219,10 @@
           </Grid>
         </Grid>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-          <Menu Background="Transparent" VerticalAlignment="Center" AutomationProperties.Name="主菜单">
+          <Menu Name="ReaderMenu" Background="Transparent" VerticalAlignment="Center" AutomationProperties.Name="主菜单">
             <MenuItem Header="文件">
               <MenuItem Name="OpenFileButton" Header="打开 PDF 或工程…" Click="OpenFileClicked" />
+              <MenuItem Name="ImportGitMenu" Header="从 Git 导入工程…" Click="ImportGitClicked" />
               <Separator />
               <MenuItem Name="SaveButton" Header="保存工程" Click="SaveClicked" />
               <MenuItem Name="SaveAsButton" Header="另存为…" Click="SaveAsClicked" />

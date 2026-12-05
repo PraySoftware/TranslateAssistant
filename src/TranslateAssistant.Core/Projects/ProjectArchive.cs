@@ -57,7 +57,7 @@ public static class ProjectArchive
                     }
 
                     await using Stream json = archive.CreateEntry(ProjectEntry, CompressionLevel.Optimal).Open();
-                    bool versionTwo = state.GitSync is not null || state.SentenceLayouts is { Count: > 0 } ||
+                    bool versionTwo = state.GitSync is not null || state.GitPdfUrl is not null || state.SentenceLayouts is { Count: > 0 } ||
                         state.AssistantConversations?.Values.Any(chat => chat.Task is AssistantTask.Chat or AssistantTask.Agent) == true;
                     await JsonSerializer.SerializeAsync(json, new Manifest(versionTwo ? FormatVersion : 1, state), JsonOptions, token);
                 }

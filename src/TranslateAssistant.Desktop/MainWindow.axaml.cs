@@ -51,6 +51,7 @@ public sealed partial class MainWindow : Window
             ListAnnotations(CurrentAnnotations);
         };
         BindReaderContextMenu();
+        ConfigureNativeReaderMenu();
         LoadAssistantKey();
         LoadLayerDefaults();
         ocrDiagnostics = OpenOcrDiagnostics(settings);
@@ -901,7 +902,7 @@ public sealed partial class MainWindow : Window
         ToolTip.SetTip(InspectorButton, inspectorShown ? "隐藏右侧栏" : "显示右侧栏");
         PageCanvas.IsEnabled = editable;
         EmptyState.IsVisible = !hasDocument;
-        OpenFileButton.IsEnabled = !busyWithFile && !closing;
+        OpenFileButton.IsEnabled = ImportGitMenu.IsEnabled = !busyWithFile && !closing;
         SettingsButton.IsEnabled = !busyWithFile && !closing;
         GitSyncButton.IsEnabled = editable && !hasJob;
         AssistantHubButton.IsEnabled = PiAgentMenu.IsEnabled = editable;

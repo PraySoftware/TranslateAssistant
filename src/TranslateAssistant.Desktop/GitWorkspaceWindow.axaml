@@ -25,34 +25,54 @@
   </Window.Styles>
   <Grid RowDefinitions="Auto,*,Auto">
     <Border BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1" Padding="16,12">
-      <Grid RowDefinitions="Auto,Auto" RowSpacing="10">
+      <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="10">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
           <StackPanel Spacing="2">
             <TextBlock Text="Git 工作区" FontSize="18" FontWeight="SemiBold" />
             <TextBlock Name="GitDocument" Classes="gitMeta" TextTrimming="CharacterEllipsis" />
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+            <ComboBox Name="Scope" SelectedIndex="0" SelectionChanged="ScopeChanged" AutomationProperties.Name="Git 仓库">
+              <ComboBoxItem Content="本地" />
+              <ComboBoxItem Content="远程" />
+            </ComboBox>
+            <Button Name="CommitLocal" Classes="primary" Content="提交" Click="CommitLocalClicked" />
             <Button Name="Fetch" Classes="secondary" Content="获取历史" Click="FetchClicked" />
             <Button Name="Pull" Classes="secondary" Content="拉取并合并" Click="PullClicked" />
             <Button Name="Push" Classes="primary" Content="合并并推送" Click="PushClicked" />
             <Button Name="Cancel" Classes="quiet" Content="停止" Click="CancelClicked" IsVisible="False" />
           </StackPanel>
         </Grid>
-        <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,190" ColumnSpacing="8">
+        <Grid Name="RemoteFields" Grid.Row="1" ColumnDefinitions="Auto,*,Auto,190" ColumnSpacing="8">
           <TextBlock Text="远程" VerticalAlignment="Center" />
           <TextBox Grid.Column="1" Name="Remote" Classes="outlineInput" Watermark="HTTPS、SSH 或本机仓库路径"
                    MaxLength="2048" AutomationProperties.Name="Git 远程仓库" />
           <TextBlock Grid.Column="2" Text="工程分支" VerticalAlignment="Center" />
           <TextBox Grid.Column="3" Name="Branch" Classes="outlineInput" MaxLength="150" AutomationProperties.Name="Git 工程分支" />
         </Grid>
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+          <TextBlock Text="提交说明" VerticalAlignment="Center" />
+          <TextBox Name="Message" Grid.Column="1" Classes="outlineInput" AcceptsReturn="True" MaxHeight="85"
+                   TextWrapping="Wrap" MaxLength="4000" Watermark="描述此次改动，可换行补充细节"
+                   AutomationProperties.Name="提交说明" />
+          <Button Name="PdfLinkButton" Grid.Column="2" Classes="secondary" Content="PDF 链接…" Click="PdfLinkClicked" />
+        </Grid>
+        <Grid Name="LocalActions" Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <TextBlock Name="CurrentBranchLabel" Classes="gitMeta" VerticalAlignment="Center" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+            <Button Name="NewBranch" Classes="secondary" Content="新建分支…" Click="NewBranchClicked" />
+            <Button Name="SwitchBranch" Classes="secondary" Content="切换分支" Click="SwitchBranchClicked" />
+            <Button Name="MergeBranch" Classes="secondary" Content="合并到当前分支" Click="MergeBranchClicked" />
+          </StackPanel>
+        </Grid>
       </Grid>
     </Border>
     <Grid Grid.Row="1" ColumnDefinitions="162,4,*,4,1.15*">
       <Border Background="{DynamicResource ReaderInset}" Padding="10,0,8,0">
         <Grid RowDefinitions="Auto,*">
-          <TextBlock Text="远程分支" Classes="gitSection" Margin="6,13,2,6" />
+          <TextBlock Name="BranchesLabel" Text="分支" Classes="gitSection" Margin="6,13,2,6" />
           <ListBox Name="Branches" Grid.Row="1" Classes="gitList" SelectionChanged="BranchSelected"
-                   AutomationProperties.Name="远程分支" />
+                   AutomationProperties.Name="分支" />
         </Grid>
       </Border>
       <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="{DynamicResource ReaderDivider}" />
@@ -86,6 +106,10 @@
         <StackPanel Margin="12,11,12,7" Spacing="2">
           <TextBlock Name="ChangeHeading" Classes="gitSection" Text="改动文件" />
           <TextBlock Name="ChangeSummary" Classes="gitMeta" TextTrimming="CharacterEllipsis" />
+          <ScrollViewer Name="CommitMessagePanel" MaxHeight="88" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
+            <SelectableTextBlock Name="CommitMessage" TextWrapping="Wrap" AutomationProperties.Name="完整提交说明" />
+          </ScrollViewer>
+          <Button Name="RestoreCommit" Classes="secondary" Content="恢复到此提交…" Click="RestoreClicked" IsVisible="False" />
         </StackPanel>
         <ListBox Grid.Row="1" Name="Files" Classes="gitList" SelectionChanged="FileSelected" AutomationProperties.Name="改动文件">
           <ListBox.ItemTemplate>

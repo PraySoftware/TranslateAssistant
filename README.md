@@ -6,6 +6,8 @@
 
 解压发布包后，Windows x64 打开 `TranslateAssistant.Desktop.exe`，macOS Apple Silicon 打开 `TranslateAssistant.app`。启动页会自动准备 PaddleOCR 和 Surya 的独立 Python 3.12 环境，安装依赖并加载模型。两个引擎都就绪后才进入主界面。启动页会显示各自的进度，准备失败时可以直接重试。
 
+Mac 安装包在 Apple Silicon 上打包、签名并验证解压后的应用。如果发布说明标为「临时签名」，macOS 可能仍会要求确认开发者身份。请从 GitHub Release 下载并核对 `SHA256SUMS.txt`，再按 [Apple 官方说明](https://support.apple.com/zh-cn/102445) 处理「无法验证开发者」提示。
+
 首次准备需要联网下载依赖和模型，后续启动使用本机缓存。Surya 的两份模型权重合计约 1.71 GB，启动页会显示已下载的大小。官方来源支持并行分段下载，断网或退出后重新启动可沿用已下载的分段。Surya 模型权重适用上游许可条款。[Surya 0.14.7 安装与许可说明](https://github.com/datalab-to/surya/tree/v0.14.7)
 
 Windows 在准备 OCR 前可以选择存放目录，例如 `D:\TranslateAssistant-OCR`。Python 环境、安装缓存、模型、OCR 临时文件和诊断日志会使用该目录。在设置页也可更改，重启后切换。新版会在新位置准备运行环境，之前的数据由用户自行保管。

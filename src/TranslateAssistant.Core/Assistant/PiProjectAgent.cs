@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text.Json;
+using TranslateAssistant.Core.Platform;
 
 namespace TranslateAssistant.Core.Assistant;
 
@@ -50,11 +51,11 @@ public sealed class PiProjectAgent
         var history = conversation.Turns.Where(turn => turn.Access is { } prior
             ? prior == options.Access && turn.AgentScopePage == scopePage
             : options.Access != AgentAccess.Conversation && scopePage is null).TakeLast(12);
-        string folder = Path.Combine(AppContext.BaseDirectory, "agent");
+        string folder = InstalledFiles.ResourceDirectory("agent");
         string script = Path.Combine(folder, "runner.mjs");
         if (!File.Exists(script) || !Directory.Exists(Path.Combine(folder, "node_modules", "@earendil-works", "pi-agent-core")))
             throw new InvalidOperationException("此构建缺少 Pi Agent 运行组件，请使用完整发布包。");
-        string bundled = Path.Combine(folder, OperatingSystem.IsWindows() ? "node.exe" : "node");
+        string bundled = InstalledFiles.PiAgentExecutable;
         var info = new ProcessStartInfo(File.Exists(bundled) ? bundled : "node")
         {
             WorkingDirectory = folder, UseShellExecute = false, CreateNoWindow = true,

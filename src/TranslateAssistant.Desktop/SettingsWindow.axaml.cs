@@ -14,6 +14,13 @@ public sealed record SettingsResult(AppSettings Defaults, int? ProjectDpi, strin
 public sealed partial class SettingsWindow : Window
 {
     private static readonly string[] Resolutions = ["300 DPI", "600 DPI"];
+    private static readonly (AssistantThinkingEffort Effort, string Label)[] ThinkingEfforts =
+    [
+        (AssistantThinkingEffort.Off, "关闭"),
+        (AssistantThinkingEffort.Low, "低（Low）"),
+        (AssistantThinkingEffort.High, "高（High）"),
+        (AssistantThinkingEffort.Max, "最高（Max）")
+    ];
     private static readonly (DictionaryLanguage Language, string Label)[] Languages =
     [
         (DictionaryLanguage.Auto, "自动"),
@@ -38,6 +45,7 @@ public sealed partial class SettingsWindow : Window
         PageDpi.ItemsSource = SelectionDpi.ItemsSource = ProjectDpi.ItemsSource = Resolutions;
         Appearance.ItemsSource = new[] { "跟随系统", "浅色", "深色" };
         Language.ItemsSource = Languages.Select(choice => choice.Label).ToArray();
+        AssistantReviewThinking.ItemsSource = AssistantTranslationThinking.ItemsSource = ThinkingEfforts.Select(choice => choice.Label).ToArray();
         OcrLanguage.ItemsSource = new[] { "中、日、英", "韩文" };
         OcrLanguage.SelectionChanged += (_, _) =>
         {
@@ -70,6 +78,8 @@ public sealed partial class SettingsWindow : Window
         ShowHoverTranslation.IsChecked = settings.ShowHoverTranslation;
         ShowShortcutSettings(settings.Shortcuts);
         AssistantTarget.Text = settings.AssistantTargetLanguage;
+        AssistantReviewThinking.SelectedIndex = Array.FindIndex(ThinkingEfforts, choice => choice.Effort == settings.AssistantReviewThinkingEffort);
+        AssistantTranslationThinking.SelectedIndex = Array.FindIndex(ThinkingEfforts, choice => choice.Effort == settings.AssistantTranslationThinkingEffort);
         AssistantReviewPrompt.Text = settings.AssistantReviewInstructions;
         AssistantTranslationPrompt.Text = settings.AssistantTranslationInstructions;
     }
@@ -127,6 +137,8 @@ public sealed partial class SettingsWindow : Window
             ShowHoverTranslation = ShowHoverTranslation.IsChecked == true,
             Shortcuts = ReadShortcutSettings(),
             AssistantTargetLanguage = TextOrDefault(AssistantTarget, AssistantDefaults.TargetLanguage),
+            AssistantReviewThinkingEffort = ReadThinkingEffort(AssistantReviewThinking),
+            AssistantTranslationThinkingEffort = ReadThinkingEffort(AssistantTranslationThinking),
             AssistantReviewInstructions = TextOrDefault(AssistantReviewPrompt, AssistantDefaults.ReviewInstructions),
             AssistantTranslationInstructions = TextOrDefault(AssistantTranslationPrompt, AssistantDefaults.TranslationInstructions)
         };
@@ -144,5 +156,7 @@ public sealed partial class SettingsWindow : Window
     }
 
     private static int ReadDpi(ComboBox selector) => selector.SelectedIndex == 1 ? 600 : 300;
+    private static AssistantThinkingEffort ReadThinkingEffort(ComboBox selector) =>
+        selector.SelectedIndex >= 0 ? ThinkingEfforts[selector.SelectedIndex].Effort : AssistantDefaults.ThinkingEffort;
     private static string TextOrDefault(TextBox input, string fallback) => input.Text?.Trim() is { Length: > 0 } text ? text : fallback;
 }

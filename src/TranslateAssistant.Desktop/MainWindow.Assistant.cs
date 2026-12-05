@@ -89,7 +89,8 @@ public sealed partial class MainWindow
                 review ? settings.AssistantReviewInstructions : settings.AssistantTranslationInstructions,
                 review ? EntryImageLocations(owner, entry) : []) with { Context = context };
             var dialog = new AssistantWindow(owner, start, AssistantApiKey, unavailable,
-                (conversation, token) => CaptureAssistantImages(owner.Document, conversation.ImageLocations, token));
+                (conversation, token) => CaptureAssistantImages(owner.Document, conversation.ImageLocations, token),
+                settings.ThinkingEffortFor(start.Task));
             string? result = await dialog.ShowFromActionAsync(this);
             if (ReferenceEquals(session, owner))
             {

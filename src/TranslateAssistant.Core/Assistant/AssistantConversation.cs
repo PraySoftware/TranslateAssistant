@@ -3,9 +3,11 @@ using TranslateAssistant.Core.Ocr;
 namespace TranslateAssistant.Core.Assistant;
 
 public enum AssistantTask { OcrReview, Translation, Chat, Agent }
+public enum AssistantThinkingEffort { Off, Low, High, Max }
 
 public static class AssistantDefaults
 {
+    public const AssistantThinkingEffort ThinkingEffort = AssistantThinkingEffort.High;
     public const string TargetLanguage = "简体中文";
     public const string ReviewInstructions = "你负责校对 OCR。以选区图像为准，比较 PaddleOCR 和 Surya，保持原语言和标点。给出最可能的正确原文与中文理由，指出看不清的字，不要凭空补写。";
     public const string TranslationInstructions = "给出忠于原文且措辞有区别的完整译文，分别用中文解释语气、用词或适用场景。";

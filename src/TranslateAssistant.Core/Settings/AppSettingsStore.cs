@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using TranslateAssistant.Core.Assistant;
 using TranslateAssistant.Core.Dictionary;
 
 namespace TranslateAssistant.Core.Settings;
@@ -11,7 +12,8 @@ public sealed class AppSettingsStore(string? path = null)
     {
         WriteIndented = true,
         Converters = { new JsonStringEnumConverter<DictionaryLanguage>(JsonNamingPolicy.CamelCase),
-            new JsonStringEnumConverter<AppAppearance>(JsonNamingPolicy.CamelCase) }
+            new JsonStringEnumConverter<AppAppearance>(JsonNamingPolicy.CamelCase),
+            new JsonStringEnumConverter<AssistantThinkingEffort>(JsonNamingPolicy.CamelCase, allowIntegerValues: false) }
     };
 
     private readonly string? settingsPath = path is null ? DefaultPath() : Path.GetFullPath(path);
@@ -51,7 +53,9 @@ public sealed class AppSettingsStore(string? path = null)
                 Shortcuts = ReadShortcuts(values.GetValueOrDefault(nameof(AppSettings.Shortcuts))),
                 AssistantTargetLanguage = ReadText(nameof(AppSettings.AssistantTargetLanguage), Defaults.AssistantTargetLanguage),
                 AssistantReviewInstructions = ReadText(nameof(AppSettings.AssistantReviewInstructions), Defaults.AssistantReviewInstructions),
-                AssistantTranslationInstructions = ReadText(nameof(AppSettings.AssistantTranslationInstructions), Defaults.AssistantTranslationInstructions)
+                AssistantTranslationInstructions = ReadText(nameof(AppSettings.AssistantTranslationInstructions), Defaults.AssistantTranslationInstructions),
+                AssistantReviewThinkingEffort = ReadThinkingEffort(nameof(AppSettings.AssistantReviewThinkingEffort)),
+                AssistantTranslationThinkingEffort = ReadThinkingEffort(nameof(AppSettings.AssistantTranslationThinkingEffort))
             });
 
             int Number(string name, int fallback) => values.TryGetValue(name, out JsonElement value) &&
@@ -62,6 +66,16 @@ public sealed class AppSettingsStore(string? path = null)
 
             string ReadText(string name, string fallback) => values.GetValueOrDefault(name) is { ValueKind: JsonValueKind.String } value
                 ? value.GetString() ?? fallback : fallback;
+
+            AssistantThinkingEffort ReadThinkingEffort(string name) =>
+                ReadText(name, "").Trim().ToLowerInvariant() switch
+                {
+                    "off" => AssistantThinkingEffort.Off,
+                    "low" => AssistantThinkingEffort.Low,
+                    "high" => AssistantThinkingEffort.High,
+                    "max" => AssistantThinkingEffort.Max,
+                    _ => AssistantDefaults.ThinkingEffort
+                };
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -108,7 +122,11 @@ public sealed class AppSettingsStore(string? path = null)
         DictionaryLanguage = Enum.IsDefined(settings.DictionaryLanguage) ? settings.DictionaryLanguage : Defaults.DictionaryLanguage,
         AssistantTargetLanguage = WithDefault(settings.AssistantTargetLanguage, Defaults.AssistantTargetLanguage),
         AssistantReviewInstructions = WithDefault(settings.AssistantReviewInstructions, Defaults.AssistantReviewInstructions),
-        AssistantTranslationInstructions = WithDefault(settings.AssistantTranslationInstructions, Defaults.AssistantTranslationInstructions)
+        AssistantTranslationInstructions = WithDefault(settings.AssistantTranslationInstructions, Defaults.AssistantTranslationInstructions),
+        AssistantReviewThinkingEffort = Enum.IsDefined(settings.AssistantReviewThinkingEffort)
+            ? settings.AssistantReviewThinkingEffort : Defaults.AssistantReviewThinkingEffort,
+        AssistantTranslationThinkingEffort = Enum.IsDefined(settings.AssistantTranslationThinkingEffort)
+            ? settings.AssistantTranslationThinkingEffort : Defaults.AssistantTranslationThinkingEffort
     };
 
     private static string WithDefault(string value, string fallback) => string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();

@@ -27,4 +27,13 @@ public sealed record AppSettings
     public string AssistantTargetLanguage { get; init; } = AssistantDefaults.TargetLanguage;
     public string AssistantReviewInstructions { get; init; } = AssistantDefaults.ReviewInstructions;
     public string AssistantTranslationInstructions { get; init; } = AssistantDefaults.TranslationInstructions;
+    public AssistantThinkingEffort AssistantReviewThinkingEffort { get; init; } = AssistantDefaults.ThinkingEffort;
+    public AssistantThinkingEffort AssistantTranslationThinkingEffort { get; init; } = AssistantDefaults.ThinkingEffort;
+
+    public AssistantThinkingEffort ThinkingEffortFor(AssistantTask task) => task switch
+    {
+        AssistantTask.OcrReview => AssistantReviewThinkingEffort,
+        AssistantTask.Translation => AssistantTranslationThinkingEffort,
+        _ => AssistantThinkingEffort.Off
+    };
 }

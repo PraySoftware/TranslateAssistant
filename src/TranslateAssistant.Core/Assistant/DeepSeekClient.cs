@@ -9,7 +9,10 @@ public sealed class DeepSeekClient
 {
     public const string Model = "deepseek-flash";
     private static readonly Uri Endpoint = new("https://api.deepseek.com/chat/completions");
-    private static readonly HttpClient SharedClient = new(new HttpClientHandler { AllowAutoRedirect = false });
+    private static readonly HttpClient SharedClient = new(new HttpClientHandler { AllowAutoRedirect = false })
+    {
+        Timeout = Timeout.InfiniteTimeSpan
+    };
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         RespectNullableAnnotations = true,
@@ -21,8 +24,13 @@ public sealed class DeepSeekClient
     public DeepSeekClient() : this(SharedClient) { }
     internal DeepSeekClient(HttpClient http) => this.http = http;
 
+    public Task<AssistantReply> ReplyAsync(string apiKey, AssistantConversation conversation, string question,
+        IReadOnlyList<AssistantImage> images, CancellationToken token) =>
+        ReplyAsync(apiKey, conversation, question, images, conversation.Task is AssistantTask.OcrReview or AssistantTask.Translation
+            ? AssistantDefaults.ThinkingEffort : AssistantThinkingEffort.Off, token);
+
     public async Task<AssistantReply> ReplyAsync(string apiKey, AssistantConversation conversation, string question,
-        IReadOnlyList<AssistantImage> images, CancellationToken token)
+        IReadOnlyList<AssistantImage> images, AssistantThinkingEffort effort, CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(apiKey))
             throw new InvalidOperationException("请在设置中填写 DeepSeek API 密钥。");
@@ -64,18 +72,28 @@ public sealed class DeepSeekClient
             messages.Add(new { role = "user", content = question });
         }
 
+        bool thinkingEnabled = effort != AssistantThinkingEffort.Off;
+        string reasoningEffort = effort switch
+        {
+            AssistantThinkingEffort.Off => "none",
+            AssistantThinkingEffort.Low => "low",
+            AssistantThinkingEffort.High => "high",
+            AssistantThinkingEffort.Max => "max",
+            _ => throw new ArgumentOutOfRangeException(nameof(effort))
+        };
         using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
         request.Content = JsonContent.Create(new
         {
             model = Model,
             messages,
-            thinking = new { type = "disabled" },
+            thinking = new { type = thinkingEnabled ? "enabled" : "disabled" },
+            reasoning_effort = reasoningEffort,
             response_format = new { type = "json_object" },
-            max_tokens = 4096
+            max_tokens = thinkingEnabled ? 16_384 : 4096
         }, options: JsonOptions);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-        deadline.CancelAfter(TimeSpan.FromSeconds(90));
+        deadline.CancelAfter(TimeSpan.FromSeconds(thinkingEnabled ? 180 : 90));
         try
         {
             using HttpResponseMessage response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token)

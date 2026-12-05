@@ -39,7 +39,7 @@ node="$contents/Helpers/node"
 test -x "$exe"
 test -x "$node"
 for native in "$exe" "$node" "$contents/MacOS/libpdfium.dylib"; do
-  lipo -verify_arch arm64 "$native"
+  lipo "$native" -verify_arch arm64
 done
 
 mode=adhoc

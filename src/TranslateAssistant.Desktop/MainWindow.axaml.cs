@@ -14,6 +14,7 @@ using TranslateAssistant.Core;
 using TranslateAssistant.Core.Ocr;
 using TranslateAssistant.Core.Pdf;
 using TranslateAssistant.Core.Projects;
+using TranslateAssistant.Core.Platform;
 
 namespace TranslateAssistant.Desktop;
 
@@ -22,8 +23,8 @@ public sealed partial class MainWindow : Window
     private static readonly FilePickerFileType ProjectFileType = new("TranslateAssistant 工程") { Patterns = ["*.taproj"] };
     private static readonly FilePickerFileType PdfFileType = new("PDF 文档") { Patterns = ["*.pdf"] };
 
-    private readonly OcrWorker worker = new(Path.Combine(AppContext.BaseDirectory, "ocr", "worker.py"));
-    private readonly OcrWorker suryaWorker = new(Path.Combine(AppContext.BaseDirectory, "ocr", "surya_worker.py"),
+    private readonly OcrWorker worker = new(Path.Combine(InstalledFiles.ResourceDirectory("ocr"), "worker.py"));
+    private readonly OcrWorker suryaWorker = new(Path.Combine(InstalledFiles.ResourceDirectory("ocr"), "surya_worker.py"),
         engineName: "Surya OCR", pythonVariable: "TRANSLATE_ASSISTANT_SURYA_PYTHON", environmentDirectory: ".surya-venv");
     private readonly OcrProcessor ocr;
     private readonly OcrProcessor surya;

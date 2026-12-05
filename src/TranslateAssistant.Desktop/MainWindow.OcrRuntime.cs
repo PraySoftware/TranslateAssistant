@@ -5,6 +5,7 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using TranslateAssistant.Core.Ocr;
 using TranslateAssistant.Core.Settings;
+using TranslateAssistant.Core.Platform;
 
 namespace TranslateAssistant.Desktop;
 
@@ -141,7 +142,7 @@ public sealed partial class MainWindow
         if (closing)
             return;
 
-        string scripts = Path.Combine(AppContext.BaseDirectory, "ocr");
+        string scripts = InstalledFiles.ResourceDirectory("ocr");
         var installer = storage is null ? new OcrRuntimeInstaller(scripts) : new OcrRuntimeInstaller(scripts, storage);
         installer.Diagnostics = ocrDiagnostics;
         runtimeInstaller = installer;

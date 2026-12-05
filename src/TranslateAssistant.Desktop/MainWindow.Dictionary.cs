@@ -8,6 +8,7 @@ using TranslateAssistant.Core;
 using TranslateAssistant.Core.Dictionary;
 using TranslateAssistant.Core.Ocr;
 using TranslateAssistant.Core.Projects;
+using TranslateAssistant.Core.Platform;
 
 namespace TranslateAssistant.Desktop;
 
@@ -155,7 +156,7 @@ public sealed partial class MainWindow
         {
             if (!dictionaryPacks.TryGetValue(language, out var task) || task.IsFaulted || task.IsCanceled)
             {
-                var provider = new LexiconPackProvider(Path.Combine(AppContext.BaseDirectory, "dictionaries"));
+                var provider = new LexiconPackProvider(InstalledFiles.ResourceDirectory("dictionaries"));
                 var progress = new Progress<string>(stage =>
                 {
                     if (DictionaryPanel.IsVisible && loadingDictionaryLanguages.Contains(language) && !closing)

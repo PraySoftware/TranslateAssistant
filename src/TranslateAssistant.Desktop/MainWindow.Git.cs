@@ -1,4 +1,5 @@
 using Avalonia.Interactivity;
+using TranslateAssistant.Core.Projects;
 
 namespace TranslateAssistant.Desktop;
 
@@ -10,29 +11,45 @@ public sealed partial class MainWindow
     {
         if (session is not { } owner || busyWithFile || closing || runningOcr is not null)
             return;
-        var window = new GitWorkspaceWindow(owner, SynchronizeAsync);
+        var window = new GitWorkspaceWindow(owner, SynchronizeAsync, EditLocalAsync);
         await window.ShowDialog(this);
+        SetControls();
 
-        async Task<string> SynchronizeAsync(string remote, string branch, bool push, CancellationToken token)
+        Task<string> SynchronizeAsync(string remote, string branch, bool push, string message, CancellationToken token) =>
+            ApplyOperation(async () =>
+            {
+                await owner.SyncGitAsync(remote, branch, push, message, token);
+                return new(push ? "工程已合并并推送" : "远程工程已合并", true);
+            });
+
+        Task<string> EditLocalAsync(GitLocalAction action, string value, CancellationToken token) =>
+            ApplyOperation(() => owner.EditLocalGitAsync(action, value, token));
+
+        async Task<string> ApplyOperation(Func<Task<GitLocalResult>> apply)
         {
             if (busyWithFile || closing || runningOcr is not null || !ReferenceEquals(session, owner))
-                throw new InvalidOperationException("请在工程空闲后再同步。");
+                throw new InvalidOperationException("请在工程空闲后再操作 Git。");
             if (sentenceDrafts.Count > 0)
                 throw new InvalidOperationException("请先确认已编辑的原文或译文。");
             busyWithFile = true;
             SetControls();
             try
             {
-                await owner.SyncGitAsync(remote, branch, push, token);
-                ClearSelection();
-                ResetMergeSelection();
-                PublishSentenceLayoutChange(push ? "工程已合并并推送" : "远程工程已合并");
-                ListAnnotations(CurrentAnnotations);
-                string status = StatusText.Text ?? "";
+                GitLocalResult result = await apply();
+                if (result.ProjectChanged)
+                {
+                    CloseAssistantWindows();
+                    ClearSelection();
+                    ResetMergeSelection();
+                    PublishSentenceLayoutChange(result.Message);
+                    ListAnnotations(CurrentAnnotations);
+                }
                 if (owner.ProjectPath is not { } path)
-                    return status + "。保存工程后可保留同步结果和仓库连接。";
-                await owner.SaveAsync(path, token);
-                return status + "。本地工程已保存。";
+                    return result.Message + "。保存工程后可保留同步结果和仓库连接。";
+                if (owner.IsDirty)
+                    await owner.SaveAsync(path);
+                StatusText.Text = result.Message;
+                return result.Message;
             }
             finally
             {

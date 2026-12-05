@@ -1,135 +1,59 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Formats.Tar;
 using System.Text.RegularExpressions;
 
 namespace TranslateAssistant.Core.Projects;
 
 internal sealed partial class GitProjectSync(string remote, string branch)
 {
-    private const int MaximumFile = 32 * 1024 * 1024;
-    private const long MaximumTree = 384 * 1024 * 1024;
-
-    internal async Task<ProjectState> RunAsync(ProjectState local, GitProjectHeader header, bool push, CancellationToken token)
+    internal async Task<(ProjectState State, string? Previous, string? Commit)> RunAsync(GitProjectRepository repository, ProjectState local,
+        GitProjectHeader header, bool push, string message, CancellationToken token)
     {
-        CheckRemote(remote);
-        if (!BranchPattern().IsMatch(branch))
-            throw new ArgumentException("分支名只能使用字母、数字、连字符和斜杠。");
-        var directory = Directory.CreateTempSubdirectory("translate-assistant-git-");
-        try
+        string? head = await repository.ReadTipAsync("HEAD", token);
+        if (head is not null)
+            GitProjectFormat.Read(await repository.ReadTreeAsync(head, token), local, header);
+        string? tip = await repository.FetchAsync(remote, branch, required: !push, token);
+        Dictionary<string, byte[]> localFiles = GitProjectFormat.Write(local, header);
+        Dictionary<string, byte[]> remoteFiles = tip is null ? [] : await repository.ReadTreeAsync(tip, token);
+        if (tip is not null)
+            GitProjectFormat.Read(remoteFiles, local, header);
+        string? baseline = await repository.FindMergeBaseAsync(head, tip, token);
+        if (local.GitSync is { BaseCommit: { } synced } link && link.Remote == remote && link.Branch == branch)
         {
-            string workTree = Directory.CreateDirectory(Path.Combine(directory.FullName, "work")).FullName;
-            string gitDirectory = Path.Combine(directory.FullName, "git");
-            await Git(["init", "--bare", gitDirectory]);
-            string reference = "refs/heads/" + branch;
-            var probe = await Git(["ls-remote", "--exit-code", "--refs", "--", remote, reference], allowMissing: true);
-            string? tip = null;
-            Dictionary<string, byte[]> remoteFiles = new(StringComparer.Ordinal);
-            if (probe.code == 0)
-            {
-                await Git(["--git-dir", gitDirectory, "fetch", "--no-tags", "--", remote, reference]);
-                tip = (await Git(["--git-dir", gitDirectory, "rev-parse", "FETCH_HEAD"])).output.Trim();
-                remoteFiles = await ReadTree(tip);
-                GitProjectFormat.Read(remoteFiles, local, header);
-            }
-            else if (!push)
-                throw new InvalidOperationException("远程分支尚未初始化，请先推送一次。");
-
-            var localFiles = GitProjectFormat.Write(local, header);
-            string? baseCommit = local.GitSync is { } link && link.Remote == remote && link.Branch == branch ? link.BaseCommit : null;
-            Dictionary<string, byte[]> baseline = new(StringComparer.Ordinal);
-            if (baseCommit is not null)
-            {
-                if (!CommitPattern().IsMatch(baseCommit) || tip is null)
-                    throw new InvalidOperationException("远程分支历史已变化，无法找到上次同步的基准。");
-                var ancestor = await Git(["--git-dir", gitDirectory, "merge-base", "--is-ancestor", baseCommit, tip], allowMissing: true);
-                if (ancestor.code != 0)
-                    throw new InvalidOperationException("远程分支历史已变化，无法找到上次同步的基准。");
-                baseline = baseCommit == tip ? remoteFiles : await ReadTree(baseCommit);
-            }
-
-            var files = GitProjectFormat.Merge(baseline, localFiles, remoteFiles);
-            ProjectState merged = GitProjectFormat.Read(files, local, header);
-            if (push && (files.Count != remoteFiles.Count ||
-                files.Any(file => !remoteFiles.TryGetValue(file.Key, out var previous) || !file.Value.AsSpan().SequenceEqual(previous))))
-            {
-                foreach (var (name, bytes) in files)
-                {
-                    string path = Path.Combine(workTree, name);
-                    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                    await File.WriteAllBytesAsync(path, bytes, token);
-                }
-                await Git(["--git-dir", gitDirectory, "--work-tree", workTree, "add", "--force", "--all", "--", "."]);
-                string tree = (await Git(["--git-dir", gitDirectory, "write-tree"])).output.Trim();
-                string[] parent = tip is null ? [] : ["-p", tip];
-                List<string> identity = [];
-                if ((await Git(["config", "--get", "user.name"], allowMissing: true)).code != 0)
-                    identity.AddRange(["-c", "user.name=TranslateAssistant"]);
-                if ((await Git(["config", "--get", "user.email"], allowMissing: true)).code != 0)
-                    identity.AddRange(["-c", "user.email=translateassistant@users.noreply.github.com"]);
-                string commit = (await Git([.. identity, "--git-dir", gitDirectory, "commit-tree", tree, .. parent,
-                    "-m", "Update TranslateAssistant project"])).output.Trim();
-                if (!CommitPattern().IsMatch(commit))
-                    throw new InvalidDataException("Git 返回了无效的提交。");
-                await Git(["--git-dir", gitDirectory, "push", "--", remote, $"{commit}:{reference}"]);
-                tip = commit;
-            }
-
-            return merged with { GitSync = new GitSyncLink(remote, branch, tip) };
-
-            async Task<Dictionary<string, byte[]>> ReadTree(string revision)
-            {
-                if (!CommitPattern().IsMatch(revision))
-                    throw new InvalidDataException("Git 返回了无效的提交。");
-                string paths = (await Git(["--git-dir", gitDirectory, "ls-tree", "--name-only", "-rz", revision])).output;
-                var expected = paths.Split('\0', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
-                if (expected.Any(name => !ProjectPathPattern().IsMatch(name)))
-                    throw new InvalidDataException("请选择专用于此 PDF 工程的远程分支。");
-                using Process process = Start(["--git-dir", gitDirectory, "archive", "--format=tar", revision], workTree);
-                using var stop = token.Register(() => Stop(process));
-                Task<string> errors = process.StandardError.ReadToEndAsync(token);
-                using var tar = new TarReader(process.StandardOutput.BaseStream);
-                var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-                long total = 0;
-                try
-                {
-                    while (await tar.GetNextEntryAsync(copyData: false, cancellationToken: token) is { } entry)
-                    {
-                        if (entry.EntryType is TarEntryType.Directory or TarEntryType.GlobalExtendedAttributes)
-                            continue;
-                        if (!expected.Contains(entry.Name) || entry.EntryType != TarEntryType.RegularFile || entry.DataStream is null ||
-                            entry.Length > MaximumFile || (total += entry.Length) > MaximumTree)
-                            throw new InvalidDataException("远程工程中有无效或过大的数据文件。");
-                        using var bytes = new MemoryStream((int)entry.Length);
-                        await entry.DataStream.CopyToAsync(bytes, token);
-                        files.Add(entry.Name, bytes.ToArray());
-                    }
-                    await process.WaitForExitAsync(token);
-                    if (process.ExitCode != 0 || !expected.SetEquals(files.Keys))
-                        throw new IOException($"无法读取 Git 工程目录。{(await errors).Trim()}");
-                    return files;
-                }
-                finally { Stop(process); }
-            }
-
-            Task<(int code, string output)> Git(string[] args, bool allowMissing = false) =>
-                RunGit(args, workTree, token, allowMissing);
+            if (tip is null || !CommitPattern().IsMatch(synced) || !await repository.IsAncestorAsync(synced, tip, token))
+                throw new InvalidOperationException("远程分支历史已变化，无法找到上次同步的基准。");
+            baseline ??= synced;
         }
-        finally { ProjectArchive.DeleteTemporaryDirectory(directory); }
+        Dictionary<string, byte[]> baseFiles = baseline is null ? [] : baseline == tip ? remoteFiles :
+            await repository.ReadTreeAsync(baseline, token);
+        Dictionary<string, byte[]> merged = GitProjectFormat.Merge(baseFiles, localFiles, remoteFiles);
+        ProjectState result = GitProjectFormat.Read(merged, local, header);
+
+        // Retain existing local commits on both fetch/merge and push, while using regular fast-forward pushes.
+        string? commit = await repository.IntegrateAsync(head, tip, merged, message, token);
+        if (push && commit != tip && commit is not null)
+        {
+            await repository.RunAsync(["push", "--", remote, $"{commit}:refs/heads/{branch}"], token);
+            tip = commit;
+        }
+        return (result with { GitSync = new GitSyncLink(remote, branch, tip) }, head, commit);
     }
 
     internal static async Task<(int code, string output)> RunGit(string[] args, string directory, CancellationToken token,
-        bool allowMissing = false, int outputLimit = int.MaxValue)
+        bool allowMissing = false, int outputLimit = int.MaxValue, string? indexPath = null)
     {
         token.ThrowIfCancellationRequested();
-        using Process process = Start(args, directory);
+        using Process process = Start(args, directory, indexPath);
         using var stop = token.Register(() => Stop(process));
         Task<string> output = ReadOutput(process.StandardOutput, outputLimit, token);
         Task<string> error = process.StandardError.ReadToEndAsync(token);
         await process.WaitForExitAsync(token);
+        token.ThrowIfCancellationRequested();
         if (process.ExitCode != 0 && !(allowMissing && process.ExitCode is 1 or 2))
         {
             string message = (await error).Trim();
+            if (message.Contains("terminal prompts disabled", StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Git 无法读取 HTTPS 凭据。请使用 Git 凭据管理器，或运行 gh auth login 和 gh auth setup-git 后重试。");
             throw new IOException($"Git 操作失败（{process.ExitCode}）。{message}");
         }
         return (process.ExitCode, await output);
@@ -153,12 +77,14 @@ internal sealed partial class GitProjectSync(string remote, string branch)
         return text.ToString();
     }
 
-    private static Process Start(string[] args, string directory)
+    internal static Process Start(string[] args, string directory, string? indexPath = null)
     {
         var info = new ProcessStartInfo("git") { UseShellExecute = false, CreateNoWindow = true,
             WorkingDirectory = directory, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (string key in new[] { "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_NAMESPACE" })
             info.Environment.Remove(key);
+        if (indexPath is not null)
+            info.Environment["GIT_INDEX_FILE"] = indexPath;
         info.Environment["GIT_TERMINAL_PROMPT"] = "0";
         if (!info.Environment.ContainsKey("GIT_SSH_COMMAND"))
             info.Environment["GIT_SSH_COMMAND"] = "ssh -o BatchMode=yes";
@@ -169,7 +95,7 @@ internal sealed partial class GitProjectSync(string remote, string branch)
         catch (Win32Exception error) { throw new IOException("找不到 Git。安装 Git 后请重启应用。", error); }
     }
 
-    private static void Stop(Process process)
+    internal static void Stop(Process process)
     {
         try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
         catch (Exception error) when (error is InvalidOperationException or Win32Exception) { }

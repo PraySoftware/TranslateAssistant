@@ -101,6 +101,99 @@ public sealed class ProjectWorkflowTests
     }
 
     [Fact]
+    public async Task LocalGitPreservesCommitMessagesAndMergesBranchesAcrossReopen()
+    {
+        using var files = new TestFiles();
+        string archive = files.PathFor("local.taproj");
+        string pdf = files.WritePdf();
+        string baseline;
+        const string message = "校对第一节\n\n保留对译文措辞的说明。";
+        using (var project = await Open(pdf))
+        {
+            project.TryApplyOcr(0, [Line("Alpha beta.", .20)], false, default);
+            await project.SaveAsync(archive);
+            await project.EditLocalGitAsync(GitLocalAction.Commit, message, default);
+            GitLocalInfo local = await project.GetLocalGitAsync(default);
+            using GitProjectHistory history = await project.OpenGitHistoryAsync(local.RepositoryPath, default);
+            var view = await history.BrowseBranchAsync(local.Branch);
+            baseline = Assert.Single(view.Commits).Id;
+            Assert.Equal(message, (await history.ReadCommitMessageAsync(baseline, default)).TrimEnd());
+            Assert.Empty(view.LocalChanges);
+            await project.EditLocalGitAsync(GitLocalAction.CreateBranch, "review", default);
+            await project.EditLocalGitAsync(GitLocalAction.SwitchBranch, "review", default);
+            var entry = Assert.Single(project.CreateSentenceOutline().Entries);
+            project.ConfirmSentenceOriginal(entry, "Reviewed source.");
+            await project.EditLocalGitAsync(GitLocalAction.Commit, "Review the OCR", default);
+            await project.SaveAsync(archive);
+        }
+
+        using var reopened = await DocumentSession.OpenProjectAsync(archive);
+        Assert.Equal("review", (await reopened.GetLocalGitAsync(default)).Branch);
+        await reopened.EditLocalGitAsync(GitLocalAction.SwitchBranch, "translateassistant", default);
+        var sentence = Assert.Single(reopened.CreateSentenceOutline().Entries);
+        reopened.ConfirmSentenceTranslation(sentence, "已翻译");
+        await reopened.EditLocalGitAsync(GitLocalAction.Commit, "Translate the sentence", default);
+        await reopened.EditLocalGitAsync(GitLocalAction.MergeBranch, "review", default);
+        Assert.Equal("Reviewed source.", reopened.GetSentenceEdit(sentence)?.OriginalText);
+        Assert.Equal("已翻译", reopened.GetSentenceEdit(sentence)?.Translation);
+        string repository = (await reopened.GetLocalGitAsync(default)).RepositoryPath;
+        string[] parents = (await Git("--git-dir", repository, "rev-list", "--parents", "-n", "1", "HEAD"))
+            .Trim().Split(' ');
+        Assert.Equal(3, parents.Length);
+
+        reopened.ConfirmSentenceTranslation(sentence, "尚未提交的译文");
+        await reopened.EditLocalGitAsync(GitLocalAction.RestoreCommit, baseline, default);
+        Assert.Null(reopened.GetSentenceEdit(sentence));
+        Assert.Equal("回退前保存工程快照", (await Git("--git-dir", repository, "log", "-1", "--format=%s", "HEAD^")).Trim());
+        Assert.Equal("6", (await Git("--git-dir", repository, "rev-list", "--count", "HEAD")).Trim());
+    }
+
+    [Fact]
+    public async Task GitImportChecksPdfIdentityAndInstallsThePublishedLocalHistory()
+    {
+        using var files = new TestFiles();
+        string pdf = files.WritePdf();
+        string repository = files.PathFor("origin.git");
+        await Git("init", "--bare", repository);
+        using var project = await Open(pdf);
+        await project.SaveAsync(files.PathFor("source.taproj"));
+        const string url = "https://example.com/books/original.pdf?file=123";
+        project.SetGitPdfUrl(url);
+        await project.EditLocalGitAsync(GitLocalAction.Commit, "Attach source PDF", default);
+        string localTip = (await Git("--git-dir", (await project.GetLocalGitAsync(default)).RepositoryPath,
+            "rev-parse", "HEAD")).Trim();
+        await project.SyncGitAsync(repository, "published", push: true, "Publish translations");
+        Assert.Equal(localTip, (await Git("--git-dir", repository, "rev-parse", "refs/heads/published")).Trim());
+        Assert.Equal("project.json", (await Git("--git-dir", repository, "ls-tree", "-r", "--name-only",
+            "refs/heads/published")).Trim());
+
+        using GitProjectImport import = await GitProjectImport.ReadAsync(repository, "published");
+        Assert.Equal(url, import.PdfUrl);
+        Assert.Equal("original.pdf", import.SuggestedName);
+        await using var wrong = new MemoryStream([.. await File.ReadAllBytesAsync(pdf), (byte)' ']);
+        await Assert.ThrowsAsync<InvalidDataException>(() => import.OpenAsync(wrong, "original.pdf"));
+
+        await using var input = File.OpenRead(pdf);
+        using (var local = await import.OpenAsync(input, "original.pdf"))
+            Assert.Equal(url, local.State.GitPdfUrl);
+        using var transport = new PdfLinkHandler(await File.ReadAllBytesAsync(pdf));
+        using var client = new HttpClient(transport);
+        string archive = files.PathFor("imported.taproj");
+        using (var imported = await import.DownloadAndOpenAsync(client, default))
+        {
+            await imported.SaveAsync(archive);
+            await import.InstallHistoryAsync(imported);
+            Assert.Equal(url, imported.State.GitPdfUrl);
+        }
+        Assert.Equal([url, "https://example.com/static/book.pdf"], transport.Requests);
+        using var reopened = await DocumentSession.OpenProjectAsync(archive);
+        GitLocalInfo git = await reopened.GetLocalGitAsync(default);
+        Assert.Equal("published", git.Branch);
+        Assert.Equal(url, reopened.State.GitPdfUrl);
+        Assert.Equal(localTip, (await Git("--git-dir", git.RepositoryPath, "rev-parse", "HEAD")).Trim());
+    }
+
+    [Fact]
     public async Task AgentAppliesProposalsTogetherAndRejectsAStaleSentence()
     {
         using var files = new TestFiles();
@@ -127,6 +220,22 @@ public sealed class ProjectWorkflowTests
 
         Assert.Single(project.CreateAgentSnapshot(currentPageOnly: true).Sentences);
         Assert.Empty(project.CreateAgentSnapshot(readProject: false).Sentences);
+    }
+
+    private sealed class PdfLinkHandler(byte[] pdf) : HttpMessageHandler
+    {
+        public List<string> Requests { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests.Add(request.RequestUri!.AbsoluteUri);
+            if (Requests.Count == 1)
+                return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.TemporaryRedirect)
+                {
+                    Headers = { Location = new Uri("/static/book.pdf", UriKind.Relative) }
+                });
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(pdf) });
+        }
     }
 
     private static async Task<DocumentSession> Open(string pdf)

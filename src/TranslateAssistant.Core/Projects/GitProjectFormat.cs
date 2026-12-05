@@ -9,7 +9,8 @@ using TranslateAssistant.Core.Ocr;
 namespace TranslateAssistant.Core.Projects;
 
 public sealed record GitSyncLink(string Remote, string Branch, string? BaseCommit);
-internal sealed record GitProjectHeader(int Format, string PdfSha256, int PageCount);
+internal sealed record GitProjectHeader(int Format, string PdfSha256, int PageCount,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PdfUrl = null);
 
 internal static class GitProjectFormat
 {
@@ -21,7 +22,7 @@ internal static class GitProjectFormat
     internal static Dictionary<string, byte[]> Write(ProjectState state, GitProjectHeader header)
     {
         var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        Add("project.json", header);
+        Add("project.json", header with { PdfUrl = state.GitPdfUrl });
         foreach (var (page, ocr) in state.Ocr)
             Add(FormattableString.Invariant($"ocr/{page + 1:D8}.json"), new PageReading(page, ocr));
         foreach (var (page, annotations) in state.Annotations)
@@ -52,7 +53,7 @@ internal static class GitProjectFormat
     {
         if (!files.TryGetValue("project.json", out byte[]? header))
             throw new InvalidDataException("远程分支没有工程清单。");
-        VerifyHeader(header, expected);
+        GitProjectHeader manifest = VerifyHeader(header, expected);
         var ocr = new Dictionary<int, PageOcr>();
         var notes = new List<Note>();
         var ink = new List<Ink>();
@@ -93,17 +94,30 @@ internal static class GitProjectFormat
                 [.. notesByPage[page].OrderBy(note => note.Order).ThenBy(note => note.Value.Id).Select(note => note.Value)],
                 [.. inkByPage[page].OrderBy(mark => mark.Order).ThenBy(mark => mark.Value.Id).Select(mark => mark.Value)]));
         ProjectState state = local with { Ocr = ocr, Annotations = annotations, SentenceEdits = edits, SentenceLayouts = layouts,
-            AssistantConversations = chats };
+            AssistantConversations = chats, GitPdfUrl = manifest.PdfUrl };
         state.Validate(expected.PageCount);
         if (!Write(state, expected).Keys.ToHashSet(StringComparer.Ordinal).SetEquals(files.Keys))
             throw new InvalidDataException("远程分支包含命名不正确或重复的工程文件。");
         return state;
     }
 
-    internal static void VerifyHeader(byte[] header, GitProjectHeader expected)
+    internal static GitProjectHeader ReadHeader(byte[] bytes)
     {
-        if (Decode<GitProjectHeader>(header) != expected)
-            throw new InvalidDataException("远程分支的 PDF 指纹、页数或同步格式不匹配。");
+        GitProjectHeader header = Decode<GitProjectHeader>(bytes);
+        if (header.Format != 1 || header.PdfSha256.Length != 64 || !header.PdfSha256.All(Uri.IsHexDigit) ||
+            header.PageCount <= 0)
+            throw new InvalidDataException("Git 工程清单的版本、PDF 指纹或页数无效。");
+        if (header.PdfUrl is { } url)
+            GitPdfSource.ValidateUrl(url);
+        return header;
+    }
+
+    internal static GitProjectHeader VerifyHeader(byte[] header, GitProjectHeader expected)
+    {
+        GitProjectHeader actual = ReadHeader(header);
+        if (actual.Format != expected.Format || actual.PdfSha256 != expected.PdfSha256 || actual.PageCount != expected.PageCount)
+            throw new InvalidDataException("Git 分支的 PDF 指纹、页数或同步格式不匹配。");
+        return actual;
     }
 
     internal static Dictionary<string, byte[]> Merge(IReadOnlyDictionary<string, byte[]> baseline,
@@ -124,7 +138,7 @@ internal static class GitProjectFormat
             {
                 if (haveRemote) merged[name] = remoteBytes!;
             }
-            else if (haveLocal && haveRemote && TryMergeNodes(haveBase ? JsonNode.Parse(baseBytes!) : NewSentenceBaseline(name, localBytes!),
+            else if (haveLocal && haveRemote && TryMergeNodes(haveBase ? JsonNode.Parse(baseBytes!) : NewFileBaseline(name, localBytes!),
                 JsonNode.Parse(localBytes!), JsonNode.Parse(remoteBytes!), out JsonNode? result))
                 merged[name] = Encode(result);
             else
@@ -137,8 +151,10 @@ internal static class GitProjectFormat
         static bool Equal(byte[]? left, byte[]? right) => left is null || right is null ? left == right : left.AsSpan().SequenceEqual(right);
     }
 
-    private static JsonNode? NewSentenceBaseline(string name, byte[] local)
+    private static JsonNode? NewFileBaseline(string name, byte[] local)
     {
+        if (name == "project.json")
+            return JsonSerializer.SerializeToNode(ReadHeader(local) with { PdfUrl = null }, Json);
         if (!name.StartsWith("sentences/", StringComparison.Ordinal))
             return null;
         Edit current = Decode<Edit>(local);

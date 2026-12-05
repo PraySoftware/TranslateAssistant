@@ -164,7 +164,7 @@ public sealed partial class MainWindow
         return choice == LeaveChoice.Discard || (choice == LeaveChoice.Save && await SaveProject(saveAs: false));
     }
 
-    private static Window MakeDialog(string title, Control body, params Button[] buttons)
+    internal static Window MakeDialog(string title, Control body, params Button[] buttons)
     {
         var buttonRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8 };
         foreach (Button button in buttons)

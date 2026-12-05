@@ -72,7 +72,7 @@ public sealed class GitProjectHistory : IDisposable
             if (paths.Split('\0', StringSplitOptions.RemoveEmptyEntries).Any(path => !GitProjectSync.ProjectPathPattern().IsMatch(path)))
                 throw new InvalidDataException("请选择用于 PDF 工程同步的分支。");
 
-            string manifest = await Bare(["show", $"{branchTip}:project.json"], token, 4096).ConfigureAwait(false);
+            string manifest = await Bare(["show", $"{branchTip}:project.json"], token, 32_768).ConfigureAwait(false);
             GitProjectFormat.VerifyHeader(System.Text.Encoding.UTF8.GetBytes(manifest), header);
             const string delimiters = "--format=%x1e%H%x1f%an%x1f%aI%x1f%D%x1f%s";
             string log = await Bare(["log", "--graph", "--color=never", "--topo-order", "-n", "100", delimiters, branchTip],
@@ -123,6 +123,12 @@ public sealed class GitProjectHistory : IDisposable
         string summary = await Bare(["show", "--format=", "--diff-merges=first-parent", "--name-status", "--no-renames",
             "-z", commitId, "--"], token, 500_000).ConfigureAwait(false);
         return ReadChanges(summary);
+    }
+
+    public Task<string> ReadCommitMessageAsync(string commitId, CancellationToken token)
+    {
+        CheckCommit(commitId);
+        return Bare(["show", "--no-patch", "--format=%B", commitId, "--"], token, 16_000);
     }
 
     public Task<string> ReadDiffAsync(string? commitId, string path, CancellationToken token)

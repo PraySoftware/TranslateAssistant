@@ -137,15 +137,31 @@ public sealed partial class DocumentSession : IDisposable
 
     private sealed record TranslationParagraph(int Page, int Position, PageRect Anchor, string Key, string Text);
 
-    public static async Task<DocumentSession> ImportAsync(Stream input, string name, CancellationToken token = default)
+    public static Task<DocumentSession> ImportAsync(Stream input, string name, CancellationToken token = default) =>
+        ImportPdfAsync((output, ct) => input.CopyToAsync(output, ct), name, null, token);
+
+    internal static async Task<DocumentSession> ImportPdfAsync(Func<Stream, CancellationToken, Task> copyPdf,
+        string name, string? expectedSha256, CancellationToken token)
     {
         DirectoryInfo directory = Directory.CreateTempSubdirectory("translate-assistant-pdf-");
         string path = Path.Combine(directory.FullName, "document.pdf");
         try
         {
-            await using (var copy = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 131072, useAsync: true))
-                await input.CopyToAsync(copy, token);
-            return await LoadAsync(new OpenedProject(directory, path, ProjectState.Create(name)), null, token);
+            await using (var copy = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 131072,
+                useAsync: true))
+            {
+                await copyPdf(copy, token);
+                if (expectedSha256 is not null)
+                {
+                    copy.Position = 0;
+                    string hash = Convert.ToHexStringLower(await System.Security.Cryptography.SHA256.HashDataAsync(copy, token));
+                    if (hash != expectedSha256)
+                        throw new InvalidDataException("PDF 的 SHA-256 指纹与 Git 工程不一致，请使用原始 PDF。");
+                }
+            }
+            DocumentSession session = await LoadAsync(new OpenedProject(directory, path, ProjectState.Create(name)), null, token);
+            session.gitPdfSha256 = expectedSha256;
+            return session;
         }
         catch
         {

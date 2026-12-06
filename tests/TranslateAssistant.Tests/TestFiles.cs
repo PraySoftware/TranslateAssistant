@@ -42,5 +42,13 @@ internal sealed class TestFiles : IDisposable
         void Write(string value) => file.Write(Encoding.ASCII.GetBytes(value));
     }
 
-    public void Dispose() => Directory.Delete(directory, recursive: true);
+    public void Dispose()
+    {
+        if (!Directory.Exists(directory))
+            return;
+        // Git stores objects read-only, and Windows refuses to delete read-only files.
+        foreach (string entry in Directory.EnumerateFileSystemEntries(directory, "*", SearchOption.AllDirectories))
+            File.SetAttributes(entry, FileAttributes.Normal);
+        Directory.Delete(directory, recursive: true);
+    }
 }

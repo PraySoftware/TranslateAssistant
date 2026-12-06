@@ -80,7 +80,11 @@ internal sealed partial class GitProjectSync(string remote, string branch)
     internal static Process Start(string[] args, string directory, string? indexPath = null)
     {
         var info = new ProcessStartInfo("git") { UseShellExecute = false, CreateNoWindow = true,
-            WorkingDirectory = directory, RedirectStandardOutput = true, RedirectStandardError = true };
+            WorkingDirectory = directory, RedirectStandardOutput = true, RedirectStandardError = true,
+            // Git writes commit messages and diffs as UTF-8. Without these, .NET decodes them
+            // with the system code page on Windows and non-ASCII text turns into mojibake.
+            StandardOutputEncoding = new System.Text.UTF8Encoding(false),
+            StandardErrorEncoding = new System.Text.UTF8Encoding(false) };
         foreach (string key in new[] { "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_NAMESPACE" })
             info.Environment.Remove(key);
         if (indexPath is not null)

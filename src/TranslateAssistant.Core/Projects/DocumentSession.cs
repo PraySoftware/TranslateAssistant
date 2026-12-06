@@ -644,7 +644,7 @@ public sealed partial class DocumentSession : IDisposable
         }
     }
 
-    public async Task SaveAsync(string path, CancellationToken token = default)
+    public async Task SaveAsync(string path, CancellationToken token = default, IProgress<double>? progress = null)
     {
         ProjectState snapshot;
         long savingRevision;
@@ -655,7 +655,10 @@ public sealed partial class DocumentSession : IDisposable
             savingRevision = revision;
         }
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Lifetime, token);
-        await ProjectArchive.SaveAsync(path, source.PdfPath, snapshot, cancellation.Token);
+        // Deflate, CRC and the PDF copy are synchronous work inside ZipArchive. Run the whole
+        // archive write on the thread pool so a save never freezes the window.
+        await Task.Run(() => ProjectArchive.SaveAsync(path, source.PdfPath, snapshot, cancellation.Token, progress),
+            cancellation.Token).ConfigureAwait(false);
         lock (gate)
         {
             savedRevision = savingRevision;

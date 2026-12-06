@@ -9,7 +9,7 @@ public sealed partial class MainWindow
 
     private async Task ShowGitSync()
     {
-        if (session is not { } owner || busyWithFile || closing || runningOcr is not null)
+        if (session is not { } owner || busyWithFile || closing || runningOcr is not null || IsSaving)
             return;
         var window = new GitWorkspaceWindow(owner, SynchronizeAsync, EditLocalAsync);
         await window.ShowDialog(this);
@@ -29,8 +29,6 @@ public sealed partial class MainWindow
         {
             if (busyWithFile || closing || runningOcr is not null || !ReferenceEquals(session, owner))
                 throw new InvalidOperationException("请在工程空闲后再操作 Git。");
-            if (sentenceDrafts.Count > 0)
-                throw new InvalidOperationException("请先确认已编辑的原文或译文。");
             busyWithFile = true;
             SetControls();
             try
@@ -48,8 +46,11 @@ public sealed partial class MainWindow
                     return result.Message + "。保存工程后可保留同步结果和仓库连接。";
                 if (owner.IsDirty)
                     await owner.SaveAsync(path);
-                StatusText.Text = result.Message;
-                return result.Message;
+                // Git only sees confirmed text. Keep unconfirmed drafts in the editors and say so,
+                // instead of refusing to commit until every sentence is confirmed.
+                string message = sentenceDrafts.Count > 0 ? result.Message + "。还有原文或译文待确认。" : result.Message;
+                StatusText.Text = message;
+                return message;
             }
             finally
             {

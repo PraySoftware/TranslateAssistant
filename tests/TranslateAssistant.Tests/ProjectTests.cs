@@ -79,6 +79,30 @@ public class ProjectTests
     }
 
     [Fact]
+    public async Task SavingStoresThePdfInsteadOfRecompressingIt()
+    {
+        using var files = new TestFiles();
+        string original = files.WritePdf();
+        string target = files.PathFor("stored.taproj");
+        var reports = new List<double>();
+
+        await ProjectArchive.SaveAsync(target, original, ProjectState.Create("scan.pdf"),
+            progress: new InlineProgress(reports.Add));
+
+        using var archive = ZipFile.OpenRead(target);
+        ZipArchiveEntry pdf = archive.GetEntry("document.pdf")!;
+        Assert.Equal(pdf.Length, pdf.CompressedLength);
+        Assert.NotEmpty(reports);
+        Assert.All(reports, value => Assert.InRange(value, 0, 1));
+        Assert.Equal(1, reports[^1]);
+    }
+
+    private sealed class InlineProgress(Action<double> report) : IProgress<double>
+    {
+        public void Report(double value) => report(value);
+    }
+
+    [Fact]
     public async Task FailedSaveLeavesThePreviousArchiveReadable()
     {
         using var files = new TestFiles();

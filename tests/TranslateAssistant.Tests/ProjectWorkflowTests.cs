@@ -249,7 +249,9 @@ public sealed class ProjectWorkflowTests
 
     private static async Task<string> Git(params string[] args)
     {
-        var info = new ProcessStartInfo("git") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        var info = new ProcessStartInfo("git") { UseShellExecute = false, RedirectStandardOutput = true,
+            RedirectStandardError = true, StandardOutputEncoding = new System.Text.UTF8Encoding(false),
+            StandardErrorEncoding = new System.Text.UTF8Encoding(false) };
         foreach (string argument in args)
             info.ArgumentList.Add(argument);
         using var process = Process.Start(info)!;

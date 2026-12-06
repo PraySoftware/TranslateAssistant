@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.IO.Compression;
 using System.Text.Json;
 using TranslateAssistant.Core.Assistant;
@@ -34,7 +35,8 @@ public static class ProjectArchive
         RespectRequiredConstructorParameters = true
     };
 
-    public static async Task SaveAsync(string target, string pdfPath, ProjectState state, CancellationToken token = default)
+    public static async Task SaveAsync(string target, string pdfPath, ProjectState state, CancellationToken token = default,
+        IProgress<double>? progress = null)
     {
         if (!Path.GetExtension(target).Equals(Extension, StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException($"工程文件需使用 {Extension} 扩展名。", nameof(target));
@@ -50,13 +52,17 @@ public static class ProjectArchive
             {
                 using (var archive = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
                 {
-                    await using (Stream entry = archive.CreateEntry(PdfEntry, CompressionLevel.Optimal).Open())
+                    // PDFs already contain compressed streams. Deflating them again costs seconds
+                    // on a large scan while shrinking the file by only a few percent, so store the
+                    // bytes as-is and spend the time on disk I/O instead.
+                    await using (Stream entry = archive.CreateEntry(PdfEntry, CompressionLevel.NoCompression).Open())
                     await using (var source = OpenFile(pdfPath, FileMode.Open, FileAccess.Read))
                     {
-                        await source.CopyToAsync(entry, token);
+                        await CopyWithProgressAsync(source, entry, progress, token);
                     }
 
-                    await using Stream json = archive.CreateEntry(ProjectEntry, CompressionLevel.Optimal).Open();
+                    // OCR JSON compresses well even at Fastest; save latency matters more here.
+                    await using Stream json = archive.CreateEntry(ProjectEntry, CompressionLevel.Fastest).Open();
                     bool versionTwo = state.GitSync is not null || state.GitPdfUrl is not null || state.SentenceLayouts is { Count: > 0 } ||
                         state.AssistantConversations?.Values.Any(chat => chat.Task is AssistantTask.Chat or AssistantTask.Agent) == true;
                     await JsonSerializer.SerializeAsync(json, new Manifest(versionTwo ? FormatVersion : 1, state), JsonOptions, token);
@@ -71,6 +77,30 @@ public static class ProjectArchive
         {
             if (File.Exists(temporary))
                 File.Delete(temporary);
+        }
+    }
+
+    private static async Task CopyWithProgressAsync(Stream source, Stream destination, IProgress<double>? progress,
+        CancellationToken token)
+    {
+        long length = source.Length;
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(1024 * 1024);
+        try
+        {
+            long copied = 0;
+            int read;
+            while ((read = await source.ReadAsync(buffer.AsMemory(0, buffer.Length), token).ConfigureAwait(false)) > 0)
+            {
+                await destination.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);
+                copied += read;
+                if (length > 0)
+                    progress?.Report((double)copied / length);
+            }
+            progress?.Report(1);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
         }
     }
 
@@ -124,7 +154,15 @@ public static class ProjectArchive
 
     internal static void DeleteTemporaryDirectory(DirectoryInfo directory)
     {
-        try { directory.Delete(recursive: true); }
+        try
+        {
+            if (!directory.Exists)
+                return;
+            // Git stores objects read-only, and Windows refuses to delete read-only files.
+            foreach (FileSystemInfo entry in directory.EnumerateFileSystemInfos("*", SearchOption.AllDirectories))
+                entry.Attributes = FileAttributes.Normal;
+            directory.Delete(recursive: true);
+        }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
     }

@@ -59,7 +59,10 @@ public sealed class PiProjectAgent
         var info = new ProcessStartInfo(File.Exists(bundled) ? bundled : "node")
         {
             WorkingDirectory = folder, UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+            // The runner emits UTF-8 JSON; decode it as UTF-8 instead of the Windows code page.
+            StandardOutputEncoding = new System.Text.UTF8Encoding(false),
+            StandardErrorEncoding = new System.Text.UTF8Encoding(false)
         };
         info.Environment.Remove("NODE_OPTIONS");
         info.Environment.Remove("DEEPSEEK_API_KEY");

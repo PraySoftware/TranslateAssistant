@@ -186,6 +186,10 @@ internal sealed class GitProjectRepository : IDisposable
                 await entry.DataStream.CopyToAsync(bytes, token);
                 files.Add(entry.Name, bytes.ToArray());
             }
+            // git pads the archive to a 10 KiB boundary. TarReader stops at the end-of-archive
+            // marker, so drain the remaining padding before waiting for the process. Otherwise
+            // git blocks writing to the full stdout pipe and WaitForExitAsync never completes.
+            await process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, token);
             await process.WaitForExitAsync(token);
             if (process.ExitCode != 0 || !expected.SetEquals(files.Keys))
                 throw new IOException($"无法读取 Git 工程目录。{(await errors).Trim()}");

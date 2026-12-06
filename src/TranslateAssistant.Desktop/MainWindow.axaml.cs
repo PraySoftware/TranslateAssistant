@@ -33,6 +33,8 @@ public sealed partial class MainWindow : Window
     private CancellationTokenSource? runningOcr;
     private IReadOnlyList<PageQuad> highlight = [];
     private bool busyWithFile;
+    private Task<bool>? saveTask;
+    private long saveGeneration;
     private bool inspectorShown = true;
     private bool closing;
     private bool canClose;
@@ -129,7 +131,11 @@ public sealed partial class MainWindow : Window
 
     private async Task OpenDocument(Func<Task<DocumentSession>> load)
     {
-        if (busyWithFile || !await ConfirmLeave())
+        if (busyWithFile)
+            return;
+        if (saveTask is { } pending)
+            await pending;
+        if (!await ConfirmLeave())
             return;
         DismissDictionary();
         runningOcr?.Cancel();
@@ -173,12 +179,35 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private bool IsSaving => saveTask is not null;
+
     private async Task<bool> SaveProject(bool saveAs)
     {
-        if (session is not { } document || busyWithFile)
+        if (session is not { } document || busyWithFile || IsSaving)
+        {
+            if (IsSaving)
+                StatusText.Text = "正在保存工程，请稍候…";
             return false;
-        busyWithFile = true;
+        }
+
+        // Saving runs on the thread pool and leaves the reader interactive. Keep one save at a
+        // time; the window's close and open paths wait for it, then check for newer changes.
+        Task<bool> work = SaveProjectAsync(document, saveAs);
+        saveTask = work;
         SetControls();
+        try
+        {
+            return await work;
+        }
+        finally
+        {
+            saveTask = null;
+            SetControls();
+        }
+    }
+
+    private async Task<bool> SaveProjectAsync(DocumentSession document, bool saveAs)
+    {
         try
         {
             string? path = saveAs ? null : document.ProjectPath;
@@ -196,22 +225,31 @@ public sealed partial class MainWindow : Window
                     return false;
                 path = file.TryGetLocalPath() ?? throw new IOException("请选择本机磁盘上的工程保存位置。");
             }
-            StatusText.Text = "正在压缩并保存工程…";
-            await document.SaveAsync(path);
+            long generation = ++saveGeneration;
+            var progress = new Progress<double>(fraction =>
+            {
+                if (saveGeneration == generation && IsSaving)
+                    StatusText.Text = $"正在保存工程… {Math.Min(fraction, .99):P0}";
+            });
+            StatusText.Text = "正在保存工程…";
+            await document.SaveAsync(path, progress: progress);
+            if (!ReferenceEquals(session, document))
+                return true;
             StatusText.Text = $"已保存 {Path.GetFileName(path)}";
             if (sentenceDrafts.Count > 0)
                 StatusText.Text += "。还有原文或译文待确认。";
             return true;
         }
-        catch (Exception error)
+        catch (OperationCanceledException)
         {
-            StatusText.Text = $"保存失败。{error.Message}";
+            // The document was closed or replaced while the archive was being written.
             return false;
         }
-        finally
+        catch (Exception error)
         {
-            busyWithFile = false;
-            SetControls();
+            if (ReferenceEquals(session, document))
+                StatusText.Text = $"保存失败。{error.Message}";
+            return false;
         }
     }
 
@@ -902,13 +940,13 @@ public sealed partial class MainWindow : Window
         ToolTip.SetTip(InspectorButton, inspectorShown ? "隐藏右侧栏" : "显示右侧栏");
         PageCanvas.IsEnabled = editable;
         EmptyState.IsVisible = !hasDocument;
-        OpenFileButton.IsEnabled = ImportGitMenu.IsEnabled = !busyWithFile && !closing;
-        SettingsButton.IsEnabled = !busyWithFile && !closing;
-        GitSyncButton.IsEnabled = editable && !hasJob;
+        OpenFileButton.IsEnabled = ImportGitMenu.IsEnabled = !busyWithFile && !closing && !IsSaving;
+        SettingsButton.IsEnabled = !busyWithFile && !closing && !IsSaving;
+        GitSyncButton.IsEnabled = editable && !hasJob && !IsSaving;
         AssistantHubButton.IsEnabled = PiAgentMenu.IsEnabled = editable;
         ReaderLayersButton.IsEnabled = !busyWithFile && !closing;
         OcrLayerMenu.IsEnabled = TranslationLayerMenu.IsEnabled = editable;
-        SaveButton.IsEnabled = SaveAsButton.IsEnabled = editable;
+        SaveButton.IsEnabled = SaveAsButton.IsEnabled = editable && !IsSaving;
         SetTranslationControls();
         PreviousButton.IsEnabled = hasDocument && page > 0;
         NextButton.IsEnabled = hasDocument && page + 1 < pages;
@@ -944,7 +982,7 @@ public sealed partial class MainWindow : Window
         DocumentName.Text = session?.State.OriginalName ?? "TranslateAssistant";
         ToolTip.SetTip(DocumentName, DocumentName.Text);
         DocumentStatus.IsVisible = hasDocument;
-        DocumentStatus.Text = session?.IsDirty == true ? "有未保存的更改" :
+        DocumentStatus.Text = IsSaving ? "正在保存工程…" : session?.IsDirty == true ? "有未保存的更改" :
             session?.ProjectPath is { } project ? Path.GetFileName(project) : "PDF 文档";
         PageOcr? pageOcr = session?.State.Ocr.GetValueOrDefault(page);
         OcrPageState.Text = hasJob ? "识别中" : pageOcr is null ? "本页未识别" :
@@ -1044,6 +1082,9 @@ public sealed partial class MainWindow : Window
         if (busyWithFile || closing)
             return;
         closing = true;
+        // Finish any background write first so the document is not disposed mid-save.
+        if (saveTask is { } pending)
+            await pending;
         if (!await ConfirmLeave())
         {
             closing = false;

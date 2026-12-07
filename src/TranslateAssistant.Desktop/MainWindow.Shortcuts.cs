@@ -33,11 +33,12 @@ public sealed partial class MainWindow
         AssistantHubButton.InputGesture = Gesture(ShortcutAction.Assistant);
         OcrLayerMenu.InputGesture = Gesture(ShortcutAction.OcrBounds);
         TranslationLayerMenu.InputGesture = Gesture(ShortcutAction.HoverTranslation);
+        ExportTranslationButton.InputGesture = Gesture(ShortcutAction.ExportTranslation);
 
-        KeyGesture Gesture(ShortcutAction action)
+        KeyGesture? Gesture(ShortcutAction action)
         {
             ReaderChord chord = Chord(action);
-            return new(chord.Key, chord.Modifiers);
+            return chord.IsBound ? new KeyGesture(chord.Key, chord.Modifiers) : null;
         }
         ToolTip.SetTip(BrowseMode, $"浏览 · {Chord(ShortcutAction.Browse).Label}");
         ToolTip.SetTip(SelectMode, $"框选 OCR · {Chord(ShortcutAction.Select).Label}");
@@ -46,6 +47,9 @@ public sealed partial class MainWindow
         ToolTip.SetTip(InkMode, $"画笔 · {Chord(ShortcutAction.Ink).Label}");
         ToolTip.SetTip(PageNavigatorToggle, $"页面导航 · {Chord(ShortcutAction.Pages).Label}");
         ToolTip.SetTip(ShortcutHelpButton, $"查看全部快捷键 · {Chord(ShortcutAction.Help).Label}");
+        ToolTip.SetTip(ZoomInButton, Chord(ShortcutAction.ZoomIn).IsBound ? $"放大 · {Chord(ShortcutAction.ZoomIn).Label}" : "放大");
+        ToolTip.SetTip(ZoomOutButton, Chord(ShortcutAction.ZoomOut).IsBound ? $"缩小 · {Chord(ShortcutAction.ZoomOut).Label}" : "缩小");
+        ToolTip.SetTip(FitButton, Chord(ShortcutAction.FitPage).IsBound ? $"适合窗口 · {Chord(ShortcutAction.FitPage).Label}" : "适合窗口");
         ShortcutHelpKey.Text = Chord(ShortcutAction.Help).Label;
     }
 
@@ -66,7 +70,7 @@ public sealed partial class MainWindow
 
     private void RefreshShortcutHints()
     {
-        ShortcutHint[] next = [.. CurrentShortcutHints()];
+        ShortcutHint[] next = [.. CurrentShortcutHints().Where(hint => hint.Keys != "未设置")];
         ShortcutHelpButton.IsEnabled = !busyWithFile && !closing;
         if (next.SequenceEqual(visibleShortcuts))
             return;
@@ -107,7 +111,8 @@ public sealed partial class MainWindow
             return [lineBreak, SaveShortcut];
         }
 
-        ShortcutHint[] navigation = (PreviousButton.IsEnabled, NextButton.IsEnabled) switch
+        ShortcutHint[] navigation = (PreviousButton.IsEnabled && Chord(ShortcutAction.Previous).IsBound,
+            NextButton.IsEnabled && Chord(ShortcutAction.Next).IsBound) switch
         {
             (true, true) => [new($"{Chord(ShortcutAction.Previous).Label} / {Chord(ShortcutAction.Next).Label}", "翻页")],
             (true, false) => [Hint(ShortcutAction.Previous)],
@@ -123,6 +128,11 @@ public sealed partial class MainWindow
             return [Hint(ShortcutAction.UndoRegion), .. navigation];
         if (PageCanvas.Tool != PageTool.Browse)
             return [new("Esc", "返回浏览"), .. navigation];
+        if (selectedSentenceId is not null)
+            return session.IsDirty
+                ? [Hint(ShortcutAction.QuickConfirm), Hint(ShortcutAction.AssistReview), SaveShortcut, .. navigation]
+                : [Hint(ShortcutAction.QuickConfirm), Hint(ShortcutAction.AssistReview),
+                    Hint(ShortcutAction.DeleteSentence), .. navigation];
 
         return session.IsDirty
             ? [SaveShortcut, Hint(ShortcutAction.Lookup), .. navigation]
@@ -152,7 +162,13 @@ public sealed partial class MainWindow
             return;
 
         var content = new StackPanel { Spacing = 12 };
-        content.Children.Add(ShortcutSection("按键分配", ReaderShortcuts.Actions.Select(item => Hint(item.Id))));
+        foreach (string group in ReaderShortcuts.GroupOrder)
+        {
+            ShortcutHint[] items = [.. ReaderShortcuts.Actions.Where(item =>
+                ReaderShortcuts.Group(item.Id) == group && Chord(item.Id).IsBound).Select(item => Hint(item.Id))];
+            if (items.Length > 0)
+                content.Children.Add(ShortcutSection(group, items));
+        }
         content.Children.Add(ShortcutSection("编辑与关闭",
         [
             new("Enter", "跳转页码、识别选区、文本换行或查词"),

@@ -29,6 +29,8 @@ public sealed partial class MainWindow
     private TextBox? translationInput;
     private Button? sentenceConfirmButton;
     private Button? translationConfirmButton;
+    private Button? assistantReviewButton;
+    private Button? assistantTranslationButton;
     private bool refreshOutlineAfterEdit;
 
     private bool IsEditingSentence => sentenceInput?.IsKeyboardFocusWithin == true || translationInput?.IsKeyboardFocusWithin == true;
@@ -59,6 +61,7 @@ public sealed partial class MainWindow
         refreshOutlineAfterEdit = false;
         sentenceInput = translationInput = tagInput = null;
         sentenceConfirmButton = translationConfirmButton = null;
+        assistantReviewButton = assistantTranslationButton = null;
         var index = CurrentOutline();
         UpdateSentenceLayoutControls();
         RefreshOutlineFilters();

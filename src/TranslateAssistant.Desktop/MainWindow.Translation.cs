@@ -11,9 +11,11 @@ public sealed partial class MainWindow
     private void SetTranslationControls() =>
         ExportTranslationButton.IsEnabled = !busyWithFile && !closing && session?.HasConfirmedTranslations == true;
 
-    private async void ExportTranslationClicked(object? sender, RoutedEventArgs e)
+    private async void ExportTranslationClicked(object? sender, RoutedEventArgs e) => await ExportTranslation();
+
+    private async Task ExportTranslation()
     {
-        if (session is not DocumentSession document || busyWithFile || closing)
+        if (session is not DocumentSession document || busyWithFile || closing || IsSaving)
             return;
 
         busyWithFile = true;

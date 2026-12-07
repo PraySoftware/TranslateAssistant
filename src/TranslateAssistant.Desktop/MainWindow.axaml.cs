@@ -316,7 +316,9 @@ public sealed partial class MainWindow : Window
         SetControls();
     }
 
-    private async void FitClicked(object? sender, RoutedEventArgs e)
+    private async void FitClicked(object? sender, RoutedEventArgs e) => await FitPage();
+
+    private async Task FitPage()
     {
         if (session is not { } owner)
             return;
@@ -937,7 +939,9 @@ public sealed partial class MainWindow : Window
         Inspector.IsVisible = hasDocument && inspectorShown;
         Inspector.IsEnabled = editable;
         InspectorButton.IsEnabled = hasDocument;
-        ToolTip.SetTip(InspectorButton, inspectorShown ? "隐藏右侧栏" : "显示右侧栏");
+        string inspectorTip = inspectorShown ? "隐藏右侧栏" : "显示右侧栏";
+        ToolTip.SetTip(InspectorButton, Chord(ShortcutAction.ToggleInspector).IsBound
+            ? $"{inspectorTip} · {Chord(ShortcutAction.ToggleInspector).Label}" : inspectorTip);
         PageCanvas.IsEnabled = editable;
         EmptyState.IsVisible = !hasDocument;
         OpenFileButton.IsEnabled = ImportGitMenu.IsEnabled = !busyWithFile && !closing && !IsSaving;
@@ -1010,8 +1014,12 @@ public sealed partial class MainWindow : Window
         bool editing = e.Source is TextBox { IsReadOnly: false };
         foreach (var (action, _, _) in ReaderShortcuts.Actions)
         {
-            if (action == ShortcutAction.Confirm || !Chord(action).Matches(e) ||
-                editing && (!HasCommandModifier(e.KeyModifiers) || action == ShortcutAction.UndoRegion))
+            // While a text box has focus, only command chords may run; the sentence editors keep
+            // F2/F3 and the explicit confirm shortcut so review can start without leaving the field.
+            bool blockedWhileEditing = editing &&
+                (!HasCommandModifier(e.KeyModifiers) || action == ShortcutAction.UndoRegion) &&
+                action is not (ShortcutAction.AssistReview or ShortcutAction.AssistTranslation);
+            if (action == ShortcutAction.Confirm || blockedWhileEditing || !Chord(action).Matches(e))
                 continue;
             e.Handled = true;
             await RunShortcut(action);
@@ -1043,6 +1051,7 @@ public sealed partial class MainWindow : Window
             case ShortcutAction.Open: await PickFile(); return true;
             case ShortcutAction.Settings: await ShowSettings(); return true;
             case ShortcutAction.Help: await ShowShortcutHelp(); return true;
+            case ShortcutAction.Manual: ManualClicked(null, new RoutedEventArgs()); return true;
         }
         if (session is null)
             return false;
@@ -1064,6 +1073,25 @@ public sealed partial class MainWindow : Window
             case ShortcutAction.Sync: await ShowGitSync(); break;
             case ShortcutAction.Split: await ShowSplitSelectedSentence(); break;
             case ShortcutAction.Merge: BeginMergeSelectedSentence(); break;
+            case ShortcutAction.QuickConfirm: QuickConfirmSentence(); break;
+            case ShortcutAction.AssistReview: TriggerAssistantShortcut(review: true); break;
+            case ShortcutAction.AssistTranslation: TriggerAssistantShortcut(review: false); break;
+            case ShortcutAction.SelectContext: ToggleAssistantContextClicked(null, new RoutedEventArgs()); break;
+            case ShortcutAction.DeleteSentence: ToggleSelectedSentenceDeletion(); break;
+            case ShortcutAction.ReviewTag: ToggleSelectedReviewTag(); break;
+            case ShortcutAction.CopyOriginal: await CopySelectedOriginal(); break;
+            case ShortcutAction.ExportTranslation: await ExportTranslation(); break;
+            case ShortcutAction.ZoomIn: await ZoomBy(1.25); break;
+            case ShortcutAction.ZoomOut: await ZoomBy(.8); break;
+            case ShortcutAction.FitPage: await FitPage(); break;
+            case ShortcutAction.ToggleInspector: ToggleInspectorClicked(null, new RoutedEventArgs()); break;
+            case ShortcutAction.RecognizeDocument: await Recognize(null); break;
+            case ShortcutAction.ComparePage: await Recognize(null, currentPageOnly: true); break;
+            case ShortcutAction.UndoLayout: UndoLayoutClicked(null, new RoutedEventArgs()); break;
+            case ShortcutAction.PiAgent:
+                if (session is { } agentOwner)
+                    OpenPiAgent(agentOwner, null);
+                break;
             case ShortcutAction.UndoRegion:
                 if (PageCanvas.OcrSelections.Count == 0)
                     return UndoRegionOcr();

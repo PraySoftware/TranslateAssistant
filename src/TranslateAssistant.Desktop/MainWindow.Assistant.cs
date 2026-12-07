@@ -75,7 +75,12 @@ public sealed partial class MainWindow
             Content = review ? "辅助判断" : "辅助翻译", Classes = { "quiet", "outlineAssistant" },
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
         };
-        ToolTip.SetTip(button, review ? "用 DeepSeek 核对选区和两份 OCR 结果" : "用 DeepSeek 为选定原文提供译文候选");
+        ToolTip.SetTip(button, $"{(review ? "用 DeepSeek 核对选区和两份 OCR 结果" : "用 DeepSeek 为选定原文提供译文候选")} · " +
+            Chord(review ? ShortcutAction.AssistReview : ShortcutAction.AssistTranslation).Label);
+        if (review)
+            assistantReviewButton = button;
+        else
+            assistantTranslationButton = button;
         button.Click += async (_, _) =>
         {
             if (!ReferenceEquals(session, owner) || busyWithFile || closing)

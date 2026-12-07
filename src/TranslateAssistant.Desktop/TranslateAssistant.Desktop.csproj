@@ -10,6 +10,7 @@
     <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
     <ProjectReference Include="../TranslateAssistant.Core/TranslateAssistant.Core.csproj" />
+    <InternalsVisibleTo Include="TranslateAssistant.Tests" />
     <AvaloniaResource Include="Assets/Fonts/*.ttf;Assets/Fonts/*.otf" />
     <AvaloniaResource Include="Assets/AppIcon.png" />
     <AvaloniaResource Include="Assets/Manual/*" />

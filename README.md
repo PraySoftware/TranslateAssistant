@@ -36,7 +36,7 @@ Windows 在准备 OCR 前可以选择存放目录，例如 `D:\TranslateAssistan
 
 中、日、英使用 PaddleOCR 的 PP-OCRv5 服务器档模型。韩文复用服务器档文字检测器和同一 Python 环境，使用约 14 MB 的韩文专用识别模型。韩文文档可在「设置 → OCR 识别语言」选择「韩文」，再点「比对本页」用 PaddleOCR 和 Surya 重新比对已有结果。整份识别和框选同样运行两个引擎。[PP-OCRv5 模型说明](https://www.paddleocr.ai/latest/en/version3.x/pipeline_usage/OCR.html) · [韩文识别模型](https://huggingface.co/PaddlePaddle/korean_PP-OCRv5_mobile_rec)
 
-底栏会根据当前工具和输入焦点显示快捷键，点击底栏「快捷键」可查看和修改按键。默认 V、R、D、T、P 用于切换浏览、框选 OCR、框选查词、文本批注和画笔。Page Up 和 Page Down 用于翻页。编辑原文或译文时，默认 Ctrl+Enter（macOS 上为 Command+Enter）确认当前字段，Enter 插入换行。
+底栏会根据当前工具和输入焦点显示快捷键，点击底栏「快捷键」可查看和修改按键。默认 V、R、D、T、P 用于切换浏览、框选 OCR、框选查词、文本批注和画笔。Page Up 和 Page Down 用于翻页。编辑原文或译文时，默认 Ctrl+Enter（macOS 上为 Command+Enter）确认当前字段，Enter 插入换行。合并（Shift+S）、拆分（S）、辅助判断（F2）、辅助翻译（F3）、快速确认（E）、选择上下文（C）、删除条目（X）等句子操作使用单手按键；整份识别、比对本页、导出译文等也有默认按键。放大、缩小、适应窗口、侧栏等默认不占用按键，可以在设置中绑定；所有动作都能改键、清除或还原。
 
 ## 设置
 

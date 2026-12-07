@@ -56,11 +56,11 @@ public sealed partial class MainWindow
     {
         var menu = new ContextMenu();
         menu.Items.Add(MenuAction("定位并编辑", () => NavigateSentence(entry, entry.Page, expand: true)));
-        menu.Items.Add(MenuAction("复制原文", async () =>
+        menu.Items.Add(WithShortcut(MenuAction("复制原文", async () =>
         {
             if (Clipboard is { } clipboard)
                 await clipboard.SetTextAsync(owner.GetSentenceEdit(entry)?.OriginalText ?? entry.Text);
-        }));
+        }), ShortcutAction.CopyOriginal));
         menu.Items.Add(MenuAction(assistantContextIds.Contains(entry.Id) ? "移出 AI 上下文" : "加入 AI 上下文", () =>
         {
             ToggleAssistantContext(entry);
@@ -72,12 +72,12 @@ public sealed partial class MainWindow
             return Task.CompletedTask;
         }));
         menu.Items.Add(new Separator());
-        menu.Items.Add(MenuAction("拆分句子…", async () =>
+        menu.Items.Add(WithShortcut(MenuAction("拆分句子…", async () =>
         {
             SelectSentence(entry, expand: true);
             await ShowSplitSelectedSentence();
-        }, CanEditLayout && !selectingSentenceMerge));
-        menu.Items.Add(MenuAction(selectingSentenceMerge ? "加入或移出合并选区" : "从此句开始合并", () =>
+        }, CanEditLayout && !selectingSentenceMerge), ShortcutAction.Split));
+        menu.Items.Add(WithShortcut(MenuAction(selectingSentenceMerge ? "加入或移出合并选区" : "从此句开始合并", () =>
         {
             if (selectingSentenceMerge)
                 ToggleMergeSentence(entry);
@@ -87,20 +87,28 @@ public sealed partial class MainWindow
                 BeginMergeSelectedSentence();
             }
             return Task.CompletedTask;
-        }, CanEditLayout));
+        }, CanEditLayout), ShortcutAction.Merge));
         bool marked = owner.GetSentenceEdit(entry)?.Tags?.Contains(ReviewTag, StringComparer.OrdinalIgnoreCase) == true;
         menu.Items.Add(new Separator());
-        menu.Items.Add(MenuAction(marked ? "取消待复查" : "标为待复查", () =>
+        menu.Items.Add(WithShortcut(MenuAction(marked ? "取消待复查" : "标为待复查", () =>
         {
             ToggleReviewTag(owner, entry);
             return Task.CompletedTask;
-        }));
-        menu.Items.Add(MenuAction("删除条目", () =>
+        }), ShortcutAction.ReviewTag));
+        menu.Items.Add(WithShortcut(MenuAction("删除条目", () =>
         {
             SetOutlineDeletion(owner, entry, deleted: true);
             return Task.CompletedTask;
-        }, CanEditLayout));
+        }, CanEditLayout), ShortcutAction.DeleteSentence));
         return menu;
+    }
+
+    private MenuItem WithShortcut(MenuItem item, ShortcutAction action)
+    {
+        ReaderChord chord = Chord(action);
+        if (chord.IsBound)
+            item.InputGesture = new KeyGesture(chord.Key, chord.Modifiers);
+        return item;
     }
 
     private static MenuItem MenuAction(string title, Func<Task> action, bool enabled = true)

@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.Media;
 
 namespace TranslateAssistant.Desktop;
 
@@ -18,40 +19,54 @@ public sealed partial class SettingsWindow
         editedShortcuts.Clear();
         ShortcutEditor.Children.Clear();
         ShortcutError.Text = "";
-        foreach (var (action, label, _) in ReaderShortcuts.Actions)
+        foreach (string group in ReaderShortcuts.GroupOrder)
         {
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,112,Auto"), ColumnSpacing = 6 };
-            row.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
-            var input = new TextBox { Classes = { "outlineInput" }, IsReadOnly = true,
-                Text = ReaderShortcuts.Get(action, values).Label, Padding = new Thickness(7, 4) };
-            if (values.TryGetValue(action.ToString(), out string? value) && ReaderChord.TryDecode(value, out _))
-                editedShortcuts[action.ToString()] = value;
-            AutomationProperties.SetName(input, $"按键设置{label}");
-            ToolTip.SetTip(input, "聚焦后按下组合键");
-            Grid.SetColumn(input, 1);
-            row.Children.Add(input);
-            input.AddHandler(KeyDownEvent, (_, args) =>
+            var actions = ReaderShortcuts.Actions.Where(item => ReaderShortcuts.Group(item.Id) == group).ToArray();
+            if (actions.Length == 0)
+                continue;
+            ShortcutEditor.Children.Add(new TextBlock
             {
-                if (args.Key is Key.Tab or Key.Escape)
-                    return;
-                args.Handled = true;
-                var chord = new ReaderChord(args.Key, args.KeyModifiers);
-                if (chord.CanAssign())
-                    Update(chord);
-            }, RoutingStrategies.Tunnel);
-            var reset = new Button { Classes = { "quiet" }, Content = "还原", Padding = new Thickness(5, 4) };
-            reset.Click += (_, _) => Update(ReaderShortcuts.Actions.First(item => item.Id == action).Default);
-            Grid.SetColumn(reset, 2);
-            row.Children.Add(reset);
-            ShortcutEditor.Children.Add(row);
+                Text = group, FontWeight = FontWeight.SemiBold, FontSize = 12, Margin = new Thickness(0, 8, 0, 2)
+            });
+            foreach (var (action, label, _) in actions)
+            {
+                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,112,Auto"), ColumnSpacing = 6 };
+                row.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
+                var input = new TextBox { Classes = { "outlineInput" }, IsReadOnly = true,
+                    Text = ReaderShortcuts.Get(action, values).Label, Padding = new Thickness(7, 4) };
+                if (values.TryGetValue(action.ToString(), out string? value) && ReaderChord.TryDecode(value, out _))
+                    editedShortcuts[action.ToString()] = value;
+                AutomationProperties.SetName(input, $"按键设置{label}");
+                ToolTip.SetTip(input, "聚焦后按下组合键");
+                Grid.SetColumn(input, 1);
+                row.Children.Add(input);
+                input.AddHandler(KeyDownEvent, (_, args) =>
+                {
+                    if (args.Key is Key.Tab or Key.Escape)
+                        return;
+                    args.Handled = true;
+                    var chord = new ReaderChord(args.Key, args.KeyModifiers);
+                    if (chord.CanAssign())
+                        Update(chord);
+                }, RoutingStrategies.Tunnel);
+                var clear = new Button { Classes = { "quiet" }, Content = "清除", Padding = new Thickness(5, 4) };
+                clear.Click += (_, _) => Update(ReaderChord.None);
+                var reset = new Button { Classes = { "quiet" }, Content = "还原", Padding = new Thickness(5, 4) };
+                reset.Click += (_, _) => Update(ReaderShortcuts.Actions.First(item => item.Id == action).Default);
+                var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, Children = { clear, reset } };
+                Grid.SetColumn(buttons, 2);
+                row.Children.Add(buttons);
+                ShortcutEditor.Children.Add(row);
 
-            void Update(ReaderChord chord)
-            {
-                editedShortcuts[action.ToString()] = chord.Encode();
-                input.Text = chord.Label;
-                ValidateShortcutSettings();
+                void Update(ReaderChord chord)
+                {
+                    editedShortcuts[action.ToString()] = chord.Encode();
+                    input.Text = chord.Label;
+                    ValidateShortcutSettings();
+                }
             }
         }
+        ValidateShortcutSettings();
     }
 
     private Dictionary<string, string> ReadShortcutSettings() => ReaderShortcuts.Actions
@@ -60,9 +75,13 @@ public sealed partial class SettingsWindow
 
     private bool ValidateShortcutSettings()
     {
-        var conflict = ReaderShortcuts.Actions.GroupBy(item => ReaderShortcuts.Get(item.Id, editedShortcuts))
+        var conflict = ReaderShortcuts.Actions
+            .Select(item => (Item: item, Chord: ReaderShortcuts.Get(item.Id, editedShortcuts)))
+            .Where(pair => pair.Chord.IsBound)
+            .GroupBy(pair => pair.Chord)
             .FirstOrDefault(group => group.Count() > 1);
-        ShortcutError.Text = conflict is null ? "" : $"{conflict.Key.Label} 同时用于 {string.Join("、", conflict.Select(item => item.Label))}";
+        ShortcutError.Text = conflict is null ? "" :
+            $"{conflict.Key.Label} 同时用于 {string.Join("、", conflict.Select(pair => pair.Item.Label))}";
         if (conflict is not null)
             ShortcutError.BringIntoView();
         return conflict is null;

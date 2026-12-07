@@ -17,6 +17,8 @@ public sealed class OcrRuntimeInstaller
     private readonly string dataDirectory;
     private readonly HttpClient http;
     private readonly OcrStorage? storage;
+    private readonly object pythonGate = new();
+    private Task<string>? pythonPreparation;
 
     public OcrDiagnosticLog? Diagnostics { get; set; }
 
@@ -94,17 +96,7 @@ public sealed class OcrRuntimeInstaller
             return installed;
 
         var tool = new OcrRuntimeUv(root, asset, http, storage, Diagnostics, name);
-        string basePython;
-        await using (await AcquireLockAsync(Path.Combine(root, "python.lock"), token).ConfigureAwait(false))
-        {
-            await tool.EnsureAsync(progress, token).ConfigureAwait(false);
-            Report("正在准备 Python 3.12…");
-            await tool.RunAsync(["python", "install", PythonVersion, "--no-bin", "--no-registry"], token).ConfigureAwait(false);
-            basePython = (await tool.RunAsync(["python", "find", PythonVersion, "--managed-python", "--no-project",
-                "--no-python-downloads"], token).ConfigureAwait(false)).Trim();
-            if (!Path.IsPathFullyQualified(basePython) || !File.Exists(basePython))
-                throw new IOException("无法找到已安装的 Python 3.12 解释器。");
-        }
+        string basePython = await EnsurePythonAsync(root, tool, name, progress, token).ConfigureAwait(false);
 
         // Venvs contain absolute paths. Build each attempt in its final location and publish only its receipt.
         string directoryName = $"{environmentKey}-{Guid.NewGuid():N}";
@@ -158,6 +150,101 @@ public sealed class OcrRuntimeInstaller
             var existingPython = VenvPython(existingDirectory);
             return File.Exists(existingPython) && File.Exists(Path.Combine(existingDirectory, "pyvenv.cfg")) ? existingPython : null;
         }
+    }
+
+    private Task<string> EnsurePythonAsync(string root, OcrRuntimeUv tool, string name, IProgress<string>? progress,
+        CancellationToken token)
+    {
+        Task<string> preparation;
+        lock (pythonGate)
+            preparation = pythonPreparation ??= PreparePythonAsync(root, tool, name, progress, token);
+        return ObserveAsync(preparation);
+    }
+
+    // A failed or canceled preparation must be retryable from the same installer instance.
+    private async Task<string> ObserveAsync(Task<string> preparation)
+    {
+        try
+        {
+            return await preparation.ConfigureAwait(false);
+        }
+        catch
+        {
+            lock (pythonGate)
+            {
+                if (ReferenceEquals(pythonPreparation, preparation))
+                    pythonPreparation = null;
+            }
+            throw;
+        }
+    }
+
+    // Paddle and Surya share one managed Python. Installing it twice in parallel used to let the
+    // second uv process re-link the Python alias while the other engine ran pip against it, which
+    // surfaced as a missing stdlib module. Prepare it once, verify it, and let the two venvs build.
+    private async Task<string> PreparePythonAsync(string root, OcrRuntimeUv tool, string name,
+        IProgress<string>? progress, CancellationToken token)
+    {
+        await using (await AcquireLockAsync(Path.Combine(root, "python.lock"), token).ConfigureAwait(false))
+        {
+            await tool.EnsureAsync(progress, token).ConfigureAwait(false);
+            Diagnostics?.Write($"{name} installer", "正在准备 Python 3.12…");
+            progress?.Report("正在准备 Python 3.12…");
+            await tool.RunAsync(["python", "install", PythonVersion, "--no-bin", "--no-registry"], token).ConfigureAwait(false);
+            string basePython = await FindPythonAsync(tool, token).ConfigureAwait(false);
+            if (!await RunsAsync(basePython, token).ConfigureAwait(false))
+            {
+                // An earlier interrupted install can leave a partially extracted runtime behind.
+                Diagnostics?.Write($"{name} installer", "managed Python is incomplete; reinstalling");
+                progress?.Report("正在修复 Python 3.12…");
+                await tool.RunAsync(["python", "install", PythonVersion, "--reinstall", "--no-bin", "--no-registry"],
+                    token).ConfigureAwait(false);
+                basePython = await FindPythonAsync(tool, token).ConfigureAwait(false);
+                if (!await RunsAsync(basePython, token).ConfigureAwait(false))
+                    throw new IOException("已安装的 Python 3.12 运行环境不完整，请删除 OCR 数据目录中的 python 文件夹后重试。");
+            }
+            return basePython;
+        }
+    }
+
+    private static async Task<string> FindPythonAsync(OcrRuntimeUv tool, CancellationToken token)
+    {
+        string basePython = (await tool.RunAsync(["python", "find", PythonVersion, "--managed-python", "--no-project",
+            "--no-python-downloads"], token).ConfigureAwait(false)).Trim();
+        if (!Path.IsPathFullyQualified(basePython) || !File.Exists(basePython))
+            throw new IOException("无法找到已安装的 Python 3.12 解释器。");
+        return basePython;
+    }
+
+    private static async Task<bool> RunsAsync(string python, CancellationToken token)
+    {
+        var start = new ProcessStartInfo(python)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        start.ArgumentList.Add("-c");
+        start.ArgumentList.Add("import json, collections");
+        foreach (string key in new[] { "PYTHONHOME", "PYTHONPATH", "VIRTUAL_ENV" })
+            start.Environment.Remove(key);
+        using var process = Process.Start(start);
+        if (process is null)
+            return false;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(30));
+        try
+        {
+            await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            try { process.Kill(entireProcessTree: true); }
+            catch (InvalidOperationException) { }
+            return false;
+        }
+        return process.ExitCode == 0;
     }
 
     private static string DefaultDataDirectory()

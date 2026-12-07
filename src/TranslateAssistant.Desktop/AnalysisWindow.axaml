@@ -344,7 +344,7 @@
                 <TextBlock Name="SyntaxMessage" Foreground="{DynamicResource ReaderMuted}" FontSize="12"
                            TextWrapping="Wrap" Margin="0,0,0,6" />
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
-                  <TreeView Name="SyntaxTree" Background="Transparent" SelectionChanged="TreeSelectionChanged" />
+                  <Canvas Name="SyntaxCanvas" MinHeight="180" />
                 </ScrollViewer>
               </Grid>
             </TabItem>

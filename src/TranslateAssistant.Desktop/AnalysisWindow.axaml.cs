@@ -229,15 +229,6 @@ public sealed partial class AnalysisWindow : Window
         StatusText.Text = $"目标语言已改为{SelectedTargetLanguage.DisplayName()}，点击「重新分析」。";
     }
 
-    private void TreeSelectionChanged(object? sender, SelectionChangedEventArgs e)
-    {
-        if (SyntaxTree is null || suppressSelection ||
-            SyntaxTree.SelectedItem is not TreeViewItem { Tag: AnalysisConstituent constituent } ||
-            constituent.Id == selectedConstituentId)
-            return;
-        SelectConstituent(constituent);
-    }
-
     private async Task AnalyzeAsync()
     {
         if (closed || job is not null)
@@ -601,6 +592,19 @@ public sealed partial class AnalysisWindow : Window
         MorphologyList.Children.Clear();
         if (document is null)
             return;
+        var legend = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 4, LineSpacing = 4 };
+        legend.Children.Add(new TextBlock
+        {
+            Text = "颜色 = 词性", FontSize = 10, Classes = { "analysisMuted" },
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0)
+        });
+        foreach ((string label, string upos) in new[]
+                 {
+                     ("名词", "NOUN"), ("动词", "VERB"), ("形容词", "ADJ"), ("副词", "ADV"),
+                     ("代词", "PRON"), ("介词/助词", "ADP"), ("连词", "CCONJ"), ("标点", "PUNCT")
+                 })
+            legend.Children.Add(TagLabel(label, PosClass(upos)));
+        MorphologyList.Children.Add(legend);
         foreach (AnalysisToken token in document.Tokens)
         {
             var content = new StackPanel { Spacing = 5 };
@@ -646,51 +650,117 @@ public sealed partial class AnalysisWindow : Window
 
     private void RenderTree()
     {
-        suppressSelection = true;
-        SyntaxTree.Items.Clear();
+        SyntaxCanvas.Children.Clear();
         AnalysisConstituent[] constituents = ActiveConstituents;
         if (constituents.Length == 0)
         {
-            SyntaxTree.IsVisible = false;
+            SyntaxCanvas.IsVisible = false;
             SyntaxMessage.Text = document is null ? "" : "模型没有给出可靠的成分树；可以查看词法视图。";
-            suppressSelection = false;
             return;
         }
 
         var byId = constituents.ToDictionary(item => item.Id, StringComparer.Ordinal);
         var childIds = constituents.SelectMany(item => item.ChildIds).ToHashSet(StringComparer.Ordinal);
         var roots = constituents.Where(item => !childIds.Contains(item.Id)).ToArray();
-        foreach (AnalysisConstituent root in roots)
-            SyntaxTree.Items.Add(BuildNode(root));
+        const double nodeWidth = 190;
+        const double nodeHeight = 64;
+        const double horizontalGap = 18;
+        const double verticalGap = 56;
+        var positions = new Dictionary<string, (double X, double Y)>(StringComparer.Ordinal);
+        double cursor = 0;
+        double maxDepth = 0;
 
-        SyntaxTree.IsVisible = true;
+        (double Left, double Right) Place(AnalysisConstituent node, int depth)
+        {
+            maxDepth = Math.Max(maxDepth, depth);
+            double x;
+            if (node.ChildIds.Length == 0)
+            {
+                x = cursor;
+                cursor += nodeWidth + horizontalGap;
+            }
+            else
+            {
+                var spans = new List<(double Left, double Right)>();
+                foreach (string childId in node.ChildIds)
+                    if (byId.TryGetValue(childId, out AnalysisConstituent? child))
+                        spans.Add(Place(child, depth + 1));
+                x = spans.Count == 0
+                    ? cursor
+                    : ((spans.Min(item => item.Left) + spans.Max(item => item.Right)) / 2) - (nodeWidth / 2);
+            }
+            positions[node.Id] = (x, depth * (nodeHeight + verticalGap));
+            return (x, x + nodeWidth);
+        }
+
+        foreach (AnalysisConstituent root in roots)
+        {
+            Place(root, 0);
+            cursor += horizontalGap * 2;
+        }
+        if (positions.Count == 0)
+        {
+            SyntaxCanvas.IsVisible = false;
+            return;
+        }
+
+        foreach (AnalysisConstituent parent in constituents)
+        {
+            if (!positions.TryGetValue(parent.Id, out var parentPoint))
+                continue;
+            foreach (string childId in parent.ChildIds)
+            {
+                if (!byId.TryGetValue(childId, out AnalysisConstituent? child) ||
+                    !positions.TryGetValue(child.Id, out var childPoint))
+                    continue;
+                SyntaxCanvas.Children.Add(new Avalonia.Controls.Shapes.Line
+                {
+                    StartPoint = new Point(parentPoint.X + (nodeWidth / 2), parentPoint.Y + nodeHeight),
+                    EndPoint = new Point(childPoint.X + (nodeWidth / 2), childPoint.Y),
+                    Stroke = App.Brush("ReaderDivider"),
+                    StrokeThickness = 1.5
+                });
+            }
+        }
+
+        foreach (AnalysisConstituent constituent in constituents)
+        {
+            if (!positions.TryGetValue(constituent.Id, out var point))
+                continue;
+            var content = new StackPanel { Spacing = 2 };
+            content.Children.Add(new TextBlock
+            {
+                Text = $"{constituent.Category} · {constituent.Function}", FontWeight = FontWeight.SemiBold,
+                FontSize = 12, TextWrapping = TextWrapping.Wrap
+            });
+            content.Children.Add(new TextBlock
+            {
+                Text = Snippet(constituent.TokenIds), FontSize = 10, TextWrapping = TextWrapping.NoWrap,
+                TextTrimming = TextTrimming.CharacterEllipsis, Classes = { "analysisMuted" }
+            });
+            var card = BuildCard(content, constituent.Id == selectedConstituentId);
+            card.Width = nodeWidth;
+            card.Height = nodeHeight;
+            card.Padding = new Thickness(8, 6);
+            Canvas.SetLeft(card, point.X);
+            Canvas.SetTop(card, point.Y);
+            card.PointerPressed += (_, e) =>
+            {
+                SelectConstituent(constituent);
+                e.Handled = true;
+            };
+            SyntaxCanvas.Children.Add(card);
+        }
+
+        SyntaxCanvas.Width = Math.Max(SyntaxCanvas.Bounds.Width, cursor + 20);
+        SyntaxCanvas.Height = (maxDepth + 1) * (nodeHeight + verticalGap) + 20;
+        SyntaxCanvas.IsVisible = true;
         string[] warnings = document?.Diagnostics.Where(item => item.Code == "syntax_coverage")
             .Select(item => item.Message).ToArray() ?? [];
-        SyntaxMessage.Text = showingAlternative && alternativeTree is not null
+        SyntaxMessage.Text = (showingAlternative && alternativeTree is not null
             ? $"备选树：{alternativeTree.Label}"
-            : warnings.Length == 0 ? "" : string.Join(" ", warnings);
-        if (selectedConstituentId is not null && FindNode(SyntaxTree.Items, selectedConstituentId) is { } selected)
-            SyntaxTree.SelectedItem = selected;
-        suppressSelection = false;
-
-        TreeViewItem BuildNode(AnalysisConstituent constituent)
-        {
-            var header = new StackPanel { Spacing = 2 };
-            header.Children.Add(new TextBlock
-            {
-                Text = $"{constituent.Category} · {constituent.Function}", FontWeight = FontWeight.SemiBold
-            });
-            header.Children.Add(new TextBlock
-            {
-                Text = Snippet(constituent.TokenIds), FontSize = 11, TextWrapping = TextWrapping.Wrap,
-                Classes = { "analysisMuted" }
-            });
-            var item = new TreeViewItem { Header = header, Tag = constituent, IsExpanded = true };
-            foreach (string childId in constituent.ChildIds)
-                if (byId.TryGetValue(childId, out AnalysisConstituent? child))
-                    item.Items.Add(BuildNode(child));
-            return item;
-        }
+            : warnings.Length == 0 ? "" : string.Join(" ", warnings)) +
+            (cursor > 760 ? "  树较宽，可横向滚动查看完整结构。" : "");
     }
 
     private void RenderDependencies()
@@ -1057,12 +1127,7 @@ public sealed partial class AnalysisWindow : Window
         RenderSemantics();
         RenderRhetoric();
         RenderAlignment();
-        suppressSelection = true;
-        if (selectedConstituentId is null)
-            SyntaxTree.SelectedItem = null;
-        else if (FindNode(SyntaxTree.Items, selectedConstituentId) is { } item)
-            SyntaxTree.SelectedItem = item;
-        suppressSelection = false;
+        RenderTree();
     }
 
     private void RenderInspector()
@@ -1116,8 +1181,7 @@ public sealed partial class AnalysisWindow : Window
                     e.Handled = true;
                 };
             }
-            AddSection("阶段状态");
-            AddMuted(FormatStages(document));
+            AddExpander("阶段状态", FormatStages(document), false);
             return;
         }
         if (selectedConstituentId is { } constituentId &&
@@ -1260,7 +1324,9 @@ public sealed partial class AnalysisWindow : Window
             {
                 AnalysisDictionaryStatus.Unsupported => "当前没有可用的词典，只能查看 AI 推断。",
                 AnalysisDictionaryStatus.Error => "词典查询失败，可以重新分析。",
-                AnalysisDictionaryStatus.NotFound => "词典未命中这一词块。",
+                AnalysisDictionaryStatus.NotFound => "当前词块没有词典候选；全句也没有命中词典义项。",
+                _ when document.DictionaryCandidates.Length > 0 =>
+                    $"当前词块没有词典候选；全句有 {document.DictionaryCandidates.Length} 条候选，可能属于其他词块。",
                 _ => "没有词典候选。"
             });
         }
@@ -1427,7 +1493,7 @@ public sealed partial class AnalysisWindow : Window
 
         if (document.Alternatives.Length > 0)
         {
-            AddSection("其他解析");
+            var alternatives = new StackPanel { Spacing = 6 };
             foreach (AnalysisAlternative alternative in document.Alternatives)
             {
                 bool alternativeSelected = alternative.Id == selectedAlternativeId;
@@ -1458,21 +1524,53 @@ public sealed partial class AnalysisWindow : Window
                     e.Handled = true;
                 };
                 content.Children.Add(choose);
-                AddCard(content, alternativeSelected);
+                alternatives.Children.Add(BuildCard(content, alternativeSelected));
             }
+            Inspector.Children.Add(new Expander
+            {
+                Header = $"其他解析（{document.Alternatives.Length}）",
+                Content = alternatives,
+                IsExpanded = false,
+                Margin = new Thickness(0, 4, 0, 0)
+            });
         }
 
         AnalysisDiagnostic[] lockConflicts = [.. document.Diagnostics
             .Where(item => item.Code == "lock_conflict")];
         if (lockConflicts.Length > 0)
         {
-            AddSection("锁定冲突");
+            var conflicts = new StackPanel { Spacing = 4 };
             foreach (AnalysisDiagnostic conflict in lockConflicts)
-                AddMuted(conflict.Message);
+                conflicts.Children.Add(new TextBlock
+                {
+                    Text = conflict.Message, TextWrapping = TextWrapping.Wrap, FontSize = 12,
+                    Classes = { "analysisMuted" }
+                });
+            Inspector.Children.Add(new Expander
+            {
+                Header = $"锁定冲突（{lockConflicts.Length}）",
+                Content = conflicts,
+                IsExpanded = true,
+                Margin = new Thickness(0, 4, 0, 0)
+            });
         }
 
-        AddSection("阶段状态");
-        AddMuted(FormatStages(document));
+        AddExpander("阶段状态", FormatStages(document), true);
+    }
+
+    private void AddExpander(string title, string text, bool expanded)
+    {
+        Inspector.Children.Add(new Expander
+        {
+            Header = title,
+            IsExpanded = expanded,
+            Margin = new Thickness(0, 4, 0, 0),
+            Content = new TextBlock
+            {
+                Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 11, Classes = { "analysisMuted" },
+                Margin = new Thickness(0, 4, 0, 2)
+            }
+        });
     }
 
     private void AddSection(string text) =>
@@ -1674,20 +1772,6 @@ public sealed partial class AnalysisWindow : Window
         return text.Length <= 80 ? text : text[..80] + "…";
     }
 
-    private static TreeViewItem? FindNode(IEnumerable<object?> items, string constituentId)
-    {
-        foreach (object? item in items)
-        {
-            if (item is not TreeViewItem node)
-                continue;
-            if (node.Tag is AnalysisConstituent constituent && constituent.Id == constituentId)
-                return node;
-            if (FindNode(node.Items, constituentId) is { } child)
-                return child;
-        }
-        return null;
-    }
-
     private static string[] Context(AgentProjectSnapshot snapshot, int index, int direction)
     {
         var lines = new List<string>();
@@ -1712,7 +1796,7 @@ public sealed partial class AnalysisWindow : Window
         $"语义 {AnalysisStatusLabels.StatusLabel(document.StageStatus[AnalysisStage.Semantics])} · " +
         $"修辞 {AnalysisStatusLabels.StatusLabel(document.StageStatus[AnalysisStage.Rhetoric])} · " +
         $"对齐 {AnalysisStatusLabels.StatusLabel(document.StageStatus[AnalysisStage.Alignment])} · " +
-        $"词典 {AnalysisStatusLabels.DictionaryLabel(document.DictionaryStatus)}";
+        $"词典(全句) {AnalysisStatusLabels.DictionaryLabel(document.DictionaryStatus)}";
 }
 
 internal static class AnalysisStatusLabels

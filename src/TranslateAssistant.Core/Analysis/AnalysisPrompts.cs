@@ -2,7 +2,7 @@ namespace TranslateAssistant.Core.Analysis;
 
 public static class AnalysisPrompts
 {
-    public const string Version = "ila-p1-3";
+    public const string Version = "ila-p1-4";
 
     public const string System = """
         你是辅助专业译者的四语语言分析器，支持中文（zh）、日文（ja）、英文（en）、韩文（ko）。
@@ -56,6 +56,8 @@ public static class AnalysisPrompts
         - 省略或推断的参与者必须 implicit=true 且 tokenIds 为空；不要为它伪造原文位置。
         - 语义角色不等于主语/宾语；区分施事、受事、经历者、方向、否定、指代等。
         - 修辞必须有原文证据；没有发现时返回空数组。不要猜测作者心理。
+        - 引用原文证据时必须逐字复制 token surface，不要改写成近形词或同义词；如果描述和原文用词不同，解释里要明确区分。
+        - 语义角色必须同时有形态、助词或句法证据；只有语义猜测时降低置信度，不要强行分配角色。
         """;
     public const string Alignment = """
         阶段：原文与译文对齐。
@@ -79,6 +81,7 @@ public static class AnalysisPrompts
         - 每个 childId 只能出现在一个父节点的 childIds 中，不要共享子节点。
         - 依存关系覆盖全部词块：只有一个根，每个非根词块恰好一个 head；headId/dependentId 不能相同，不能成环。
         - 从句、省略、共享成分不确定时，用 alternatives 说明，不要伪造原文没有的成分。
+        - 只有显性并列标记、共同主语或明确的平行结构才能标为并列；两个独立句不要强行标并列，无法确定时保留为独立分句。
         - 根节点要覆盖全部或尽可能多的词块；无法确定时返回空数组或部分树，并在 description 中说明，不要伪造完整句法树。
         - category 可用 S、NP、VP、PP、Clause、PartClause 等；function 用主语、谓语、修饰、同位、补充等可读标签。
         - 不要把成分树当作依存图；不要编造原文没有的省略成分。

@@ -200,8 +200,12 @@ class Worker:
             if end <= start:
                 continue
             surface = text[start:end]
-            first = group[0]
-            token_index = len(tokens)
+            content = next((item for item in group
+                            if not item.tag.startswith(("J", "E", "S"))), group[0])
+            content_tag = content.tag.split("-", 1)[0]
+            lemma = content.form
+            if content_tag in ("VV", "VA", "VX", "VCP", "VCN", "XSV", "XSA") and not lemma.endswith("다"):
+                lemma += "다"
             morphemes = []
             for item in group:
                 morphemes.append({
@@ -213,8 +217,8 @@ class Worker:
                 })
             tokens.append({
                 "surface": surface,
-                "lemma": first.form,
-                "upos": ko_upos(first.tag),
+                "lemma": lemma,
+                "upos": ko_upos(content.tag),
                 "xpos": "+".join(item.tag for item in group),
                 "start": _utf16(text, start),
                 "end": _utf16(text, end),

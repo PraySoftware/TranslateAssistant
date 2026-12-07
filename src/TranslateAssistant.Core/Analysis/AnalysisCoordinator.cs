@@ -84,6 +84,7 @@ public sealed class AnalysisCoordinator(
             progress?.Report(new(AnalysisStage.Morphology, "正在分词…"));
             AnalysisTokenizationResult tokenization;
             AnalysisMorpheme[] localMorphemes = [];
+            Dictionary<string, string>? localLemmas = null;
             bool localSegmentation = false;
             if (cjkNlp is not null && request.Language is AnalysisLanguage.Chinese or AnalysisLanguage.Japanese
                 or AnalysisLanguage.Korean)
@@ -99,6 +100,8 @@ public sealed class AnalysisCoordinator(
                     {
                         tokenization = new(local.Tokens, false, null);
                         localMorphemes = local.Morphemes;
+                        localLemmas = local.Tokens.ToDictionary(item => item.Id, item => item.Lemma,
+                            StringComparer.Ordinal);
                         localSegmentation = true;
                         diagnostics.Add(new("local_nlp", AnalysisDiagnosticSeverity.Info, [],
                             "本地 CJK 分词：" + local.Version + "。"));
@@ -176,6 +179,9 @@ public sealed class AnalysisCoordinator(
                         request.SourceText, request.ContextBefore, request.ContextAfter, "zh", tokens, candidates),
                         token).ConfigureAwait(false);
                     (tokens, morphemes, groups, units) = ValidateDisambiguation(result, tokens, candidates);
+                    if (localLemmas is not null)
+                        tokens = [.. tokens.Select(item => localLemmas.TryGetValue(item.Id, out string? lemma)
+                            ? item with { Lemma = lemma } : item)];
                     if (morphemes.Length == 0)
                         morphemes = localMorphemes;
                     stages[AnalysisStage.Morphology] = tokenization.UsedFallback
@@ -195,6 +201,9 @@ public sealed class AnalysisCoordinator(
                         "词义阶段未完成：" + error.Message));
                 }
             }
+
+            if (localSegmentation)
+                units = AugmentLocalUnits(tokens, units, candidates);
 
             units = ApplyLocks(units, candidates, request.LockedSenses, tokens, diagnostics);
 
@@ -757,6 +766,62 @@ public sealed class AnalysisCoordinator(
             string[] evidence = [.. (proposal.EvidenceTokenIds ?? [])
                 .Where(tokenIds.Contains).Distinct(StringComparer.Ordinal)];
             result.Add(new AnalysisAlternative(id, evidence, proposal.Description, proposal.TranslationImpact ?? ""));
+        }
+        return [.. result];
+    }
+
+    private static AnalysisLexicalUnit[] AugmentLocalUnits(AnalysisToken[] tokens,
+        AnalysisLexicalUnit[] units, AnalysisDictionaryCandidate[] candidates)
+    {
+        var covered = units.SelectMany(unit => unit.TokenIds).ToHashSet(StringComparer.Ordinal);
+        var result = units.ToList();
+        for (int index = 0; index < result.Count; index++)
+        {
+            AnalysisLexicalUnit unit = result[index];
+            if (!string.IsNullOrWhiteSpace(unit.ContextualMeaning) && unit.SelectedSenseIds.Length > 0)
+                continue;
+            AnalysisDictionaryCandidate? candidate = unit.TokenIds
+                .SelectMany(tokenId => candidates.Where(item => item.TokenIds.Contains(tokenId, StringComparer.Ordinal)))
+                .FirstOrDefault();
+            if (candidate is not null)
+            {
+                result[index] = unit with
+                {
+                    ContextualMeaning = string.IsNullOrWhiteSpace(unit.ContextualMeaning)
+                        ? candidate.Gloss : unit.ContextualMeaning,
+                    SelectedSenseIds = unit.SelectedSenseIds.Length > 0
+                        ? unit.SelectedSenseIds : [candidate.SenseId],
+                    State = AnalysisLexicalState.Matched,
+                    Rationale = "词典候选（本地分词）"
+                };
+            }
+            else if (string.IsNullOrWhiteSpace(unit.ContextualMeaning))
+            {
+                result[index] = unit with
+                {
+                    ContextualMeaning = "本地分词给出了词形，但没有找到对应词典义项。",
+                    State = AnalysisLexicalState.Unresolved,
+                    Rationale = "本地分词"
+                };
+            }
+        }
+        foreach (AnalysisToken token in tokens)
+        {
+            if (covered.Contains(token.Id))
+                continue;
+            AnalysisDictionaryCandidate? candidate = candidates.FirstOrDefault(item =>
+                item.TokenIds.Contains(token.Id, StringComparer.Ordinal));
+            if (candidate is not null)
+            {
+                result.Add(new AnalysisLexicalUnit("local_" + token.Id, [token.Id], candidate.Lemma, "word",
+                    candidate.Gloss, [candidate.SenseId], AnalysisLexicalState.Matched, "词典候选（本地分词）"));
+            }
+            else
+            {
+                result.Add(new AnalysisLexicalUnit("local_" + token.Id, [token.Id], token.Lemma, "word",
+                    "本地分词给出了词形，但没有找到对应词典义项。", [], AnalysisLexicalState.Unresolved,
+                    "本地分词"));
+            }
         }
         return [.. result];
     }

@@ -22,5 +22,8 @@
     <Content Include="../../ocr/surya_worker.py" Link="ocr/surya_worker.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../ocr/surya_model_cache.py" Link="ocr/surya_model_cache.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../ocr/surya-requirements.txt" Link="ocr/surya-requirements.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../ocr/cjk_nlp_worker.py" Link="ocr/cjk_nlp_worker.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../ocr/cjk-nlp-requirements.txt" Link="ocr/cjk-nlp-requirements.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../ocr/CJK-NLP-NOTICES.txt" Link="notices/CJK-NLP-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

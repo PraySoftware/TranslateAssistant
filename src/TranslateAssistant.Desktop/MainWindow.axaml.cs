@@ -1088,6 +1088,7 @@ public sealed partial class MainWindow : Window
             case ShortcutAction.RecognizeDocument: await Recognize(null); break;
             case ShortcutAction.ComparePage: await Recognize(null, currentPageOnly: true); break;
             case ShortcutAction.UndoLayout: UndoLayoutClicked(null, new RoutedEventArgs()); break;
+            case ShortcutAction.LanguageAnalysis: OpenLanguageAnalysis(); break;
             case ShortcutAction.PiAgent:
                 if (session is { } agentOwner)
                     OpenPiAgent(agentOwner, null);

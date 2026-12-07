@@ -26,7 +26,8 @@ public sealed class ShortcutTests
         [
             ShortcutAction.QuickConfirm, ShortcutAction.AssistReview, ShortcutAction.AssistTranslation,
             ShortcutAction.SelectContext, ShortcutAction.DeleteSentence, ShortcutAction.ReviewTag,
-            ShortcutAction.CopyOriginal, ShortcutAction.Split, ShortcutAction.Merge, ShortcutAction.UndoLayout
+            ShortcutAction.CopyOriginal, ShortcutAction.Split, ShortcutAction.Merge, ShortcutAction.UndoLayout,
+            ShortcutAction.LanguageAnalysis
         ];
         Assert.All(oneHanded, action =>
         {

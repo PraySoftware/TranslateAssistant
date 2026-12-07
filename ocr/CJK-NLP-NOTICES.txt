@@ -1,0 +1,27 @@
+CJK local NLP components (installed on demand, not bundled with TranslateAssistant)
+
+1. jieba 0.42.1
+   Copyright (c) 2013 Sun Junyi
+   License: MIT
+   Source: https://github.com/fxsjy/jieba
+   PyPI: https://pypi.org/project/jieba/
+
+2. SudachiPy 0.6.10 and SudachiDict core 20250515
+   Copyright (c) Works Applications Co., Ltd.
+   License: Apache License 2.0
+   Source: https://github.com/WorksApplications/SudachiPy
+   Dictionary: https://github.com/WorksApplications/SudachiDict
+   PyPI: https://pypi.org/project/SudachiPy/
+         https://pypi.org/project/sudachidict-core/
+
+3. kiwipiepy 0.25.1 and kiwipiepy-model 0.25.0
+   Copyright (c) bab2min
+   License: Apache License 2.0 (models included in current releases)
+   Source: https://github.com/bab2min/kiwipiepy
+           https://github.com/bab2min/Kiwi
+   PyPI: https://pypi.org/project/kiwipiepy/
+         https://pypi.org/project/kiwipiepy-model/
+
+The MIT and Apache-2.0 license texts are distributed by the corresponding
+Python packages in the on-demand environment. If you redistribute a copy of
+this environment, include those license and NOTICE files alongside it.

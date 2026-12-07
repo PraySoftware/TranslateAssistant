@@ -1,0 +1,7 @@
+# CJK local tokenizers. Installed on demand; never bundled with the app.
+# Keep versions pinned: the worker and UPOS mapping are tested against these exact builds.
+jieba==0.42.1
+SudachiPy==0.6.10
+sudachidict_core==20250515
+kiwipiepy==0.25.1
+kiwipiepy-model==0.25.0

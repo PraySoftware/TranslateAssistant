@@ -1,0 +1,418 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="TranslateAssistant.Desktop.AnalysisWindow"
+        Title="语言分析" Width="1180" Height="780" MinWidth="900" MinHeight="560"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource ReaderInset}" Foreground="{DynamicResource ReaderInk}" FontSize="13">
+  <Window.Styles>
+    <Style Selector="Button.analysisToken">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="2,1" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderInk}" />
+    </Style>
+    <Style Selector="Button.analysisToken:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource ReaderHover}" />
+    </Style>
+    <Style Selector="Button.analysisToken.selected /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource ReaderSelected}" />
+    </Style>
+    <Style Selector="Button.analysisToken.target">
+      <Setter Property="Background" Value="{DynamicResource ReaderSurface}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderDivider}" />
+      <Setter Property="Padding" Value="3,1" />
+      <Setter Property="CornerRadius" Value="5" />
+    </Style>
+    <Style Selector="Button.analysisToken.target /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource ReaderSurface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderDivider}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="Button.analysisToken.target.selected /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource ReaderSelected}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderAccent}" />
+    </Style>
+    <Style Selector="Button.analysisDisclosure">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0,2" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderMuted}" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+    </Style>
+    <Style Selector="Button.analysisDisclosure:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.analysisAction">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0,1" />
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisBlue}" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+    </Style>
+    <Style Selector="Button.analysisAction:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource ReaderHover}" />
+    </Style>
+    <Style Selector="Border.analysisCard">
+      <Setter Property="Background" Value="{DynamicResource ReaderSurface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderDivider}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Padding" Value="9,7" />
+    </Style>
+    <Style Selector="Border.analysisCard.selected">
+      <Setter Property="Background" Value="{DynamicResource ReaderSelected}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderAccent}" />
+    </Style>
+    <Style Selector="TextBlock.analysisMuted">
+      <Setter Property="Foreground" Value="{DynamicResource ReaderMuted}" />
+    </Style>
+    <Style Selector="TabItem">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Padding" Value="10,4" />
+      <Setter Property="MinHeight" Value="30" />
+    </Style>
+    <Style Selector="TabItem:selected">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderAccent}" />
+    </Style>
+    <Style Selector="TextBlock.analysisSection">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderMuted}" />
+      <Setter Property="Margin" Value="0,6,0,2" />
+    </Style>
+    <Style Selector="Border.analysisTag">
+      <Setter Property="Background" Value="{DynamicResource ReaderSelected}" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="5,1" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+    <Style Selector="Border.analysisTag.colorBlue">
+      <Setter Property="Background" Value="{DynamicResource AnalysisBlueFill}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AnalysisBlue}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="Border.analysisTag.colorGreen">
+      <Setter Property="Background" Value="{DynamicResource AnalysisGreenFill}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AnalysisGreen}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="Border.analysisTag.colorOrange">
+      <Setter Property="Background" Value="{DynamicResource AnalysisOrangeFill}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AnalysisOrange}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="Border.analysisTag.colorAmber">
+      <Setter Property="Background" Value="{DynamicResource AnalysisAmberFill}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AnalysisAmber}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="Border.analysisTag.colorRose">
+      <Setter Property="Background" Value="{DynamicResource AnalysisRoseFill}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AnalysisRose}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="Border.analysisTag.colorTeal">
+      <Setter Property="Background" Value="{DynamicResource AnalysisTealFill}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AnalysisTeal}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="Border.analysisTag.colorIndigo">
+      <Setter Property="Background" Value="{DynamicResource AnalysisIndigoFill}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AnalysisIndigo}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="Border.analysisTag.colorGray">
+      <Setter Property="Background" Value="{DynamicResource AnalysisGrayFill}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AnalysisGray}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="Border.analysisTag.colorBlue TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisBlue}" />
+    </Style>
+    <Style Selector="Border.analysisTag.colorGreen TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisGreen}" />
+    </Style>
+    <Style Selector="Border.analysisTag.colorOrange TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisOrange}" />
+    </Style>
+    <Style Selector="Border.analysisTag.colorAmber TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisAmber}" />
+    </Style>
+    <Style Selector="Border.analysisTag.colorRose TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisRose}" />
+    </Style>
+    <Style Selector="Border.analysisTag.colorTeal TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisTeal}" />
+    </Style>
+    <Style Selector="Border.analysisTag.colorIndigo TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisIndigo}" />
+    </Style>
+    <Style Selector="Border.analysisTag.colorGray TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisGray}" />
+    </Style>
+    <Style Selector="TextBlock.tokenText.posNoun">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisBlue}" />
+    </Style>
+    <Style Selector="TextBlock.tokenText.posVerb">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisGreen}" />
+    </Style>
+    <Style Selector="TextBlock.tokenText.posAdjective">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisOrange}" />
+    </Style>
+    <Style Selector="TextBlock.tokenText.posAdverb">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisAmber}" />
+    </Style>
+    <Style Selector="TextBlock.tokenText.posPronoun">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisRose}" />
+    </Style>
+    <Style Selector="TextBlock.tokenText.posAdposition">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisTeal}" />
+    </Style>
+    <Style Selector="TextBlock.tokenText.posConjunction">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisIndigo}" />
+    </Style>
+    <Style Selector="TextBlock.tokenText.posParticle">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisGray}" />
+    </Style>
+    <Style Selector="TextBlock.tokenText.posNumber">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisTeal}" />
+    </Style>
+    <Style Selector="TextBlock.tokenText.posDeterminer">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisIndigo}" />
+    </Style>
+    <Style Selector="TextBlock.tokenText.posInterjection">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisRose}" />
+    </Style>
+    <Style Selector="TextBlock.tokenText.posPunctuation">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisGray}" />
+    </Style>
+    <Style Selector="TextBlock.tokenText.posOther">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisGray}" />
+    </Style>
+    <Style Selector="Button.analysisToken.posNoun /template/ ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisBlue}" />
+    </Style>
+    <Style Selector="Button.analysisToken.posVerb">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisGreen}" />
+    </Style>
+    <Style Selector="Button.analysisToken.posVerb /template/ ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisGreen}" />
+    </Style>
+    <Style Selector="Button.analysisToken.posAdjective">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisOrange}" />
+    </Style>
+    <Style Selector="Button.analysisToken.posAdjective /template/ ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisOrange}" />
+    </Style>
+    <Style Selector="Button.analysisToken.posAdverb">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisAmber}" />
+    </Style>
+    <Style Selector="Button.analysisToken.posAdverb /template/ ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisAmber}" />
+    </Style>
+    <Style Selector="Button.analysisToken.posPronoun">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisRose}" />
+    </Style>
+    <Style Selector="Button.analysisToken.posPronoun /template/ ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisRose}" />
+    </Style>
+    <Style Selector="Button.analysisToken.posAdposition">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisTeal}" />
+    </Style>
+    <Style Selector="Button.analysisToken.posAdposition /template/ ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisTeal}" />
+    </Style>
+    <Style Selector="Button.analysisToken.posConjunction">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisIndigo}" />
+    </Style>
+    <Style Selector="Button.analysisToken.posConjunction /template/ ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisIndigo}" />
+    </Style>
+    <Style Selector="Button.analysisToken.posPunctuation">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisGray}" />
+    </Style>
+    <Style Selector="Button.analysisToken.posPunctuation /template/ ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisGray}" />
+    </Style>
+    <Style Selector="Button.analysisToken.posParticle">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisGray}" />
+    </Style>
+    <Style Selector="Button.analysisToken.posParticle /template/ ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisGray}" />
+    </Style>
+    <Style Selector="Button.analysisToken.posNumber">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisTeal}" />
+    </Style>
+    <Style Selector="Button.analysisToken.posNumber /template/ ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisTeal}" />
+    </Style>
+    <Style Selector="Button.analysisToken.posDeterminer">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisIndigo}" />
+    </Style>
+    <Style Selector="Button.analysisToken.posDeterminer /template/ ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisIndigo}" />
+    </Style>
+    <Style Selector="Button.analysisToken.posInterjection">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisRose}" />
+    </Style>
+    <Style Selector="Button.analysisToken.posInterjection /template/ ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisRose}" />
+    </Style>
+    <Style Selector="Button.analysisToken.posOther">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisGray}" />
+    </Style>
+    <Style Selector="Button.analysisToken.posOther /template/ ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource AnalysisGray}" />
+    </Style>
+  </Window.Styles>
+
+  <LayoutTransformControl Name="ScaleHost">
+  <Grid RowDefinitions="Auto,*,Auto">
+    <Border Background="{DynamicResource ReaderSurface}" Padding="18,11" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
+        <TextBlock Text="语言分析" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Text="P1 · 六视图" Foreground="{DynamicResource ReaderMuted}"
+                   FontSize="11" VerticalAlignment="Center" Margin="4,0,10,0" />
+        <ComboBox Grid.Column="2" Name="LanguageChoice" MinWidth="88" FontSize="12" Padding="7,4"
+                  CornerRadius="7" AutomationProperties.Name="源语言" SelectionChanged="LanguageChanged" />
+        <TextBlock Grid.Column="3" Text="→" Foreground="{DynamicResource ReaderMuted}" VerticalAlignment="Center" />
+        <ComboBox Grid.Column="4" Name="TargetLanguageChoice" MinWidth="88" FontSize="12" Padding="7,4"
+                  CornerRadius="7" AutomationProperties.Name="目标语言" SelectionChanged="TargetLanguageChanged" />
+        <TextBlock Grid.Column="5" Name="SentenceMeta" Foreground="{DynamicResource ReaderMuted}" FontSize="11"
+                   VerticalAlignment="Center" Margin="8,0" TextTrimming="CharacterEllipsis" />
+        <Button Grid.Column="6" Name="AnalyzeButton" Classes="primary" Content="开始分析" Click="AnalyzeClicked" />
+        <Button Grid.Column="7" Name="CancelButton" Classes="secondary" Content="停止" IsVisible="False"
+                Click="CancelClicked" />
+        <Button Grid.Column="8" Name="AlternativeButton" Classes="secondary" Content="生成备选树"
+                IsVisible="False" Click="AlternativeClicked" />
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="1" ColumnDefinitions="300,*,330" ColumnSpacing="12" Margin="14,12">
+      <Border Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}"
+              BorderThickness="1" CornerRadius="9" Padding="12">
+        <Grid RowDefinitions="Auto,*,Auto,Auto">
+          <TextBlock Text="原文" Classes="analysisSection" Margin="0,0,0,4" />
+          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <WrapPanel Name="SourceTokens" Orientation="Horizontal" />
+          </ScrollViewer>
+          <Border Grid.Row="2" Background="{DynamicResource ReaderInset}" CornerRadius="7" Padding="9,7"
+                  Margin="0,10,0,0">
+            <StackPanel Spacing="4">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                <TextBlock Name="TargetLabel" Text="译文" Classes="analysisSection" Margin="0" />
+                <TextBlock Grid.Column="1" Name="AlignmentHint" Foreground="{DynamicResource ReaderMuted}"
+                           FontSize="10" VerticalAlignment="Center" />
+              </Grid>
+              <ScrollViewer MaxHeight="118" VerticalScrollBarVisibility="Auto"
+                            HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="4">
+                  <WrapPanel Name="TargetTokens" Orientation="Horizontal" />
+                  <SelectableTextBlock Name="TargetText" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource ReaderSecondaryInk}" />
+                </StackPanel>
+              </ScrollViewer>
+            </StackPanel>
+          </Border>
+          <StackPanel Grid.Row="3" Spacing="4" Margin="0,8,0,0">
+            <Button Name="ContextToggle" Classes="analysisDisclosure" IsVisible="False"
+                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                    Click="ContextToggleClicked" />
+            <StackPanel Name="ContextList" Spacing="4" IsVisible="False" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <Border Grid.Column="1" Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}"
+              BorderThickness="1" CornerRadius="9" Padding="12">
+        <Grid RowDefinitions="Auto,*">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock Name="ViewTitle" Text="分析画布" FontWeight="SemiBold" />
+            <TextBlock Grid.Column="1" Name="ViewStatus" Foreground="{DynamicResource ReaderMuted}" FontSize="11"
+                       VerticalAlignment="Center" />
+          </Grid>
+          <TabControl Grid.Row="1" Name="Views" Margin="0,8,0,0" SelectedIndex="0">
+            <TabItem Header="句法">
+              <Grid RowDefinitions="Auto,*" Margin="0,8,0,0">
+                <TextBlock Name="SyntaxMessage" Foreground="{DynamicResource ReaderMuted}" FontSize="12"
+                           TextWrapping="Wrap" Margin="0,0,0,6" />
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                  <TreeView Name="SyntaxTree" Background="Transparent" SelectionChanged="TreeSelectionChanged" />
+                </ScrollViewer>
+              </Grid>
+            </TabItem>
+            <TabItem Header="词法">
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Name="MorphologyList" Spacing="8" Margin="0,8,0,4" />
+              </ScrollViewer>
+            </TabItem>
+            <TabItem Header="依存">
+              <Grid RowDefinitions="Auto,*" Margin="0,8,0,0">
+                <TextBlock Name="DependencyMessage" Foreground="{DynamicResource ReaderMuted}" FontSize="12"
+                           TextWrapping="Wrap" Margin="0,0,0,6" />
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                  <StackPanel Name="DependencyList" Spacing="6" Margin="0,0,0,4" />
+                </ScrollViewer>
+              </Grid>
+            </TabItem>
+            <TabItem Header="语义">
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Name="SemanticsList" Spacing="8" Margin="0,8,0,4" />
+              </ScrollViewer>
+            </TabItem>
+            <TabItem Header="修辞">
+              <Grid RowDefinitions="Auto,*" Margin="0,8,0,0">
+                <TextBlock Name="RhetoricMessage" Foreground="{DynamicResource ReaderMuted}" FontSize="12"
+                           TextWrapping="Wrap" Margin="0,0,0,6" />
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                  <StackPanel Name="RhetoricList" Spacing="8" Margin="0,0,0,4" />
+                </ScrollViewer>
+              </Grid>
+            </TabItem>
+            <TabItem Header="对齐">
+              <Grid RowDefinitions="Auto,*" Margin="0,8,0,0">
+                <TextBlock Name="AlignmentMessage" Foreground="{DynamicResource ReaderMuted}" FontSize="12"
+                           TextWrapping="Wrap" Margin="0,0,0,6" />
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                  <StackPanel Name="AlignmentList" Spacing="6" Margin="0,0,0,4" />
+                </ScrollViewer>
+              </Grid>
+            </TabItem>
+          </TabControl>
+        </Grid>
+      </Border>
+
+      <Border Grid.Column="2" Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}"
+              BorderThickness="1" CornerRadius="9" Padding="12">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Name="Inspector" Spacing="6" />
+        </ScrollViewer>
+      </Border>
+    </Grid>
+
+    <Border Grid.Row="2" Background="{DynamicResource ReaderSurface}" Padding="18,9"
+            BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,1,0,0">
+      <StackPanel Spacing="5">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+          <TextBlock Name="StatusText" TextWrapping="Wrap" Foreground="{DynamicResource ReaderMuted}" />
+          <TextBlock Grid.Column="1" Name="CacheStatus" Foreground="{DynamicResource ReaderMuted}" FontSize="11"
+                     VerticalAlignment="Center" />
+        </Grid>
+        <ProgressBar Name="Progress" Height="3" IsIndeterminate="True" IsVisible="False"
+                     Foreground="{DynamicResource ReaderAccent}" />
+        <TextBlock Name="ErrorText" Foreground="{DynamicResource ReaderMuted}" FontSize="12" TextWrapping="Wrap"
+                   IsVisible="False" />
+        <TextBlock Name="StageStatusText" Foreground="{DynamicResource ReaderMuted}" FontSize="11"
+                   TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+  </Grid>
+  </LayoutTransformControl>
+</Window>

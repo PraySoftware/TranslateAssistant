@@ -8,7 +8,7 @@ internal enum ShortcutAction
     Pages, OcrBounds, HoverTranslation, Assistant, Sync, Split, Merge,
     QuickConfirm, AssistReview, AssistTranslation, SelectContext, DeleteSentence, ReviewTag, CopyOriginal,
     ExportTranslation, ZoomIn, ZoomOut, FitPage, ToggleInspector, RecognizeDocument, ComparePage,
-    UndoLayout, PiAgent, Manual
+    UndoLayout, PiAgent, Manual, LanguageAnalysis
 }
 
 internal readonly record struct ReaderChord(Key Key, KeyModifiers Modifiers = KeyModifiers.None)
@@ -98,7 +98,8 @@ internal static class ReaderShortcuts
         (ShortcutAction.ComparePage, "比对本页", new(Key.R, KeyModifiers.Shift)),
         (ShortcutAction.UndoLayout, "撤销拆分或合并", new(Key.Z, KeyModifiers.Shift)),
         (ShortcutAction.PiAgent, "Pi Agent", new(Key.A)),
-        (ShortcutAction.Manual, "功能手册", new(Key.F4))
+        (ShortcutAction.Manual, "功能手册", new(Key.F4)),
+        (ShortcutAction.LanguageAnalysis, "语言分析", new(Key.F6))
     ];
 
     public static ReaderChord Get(ShortcutAction action, IReadOnlyDictionary<string, string> settings) =>
@@ -121,7 +122,7 @@ internal static class ReaderShortcuts
         ShortcutAction.Confirm or ShortcutAction.QuickConfirm or ShortcutAction.Split or ShortcutAction.Merge or
             ShortcutAction.SelectContext or ShortcutAction.AssistReview or ShortcutAction.AssistTranslation or
             ShortcutAction.DeleteSentence or ShortcutAction.ReviewTag or ShortcutAction.CopyOriginal or
-            ShortcutAction.UndoLayout => "句子与 AI",
+            ShortcutAction.UndoLayout or ShortcutAction.LanguageAnalysis => "句子与 AI",
         ShortcutAction.PiAgent or ShortcutAction.Assistant or ShortcutAction.Sync or ShortcutAction.ExportTranslation =>
             "导出、对话与同步",
         _ => "其他"

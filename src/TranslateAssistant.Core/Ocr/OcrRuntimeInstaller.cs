@@ -41,6 +41,10 @@ public sealed class OcrRuntimeInstaller
         _ => throw new ArgumentOutOfRangeException(nameof(engine))
     };
 
+    /// <summary>Installs the optional CJK tokenizer environment on demand.</summary>
+    public Task<string> EnsureCjkNlpAsync(IProgress<string>? progress, CancellationToken token) =>
+        EnsureRuntimeAsync("CjkNlp", "CJK 本地分词", "cjk-nlp-requirements.txt", progress, token);
+
     private async Task<string> EnsureRuntimeAsync(string profile, string name, string requirementName,
         IProgress<string>? progress, CancellationToken token)
     {

@@ -1,0 +1,74 @@
+using Avalonia.Controls;
+using TranslateAssistant.Core.Analysis;
+using TranslateAssistant.Core.Assistant;
+using TranslateAssistant.Core.Dictionary;
+using TranslateAssistant.Core.Ocr;
+using TranslateAssistant.Core.Platform;
+using TranslateAssistant.Core.Projects;
+
+namespace TranslateAssistant.Desktop;
+
+public sealed partial class MainWindow
+{
+    private AnalysisWindow? analysisWindow;
+    private LexiconPackProvider? analysisDictionaries;
+
+    private void OpenLanguageAnalysis(SentenceOutlineEntry? entry = null)
+    {
+        if (session is not { } owner || busyWithFile || closing)
+            return;
+        entry ??= SelectedEntry();
+        if (entry is null)
+        {
+            StatusText.Text = "请先选中要分析的句子。";
+            return;
+        }
+
+        AgentProjectSnapshot snapshot;
+        try
+        {
+            snapshot = owner.CreateAgentSnapshot();
+        }
+        catch (Exception error)
+        {
+            StatusText.Text = "无法读取当前工程：" + error.Message;
+            return;
+        }
+        AgentSentence? sentence = snapshot.Sentences.FirstOrDefault(item => item.Id == entry.Id);
+        if (sentence is null)
+        {
+            StatusText.Text = "这句话已经变化或被删除，请重新选择。";
+            return;
+        }
+
+        AnalysisLanguage language = AnalysisLanguages.Detect(sentence.Original, settings.KoreanOcr);
+        AnalysisLanguage targetLanguage = (settings.AssistantTargetLanguage ?? "") switch
+        {
+            var value when value.Contains('日') => AnalysisLanguage.Japanese,
+            var value when value.Contains('英') => AnalysisLanguage.English,
+            var value when value.Contains('韩') => AnalysisLanguage.Korean,
+            _ => AnalysisLanguage.Chinese
+        };
+        analysisDictionaries ??= new LexiconPackProvider(InstalledFiles.ResourceDirectory("dictionaries"));
+        if (analysisWindow is { IsVisible: true } prior)
+            prior.Close();
+        var window = new AnalysisWindow(owner, entry.Id, language, targetLanguage, () => AssistantApiKey,
+            analysisDictionaries, query => _ = ShowDictionaryQuery(query), CreateCjkNlpSegmenter());
+        analysisWindow = window;
+        window.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(analysisWindow, window))
+                analysisWindow = null;
+        };
+        window.Show(this);
+        window.Activate();
+    }
+
+    private ICjkNlpSegmenter? CreateCjkNlpSegmenter()
+    {
+        if (runtimeInstaller is null)
+            return null;
+        string script = Path.Combine(InstalledFiles.ResourceDirectory("ocr"), "cjk_nlp_worker.py");
+        return new CjkNlpSegmenter(runtimeInstaller, script, ocrDiagnostics);
+    }
+}

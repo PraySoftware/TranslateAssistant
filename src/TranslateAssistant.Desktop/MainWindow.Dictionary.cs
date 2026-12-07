@@ -80,9 +80,16 @@ public sealed partial class MainWindow
         });
     }
 
-    private async Task LookupDictionary(Func<DictionaryLanguage, CancellationToken, Task<string>> querySource)
+    internal async Task ShowDictionaryQuery(string query)
     {
-        dictionaryRequest?.Cancel();
+        if (session is null || busyWithFile || closing || string.IsNullOrWhiteSpace(query))
+            return;
+        await LookupDictionary((_, _) => Task.FromResult(query.Trim()));
+        Activate();
+    }
+
+    private async Task LookupDictionary(Func<DictionaryLanguage, CancellationToken, Task<string>> querySource)
+    {        dictionaryRequest?.Cancel();
         using var request = CancellationTokenSource.CreateLinkedTokenSource(dictionaryLifetime.Token);
         dictionaryRequest = request;
         loadingDictionaryLanguages = [];

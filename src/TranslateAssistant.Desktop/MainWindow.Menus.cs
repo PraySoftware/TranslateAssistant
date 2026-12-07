@@ -61,6 +61,11 @@ public sealed partial class MainWindow
             if (Clipboard is { } clipboard)
                 await clipboard.SetTextAsync(owner.GetSentenceEdit(entry)?.OriginalText ?? entry.Text);
         }), ShortcutAction.CopyOriginal));
+        menu.Items.Add(WithShortcut(MenuAction("语言分析…", () =>
+        {
+            OpenLanguageAnalysis(entry);
+            return Task.CompletedTask;
+        }), ShortcutAction.LanguageAnalysis));
         menu.Items.Add(MenuAction(assistantContextIds.Contains(entry.Id) ? "移出 AI 上下文" : "加入 AI 上下文", () =>
         {
             ToggleAssistantContext(entry);

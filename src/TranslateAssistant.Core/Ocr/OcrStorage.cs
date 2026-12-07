@@ -41,7 +41,7 @@ public sealed class OcrStorage
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                throw new IOException($"无法写入 OCR 数据目录：{directory}", error);
+                throw new IOException($"无法写入 OCR 数据目录：{directory}（{error.GetType().Name}：{error.Message}）", error);
             }
         }
     }

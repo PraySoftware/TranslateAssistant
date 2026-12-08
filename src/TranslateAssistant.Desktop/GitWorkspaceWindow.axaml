@@ -25,14 +25,16 @@
     <Style Selector="Button.gitSegment">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="7" />
-      <Setter Property="Padding" Value="11,5" />
+      <Setter Property="CornerRadius" Value="18" />
+      <Setter Property="Padding" Value="14,6" />
       <Setter Property="FontSize" Value="12" />
       <Setter Property="Foreground" Value="{DynamicResource ReaderMuted}" />
     </Style>
+    <Style Selector="Button.gitSegment.active /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource MdTonalContainer}" />
+      <Setter Property="Foreground" Value="{DynamicResource MdOnTonalContainer}" />
+    </Style>
     <Style Selector="Button.gitSegment.active">
-      <Setter Property="Background" Value="{DynamicResource ReaderSurface}" />
-      <Setter Property="Foreground" Value="{DynamicResource ReaderAccent}" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="Button.gitChangesCard">
@@ -41,12 +43,28 @@
       <Setter Property="Background" Value="{DynamicResource ReaderSurface}" />
       <Setter Property="BorderBrush" Value="{DynamicResource ReaderDivider}" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="9" />
-      <Setter Property="Padding" Value="10,8" />
+      <Setter Property="CornerRadius" Value="14" />
+      <Setter Property="Padding" Value="12,10" />
     </Style>
     <Style Selector="Button.gitChangesCard.active">
       <Setter Property="Background" Value="{DynamicResource ReaderSelected}" />
       <Setter Property="BorderBrush" Value="{DynamicResource ReaderAccent}" />
+    </Style>
+    <Style Selector="Button.gitSegment /template/ ContentPresenter, Button.gitChangesCard /template/ ContentPresenter">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.16" Easing="CubicEaseOut" />
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.16" Easing="CubicEaseOut" />
+          <BrushTransition Property="Foreground" Duration="0:0:0.16" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="ListBox.gitList ListBoxItem /template/ ContentPresenter">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.14" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
     </Style>
     <Style Selector="ListBox.gitList">
       <Setter Property="Background" Value="Transparent" />
@@ -89,7 +107,7 @@
         <!-- Segmented Scope Switch -->
         <Border Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center"
                 Background="{DynamicResource ReaderInset}" BorderBrush="{DynamicResource ReaderDivider}"
-                BorderThickness="1" CornerRadius="9" Padding="3">
+                BorderThickness="1" CornerRadius="22" Padding="3">
           <StackPanel Orientation="Horizontal" Spacing="2">
             <Button Name="LocalScopeButton" Classes="gitSegment active" Content="本地仓库" Click="LocalScopeClicked" />
             <Button Name="RemoteScopeButton" Classes="gitSegment" Content="远程同步" Click="RemoteScopeClicked" />
@@ -122,10 +140,9 @@
     </Border>
 
     <!-- 3-Column Resizable Workbench -->
-    <Grid Grid.Row="2" ColumnDefinitions="248,4,1.05*,4,1.25*" Margin="10,10,10,8">
+    <Grid Grid.Row="2" ColumnDefinitions="254,6,1.05*,6,1.25*" Margin="14,12,14,10">
       <!-- Left Rail: Uncommitted Changes + Branches + Commit Box -->
-      <Border Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}"
-              BorderThickness="1" CornerRadius="10" ClipToBounds="True">
+      <Border Classes="mdCard" ClipToBounds="True">
         <Grid RowDefinitions="Auto,*,Auto">
           <!-- Uncommitted Changes Shortcut -->
           <StackPanel Margin="10,10,10,6" Spacing="8">
@@ -180,8 +197,7 @@
       <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
 
       <!-- Center Column: Commit Graph & History -->
-      <Border Grid.Column="2" Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}"
-              BorderThickness="1" CornerRadius="10" ClipToBounds="True">
+      <Border Grid.Column="2" Classes="mdCard" ClipToBounds="True">
         <Grid RowDefinitions="Auto,*">
           <Border BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1" Padding="12,9">
             <Grid ColumnDefinitions="Auto,*,180" ColumnSpacing="8">
@@ -189,8 +205,8 @@
               <Border Grid.Column="1" Classes="gitPill" HorizontalAlignment="Left">
                 <TextBlock Name="CommitCountLabel" Text="0 条" FontSize="11" Foreground="{DynamicResource ReaderMuted}" />
               </Border>
-              <TextBox Grid.Column="2" Name="CommitSearch" Classes="outlineInput" Watermark="筛选提交…"
-                       FontSize="12" MinHeight="27" Padding="7,3" TextChanged="CommitSearchChanged"
+              <TextBox Grid.Column="2" Name="CommitSearch" Classes="mdSearch" Watermark="筛选提交…"
+                       FontSize="12" MinHeight="29" Padding="11,4" TextChanged="CommitSearchChanged"
                        AutomationProperties.Name="筛选提交记录" />
             </Grid>
           </Border>
@@ -220,8 +236,7 @@
       <GridSplitter Grid.Column="3" ResizeDirection="Columns" Background="Transparent" />
 
       <!-- Right Column: Selected Commit / File List + Diff Preview -->
-      <Border Grid.Column="4" Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}"
-              BorderThickness="1" CornerRadius="10" ClipToBounds="True">
+      <Border Grid.Column="4" Classes="mdCard" ClipToBounds="True">
         <Grid RowDefinitions="Auto,168,4,*">
           <Border BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1" Padding="13,10">
             <StackPanel Spacing="5">
@@ -263,11 +278,12 @@
     </Grid>
 
     <!-- Bottom Status Bar -->
-    <Border Grid.Row="3" Padding="14,7" Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,1,0,0">
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-        <TextBlock Name="GitStatus" TextWrapping="Wrap" Classes="gitMeta" MaxLines="3" VerticalAlignment="Center" />
+    <Border Grid.Row="3" Classes="shortcutStatusBar">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+        <TextBlock Name="GitStatus" TextWrapping="Wrap" Classes="gitMeta" MaxLines="2" VerticalAlignment="Center" />
         <ProgressBar Grid.Column="1" Name="GitBusyBar" Width="110" Height="3" IsIndeterminate="True"
                      Foreground="{DynamicResource ReaderAccent}" IsVisible="False" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="2" Name="GitShortcutHints" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" />
       </Grid>
     </Border>
   </Grid>

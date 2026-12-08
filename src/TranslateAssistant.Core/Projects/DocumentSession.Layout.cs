@@ -37,9 +37,6 @@ public sealed partial class DocumentSession
             SentenceOutlineEntry[] entries = [.. visible.Where(entry => uniqueIds.Contains(entry.Id))];
             if (entries.Length < 2 || entries.Length != uniqueIds.Count)
                 throw new InvalidOperationException("请选择至少两个仍存在的 OCR 条目。");
-            int from = visible.ToList().FindIndex(entry => entry.Id == entries[0].Id);
-            if (!visible.Skip(from).Take(entries.Length).All(entry => uniqueIds.Contains(entry.Id)))
-                throw new InvalidOperationException("请选择大纲中连续相邻的条目。");
             SentenceEdit?[] previous = [.. entries.Select(GetSentenceEdit)];
             SentenceLayoutEdit layout = SentenceLayoutEdit.Merge(entries);
             ApplyLayout(layout);

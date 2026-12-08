@@ -27,6 +27,20 @@ public sealed partial class MainWindow
                 ? CurrentOutline()?.Find(CurrentPage, new PagePoint(position.X / PageCanvas.Bounds.Width,
                     position.Y / PageCanvas.Bounds.Height)) : SelectedEntry();
             ContextMenu menu = entry is null ? new ContextMenu() : CreateSentenceMenu(owner, entry);
+            if (entry is null && mergeSentenceIds.Count >= 2)
+            {
+                menu.Items.Add(WithShortcut(MenuAction($"合并所选 {mergeSentenceIds.Count} 句", () =>
+                {
+                    MergeSpecificSentences([.. mergeSentenceIds]);
+                    return Task.CompletedTask;
+                }, CanEditLayout), ShortcutAction.Merge));
+                menu.Items.Add(MenuAction("清空多选", () =>
+                {
+                    CancelMergeClicked(null, new RoutedEventArgs());
+                    return Task.CompletedTask;
+                }));
+                menu.Items.Add(new Separator());
+            }
             if (PageCanvas.OcrSelections.Count > 0 || entry is null)
             {
                 if (entry is not null)
@@ -55,6 +69,30 @@ public sealed partial class MainWindow
     private ContextMenu CreateSentenceMenu(DocumentSession owner, SentenceOutlineEntry entry)
     {
         var menu = new ContextMenu();
+        if (mergeSentenceIds.Count >= 2)
+        {
+            menu.Items.Add(WithShortcut(MenuAction($"合并所选 {mergeSentenceIds.Count} 句", () =>
+            {
+                MergeSpecificSentences([.. mergeSentenceIds]);
+                return Task.CompletedTask;
+            }, CanEditLayout), ShortcutAction.Merge));
+            menu.Items.Add(MenuAction("清空多选", () =>
+            {
+                CancelMergeClicked(null, new RoutedEventArgs());
+                return Task.CompletedTask;
+            }));
+            menu.Items.Add(new Separator());
+        }
+        else if (selectedSentenceId is { } activeId && activeId != entry.Id && CanEditLayout)
+        {
+            menu.Items.Add(WithShortcut(MenuAction("与当前选中句直接合并", () =>
+            {
+                MergeSpecificSentences([activeId, entry.Id]);
+                return Task.CompletedTask;
+            }, CanEditLayout), ShortcutAction.Merge));
+            menu.Items.Add(new Separator());
+        }
+
         menu.Items.Add(MenuAction("定位并编辑", () => NavigateSentence(entry, entry.Page, expand: true)));
         menu.Items.Add(WithShortcut(MenuAction("复制原文", async () =>
         {
@@ -81,18 +119,13 @@ public sealed partial class MainWindow
         {
             SelectSentence(entry, expand: true);
             await ShowSplitSelectedSentence();
-        }, CanEditLayout && !selectingSentenceMerge), ShortcutAction.Split));
-        menu.Items.Add(WithShortcut(MenuAction(selectingSentenceMerge ? "加入或移出合并选区" : "从此句开始合并", () =>
+        }, CanEditLayout && mergeSentenceIds.Count < 2), ShortcutAction.Split));
+        bool inMulti = mergeSentenceIds.Contains(entry.Id);
+        menu.Items.Add(MenuAction(inMulti ? "移出多选" : "加入多选（用于合并）", () =>
         {
-            if (selectingSentenceMerge)
-                ToggleMergeSentence(entry);
-            else
-            {
-                SelectSentence(entry, expand: false);
-                BeginMergeSelectedSentence();
-            }
+            ToggleMergeSentence(entry, seedWithActive: true);
             return Task.CompletedTask;
-        }, CanEditLayout), ShortcutAction.Merge));
+        }, CanEditLayout));
         bool marked = owner.GetSentenceEdit(entry)?.Tags?.Contains(ReviewTag, StringComparer.OrdinalIgnoreCase) == true;
         menu.Items.Add(new Separator());
         menu.Items.Add(WithShortcut(MenuAction(marked ? "取消待复查" : "标为待复查", () =>

@@ -4,95 +4,161 @@
   <Application.Resources>
     <ResourceDictionary>
       <ResourceDictionary.ThemeDictionaries>
+        <!-- Google Material Design 3 (Material You) — Light -->
         <ResourceDictionary x:Key="Light">
           <SolidColorBrush x:Key="ReaderSurface" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="ReaderAccent" Color="#2563EB" />
-          <SolidColorBrush x:Key="ReaderCta" Color="#2563EB" />
-          <SolidColorBrush x:Key="ReaderCtaHover" Color="#1D4ED8" />
-          <SolidColorBrush x:Key="ReaderCtaPressed" Color="#1E40AF" />
-          <SolidColorBrush x:Key="ReaderInk" Color="#181D26" />
-          <SolidColorBrush x:Key="ReaderMuted" Color="#647084" />
-          <SolidColorBrush x:Key="ReaderDivider" Color="#E2E7EE" />
-          <SolidColorBrush x:Key="ReaderInputBorder" Color="#CFD7E3" />
-          <SolidColorBrush x:Key="ReaderHover" Color="#F1F5F9" />
-          <SolidColorBrush x:Key="ReaderSelected" Color="#E8F0FE" />
-          <SolidColorBrush x:Key="ReaderInset" Color="#F7F8FA" />
-          <SolidColorBrush x:Key="ReaderCanvas" Color="#EEF1F5" />
-          <SolidColorBrush x:Key="ReaderSecondaryInk" Color="#3A4354" />
-          <SolidColorBrush x:Key="ReaderSuccess" Color="#1F7A54" />
-          <SolidColorBrush x:Key="ReaderSuccessFill" Color="#E6F5EE" />
-          <SolidColorBrush x:Key="ReaderError" Color="#C0263D" />
-          <SolidColorBrush x:Key="ReaderErrorFill" Color="#FDE8EB" />
-          <SolidColorBrush x:Key="AnalysisBlue" Color="#2563EB" />
-          <SolidColorBrush x:Key="AnalysisBlueFill" Color="#E8F0FE" />
-          <SolidColorBrush x:Key="AnalysisGreen" Color="#1F7A54" />
-          <SolidColorBrush x:Key="AnalysisGreenFill" Color="#E6F5EE" />
-          <SolidColorBrush x:Key="AnalysisOrange" Color="#C2591A" />
-          <SolidColorBrush x:Key="AnalysisOrangeFill" Color="#FEF0E6" />
-          <SolidColorBrush x:Key="AnalysisAmber" Color="#9A6700" />
-          <SolidColorBrush x:Key="AnalysisAmberFill" Color="#FDF5DB" />
-          <SolidColorBrush x:Key="AnalysisRose" Color="#BE3455" />
-          <SolidColorBrush x:Key="AnalysisRoseFill" Color="#FCE9EE" />
-          <SolidColorBrush x:Key="AnalysisTeal" Color="#0F766E" />
-          <SolidColorBrush x:Key="AnalysisTealFill" Color="#E4F5F3" />
-          <SolidColorBrush x:Key="AnalysisIndigo" Color="#3B5BDB" />
-          <SolidColorBrush x:Key="AnalysisIndigoFill" Color="#EBF0FF" />
-          <SolidColorBrush x:Key="AnalysisGray" Color="#647084" />
-          <SolidColorBrush x:Key="AnalysisGrayFill" Color="#EEF1F5" />
+          <SolidColorBrush x:Key="ReaderAccent" Color="#0B57D0" />
+          <SolidColorBrush x:Key="ReaderCta" Color="#0B57D0" />
+          <SolidColorBrush x:Key="ReaderCtaHover" Color="#0842A0" />
+          <SolidColorBrush x:Key="ReaderCtaPressed" Color="#062E6F" />
+          <SolidColorBrush x:Key="ReaderInk" Color="#1F1F1F" />
+          <SolidColorBrush x:Key="ReaderMuted" Color="#5F6368" />
+          <SolidColorBrush x:Key="ReaderDivider" Color="#DCE3EE" />
+          <SolidColorBrush x:Key="ReaderInputBorder" Color="#BFC7D5" />
+          <SolidColorBrush x:Key="ReaderHover" Color="#E8EEF8" />
+          <SolidColorBrush x:Key="ReaderSelected" Color="#D3E3FD" />
+          <SolidColorBrush x:Key="ReaderInset" Color="#EDF2FA" />
+          <SolidColorBrush x:Key="ReaderCanvas" Color="#F3F6FC" />
+          <SolidColorBrush x:Key="ReaderSecondaryInk" Color="#444746" />
+          <SolidColorBrush x:Key="ReaderSuccess" Color="#137333" />
+          <SolidColorBrush x:Key="ReaderSuccessFill" Color="#E6F4EA" />
+          <SolidColorBrush x:Key="ReaderError" Color="#B3261E" />
+          <SolidColorBrush x:Key="ReaderErrorFill" Color="#F9DEDC" />
+
+          <!-- MD3 Tonal & Status Bar Tokens -->
+          <SolidColorBrush x:Key="MdTonalContainer" Color="#D3E3FD" />
+          <SolidColorBrush x:Key="MdOnTonalContainer" Color="#041E49" />
+          <SolidColorBrush x:Key="MdTonalHover" Color="#C2D7FA" />
+          <SolidColorBrush x:Key="MdSurfaceHigh" Color="#E4EBF7" />
+          <SolidColorBrush x:Key="MdKeycapSurface" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="MdKeycapBorder" Color="#C4CDD9" />
+          <SolidColorBrush x:Key="MdStatusBarBg" Color="#E9EEF6" />
+
+          <!-- Analysis Semantic Palette -->
+          <SolidColorBrush x:Key="AnalysisBlue" Color="#0B57D0" />
+          <SolidColorBrush x:Key="AnalysisBlueFill" Color="#D3E3FD" />
+          <SolidColorBrush x:Key="AnalysisGreen" Color="#137333" />
+          <SolidColorBrush x:Key="AnalysisGreenFill" Color="#E6F4EA" />
+          <SolidColorBrush x:Key="AnalysisOrange" Color="#B06000" />
+          <SolidColorBrush x:Key="AnalysisOrangeFill" Color="#FEF0E1" />
+          <SolidColorBrush x:Key="AnalysisAmber" Color="#8D5B00" />
+          <SolidColorBrush x:Key="AnalysisAmberFill" Color="#FEF7E0" />
+          <SolidColorBrush x:Key="AnalysisRose" Color="#B3261E" />
+          <SolidColorBrush x:Key="AnalysisRoseFill" Color="#F9DEDC" />
+          <SolidColorBrush x:Key="AnalysisTeal" Color="#006A6A" />
+          <SolidColorBrush x:Key="AnalysisTealFill" Color="#DCEFEF" />
+          <SolidColorBrush x:Key="AnalysisIndigo" Color="#1E4DB7" />
+          <SolidColorBrush x:Key="AnalysisIndigoFill" Color="#E1EAFF" />
+          <SolidColorBrush x:Key="AnalysisGray" Color="#5F6368" />
+          <SolidColorBrush x:Key="AnalysisGrayFill" Color="#E8ECF2" />
         </ResourceDictionary>
+
+        <!-- Google Material Design 3 (Material You) — Dark -->
         <ResourceDictionary x:Key="Dark">
-          <SolidColorBrush x:Key="ReaderSurface" Color="#171A20" />
-          <SolidColorBrush x:Key="ReaderAccent" Color="#60A5FA" />
-          <SolidColorBrush x:Key="ReaderCta" Color="#2563EB" />
-          <SolidColorBrush x:Key="ReaderCtaHover" Color="#3B82F6" />
-          <SolidColorBrush x:Key="ReaderCtaPressed" Color="#1D4ED8" />
-          <SolidColorBrush x:Key="ReaderInk" Color="#E9EEF5" />
-          <SolidColorBrush x:Key="ReaderMuted" Color="#8E9BAE" />
-          <SolidColorBrush x:Key="ReaderDivider" Color="#2A313D" />
-          <SolidColorBrush x:Key="ReaderInputBorder" Color="#3A4454" />
-          <SolidColorBrush x:Key="ReaderHover" Color="#222833" />
-          <SolidColorBrush x:Key="ReaderSelected" Color="#1D2D44" />
-          <SolidColorBrush x:Key="ReaderInset" Color="#1D2129" />
-          <SolidColorBrush x:Key="ReaderCanvas" Color="#111317" />
-          <SolidColorBrush x:Key="ReaderSecondaryInk" Color="#C5D0DF" />
-          <SolidColorBrush x:Key="ReaderSuccess" Color="#6EE7B7" />
-          <SolidColorBrush x:Key="ReaderSuccessFill" Color="#18332A" />
-          <SolidColorBrush x:Key="ReaderError" Color="#FDA4AF" />
-          <SolidColorBrush x:Key="ReaderErrorFill" Color="#3E2028" />
-          <SolidColorBrush x:Key="AnalysisBlue" Color="#7CC0FF" />
-          <SolidColorBrush x:Key="AnalysisBlueFill" Color="#1C2E45" />
-          <SolidColorBrush x:Key="AnalysisGreen" Color="#6EE7B7" />
-          <SolidColorBrush x:Key="AnalysisGreenFill" Color="#18332A" />
-          <SolidColorBrush x:Key="AnalysisOrange" Color="#FDBA74" />
-          <SolidColorBrush x:Key="AnalysisOrangeFill" Color="#3C291B" />
-          <SolidColorBrush x:Key="AnalysisAmber" Color="#FCD34D" />
-          <SolidColorBrush x:Key="AnalysisAmberFill" Color="#382F19" />
-          <SolidColorBrush x:Key="AnalysisRose" Color="#FDA4AF" />
-          <SolidColorBrush x:Key="AnalysisRoseFill" Color="#3D222B" />
-          <SolidColorBrush x:Key="AnalysisTeal" Color="#5EEAD4" />
-          <SolidColorBrush x:Key="AnalysisTealFill" Color="#163332" />
-          <SolidColorBrush x:Key="AnalysisIndigo" Color="#93B4FF" />
-          <SolidColorBrush x:Key="AnalysisIndigoFill" Color="#202D49" />
-          <SolidColorBrush x:Key="AnalysisGray" Color="#94A3B8" />
-          <SolidColorBrush x:Key="AnalysisGrayFill" Color="#252B36" />
+          <SolidColorBrush x:Key="ReaderSurface" Color="#1E1F20" />
+          <SolidColorBrush x:Key="ReaderAccent" Color="#A8C7FA" />
+          <SolidColorBrush x:Key="ReaderCta" Color="#1A73E8" />
+          <SolidColorBrush x:Key="ReaderCtaHover" Color="#3B87EC" />
+          <SolidColorBrush x:Key="ReaderCtaPressed" Color="#1558B0" />
+          <SolidColorBrush x:Key="ReaderInk" Color="#E3E3E3" />
+          <SolidColorBrush x:Key="ReaderMuted" Color="#9AA0A6" />
+          <SolidColorBrush x:Key="ReaderDivider" Color="#33363B" />
+          <SolidColorBrush x:Key="ReaderInputBorder" Color="#4A4E55" />
+          <SolidColorBrush x:Key="ReaderHover" Color="#2C2F34" />
+          <SolidColorBrush x:Key="ReaderSelected" Color="#004A77" />
+          <SolidColorBrush x:Key="ReaderInset" Color="#25272A" />
+          <SolidColorBrush x:Key="ReaderCanvas" Color="#131314" />
+          <SolidColorBrush x:Key="ReaderSecondaryInk" Color="#C4C7C5" />
+          <SolidColorBrush x:Key="ReaderSuccess" Color="#81C995" />
+          <SolidColorBrush x:Key="ReaderSuccessFill" Color="#133320" />
+          <SolidColorBrush x:Key="ReaderError" Color="#F2B8B5" />
+          <SolidColorBrush x:Key="ReaderErrorFill" Color="#4C1D1B" />
+
+          <!-- MD3 Tonal & Status Bar Tokens -->
+          <SolidColorBrush x:Key="MdTonalContainer" Color="#004A77" />
+          <SolidColorBrush x:Key="MdOnTonalContainer" Color="#C2E7FF" />
+          <SolidColorBrush x:Key="MdTonalHover" Color="#005C94" />
+          <SolidColorBrush x:Key="MdSurfaceHigh" Color="#2D3035" />
+          <SolidColorBrush x:Key="MdKeycapSurface" Color="#2D3035" />
+          <SolidColorBrush x:Key="MdKeycapBorder" Color="#4A4F57" />
+          <SolidColorBrush x:Key="MdStatusBarBg" Color="#18191B" />
+
+          <!-- Analysis Semantic Palette -->
+          <SolidColorBrush x:Key="AnalysisBlue" Color="#A8C7FA" />
+          <SolidColorBrush x:Key="AnalysisBlueFill" Color="#143252" />
+          <SolidColorBrush x:Key="AnalysisGreen" Color="#81C995" />
+          <SolidColorBrush x:Key="AnalysisGreenFill" Color="#133320" />
+          <SolidColorBrush x:Key="AnalysisOrange" Color="#FCAD70" />
+          <SolidColorBrush x:Key="AnalysisOrangeFill" Color="#3D2614" />
+          <SolidColorBrush x:Key="AnalysisAmber" Color="#FDD663" />
+          <SolidColorBrush x:Key="AnalysisAmberFill" Color="#3A2F12" />
+          <SolidColorBrush x:Key="AnalysisRose" Color="#F2B8B5" />
+          <SolidColorBrush x:Key="AnalysisRoseFill" Color="#4C1D1B" />
+          <SolidColorBrush x:Key="AnalysisTeal" Color="#78D9EC" />
+          <SolidColorBrush x:Key="AnalysisTealFill" Color="#12343B" />
+          <SolidColorBrush x:Key="AnalysisIndigo" Color="#AECBFA" />
+          <SolidColorBrush x:Key="AnalysisIndigoFill" Color="#1B2E4B" />
+          <SolidColorBrush x:Key="AnalysisGray" Color="#9AA0A6" />
+          <SolidColorBrush x:Key="AnalysisGrayFill" Color="#2A2D32" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
     </ResourceDictionary>
   </Application.Resources>
+
   <Application.Styles>
     <FluentTheme>
       <FluentTheme.Palettes>
-        <ColorPaletteResources x:Key="Light" Accent="#2563EB" />
-        <ColorPaletteResources x:Key="Dark" Accent="#60A5FA" />
+        <ColorPaletteResources x:Key="Light" Accent="#0B57D0" />
+        <ColorPaletteResources x:Key="Dark" Accent="#A8C7FA" />
       </FluentTheme.Palettes>
     </FluentTheme>
+
+    <!-- MD3 Shared Motion & Micro-Interactions -->
+    <Style Selector="Button.primary, Button.tonal, Button.secondary, Button.quiet, Button.mdChip, ToggleButton.mdChip">
+      <Setter Property="RenderTransform" Value="scale(1)" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.10" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.primary:pressed, Button.tonal:pressed, Button.secondary:pressed, Button.quiet:pressed, Button.mdChip:pressed, ToggleButton.mdChip:pressed">
+      <Setter Property="RenderTransform" Value="scale(0.97)" />
+    </Style>
+    <Style Selector="Button.primary /template/ ContentPresenter, Button.tonal /template/ ContentPresenter, Button.secondary /template/ ContentPresenter, Button.quiet /template/ ContentPresenter, Button.mdChip /template/ ContentPresenter, ToggleButton.mdChip /template/ ContentPresenter">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.16" Easing="CubicEaseOut" />
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.16" Easing="CubicEaseOut" />
+          <BrushTransition Property="Foreground" Duration="0:0:0.16" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="TextBox.outlineInput /template/ Border#PART_BorderElement, TextBox.mdSearch /template/ Border#PART_BorderElement">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.16" Easing="CubicEaseOut" />
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.16" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Border.shortcutKeycap, Border.shortcutMouse, Border.shortcutModePill">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.12" Easing="CubicEaseOut" />
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.12" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+
+    <!-- MD3 Filled Pill Button -->
     <Style Selector="Button.primary">
       <Setter Property="Foreground" Value="#FFFFFF" />
       <Setter Property="Background" Value="{DynamicResource ReaderCta}" />
       <Setter Property="BorderBrush" Value="{DynamicResource ReaderCta}" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="8" />
-      <Setter Property="Padding" Value="13,7" />
+      <Setter Property="CornerRadius" Value="20" />
+      <Setter Property="Padding" Value="16,7" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
@@ -106,29 +172,55 @@
       <Setter Property="Foreground" Value="White" />
     </Style>
     <Style Selector="Button.primary:disabled /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource ReaderSelected}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource ReaderSelected}" />
+      <Setter Property="Background" Value="{DynamicResource MdSurfaceHigh}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MdSurfaceHigh}" />
       <Setter Property="Foreground" Value="{DynamicResource ReaderMuted}" />
     </Style>
+
+    <!-- MD3 Filled Tonal Pill Button -->
+    <Style Selector="Button.tonal">
+      <Setter Property="Foreground" Value="{DynamicResource MdOnTonalContainer}" />
+      <Setter Property="Background" Value="{DynamicResource MdTonalContainer}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="20" />
+      <Setter Property="Padding" Value="14,7" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.tonal:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource MdTonalHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource MdOnTonalContainer}" />
+    </Style>
+    <Style Selector="Button.tonal:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource ReaderSelected}" />
+      <Setter Property="Foreground" Value="{DynamicResource MdOnTonalContainer}" />
+    </Style>
+    <Style Selector="Button.tonal:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource ReaderInset}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderMuted}" />
+    </Style>
+
+    <!-- MD3 Outlined Pill Button & Text Button -->
     <Style Selector="Button.secondary, Button.quiet">
       <Setter Property="Foreground" Value="{DynamicResource ReaderSecondaryInk}" />
       <Setter Property="Background" Value="{DynamicResource ReaderSurface}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource ReaderDivider}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderInputBorder}" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="8" />
-      <Setter Property="Padding" Value="12,7" />
+      <Setter Property="CornerRadius" Value="20" />
+      <Setter Property="Padding" Value="14,7" />
     </Style>
     <Style Selector="Button.quiet">
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="10,6" />
     </Style>
     <Style Selector="Button.secondary:pointerover /template/ ContentPresenter, Button.quiet:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource ReaderHover}" />
-      <Setter Property="Foreground" Value="{DynamicResource ReaderSecondaryInk}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderInk}" />
     </Style>
     <Style Selector="Button.secondary:pressed /template/ ContentPresenter, Button.quiet:pressed /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource ReaderSelected}" />
-      <Setter Property="Foreground" Value="{DynamicResource ReaderSecondaryInk}" />
+      <Setter Property="Foreground" Value="{DynamicResource MdOnTonalContainer}" />
     </Style>
     <Style Selector="Button.secondary:focus-visible /template/ ContentPresenter">
       <Setter Property="BorderBrush" Value="{DynamicResource ReaderAccent}" />
@@ -142,33 +234,123 @@
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource ReaderMuted}" />
     </Style>
+
+    <!-- MD3 Filter / Assist Chips -->
+    <Style Selector="ToggleButton.mdChip, Button.mdChip">
+      <Setter Property="Background" Value="{DynamicResource ReaderSurface}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderSecondaryInk}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderInputBorder}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="10,4" />
+      <Setter Property="MinHeight" Value="29" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ToggleButton.mdChip:pointerover /template/ ContentPresenter, Button.mdChip:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource ReaderHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderInk}" />
+    </Style>
+    <Style Selector="ToggleButton.mdChip:checked /template/ ContentPresenter, Button.mdChip.active /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource MdTonalContainer}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderAccent}" />
+      <Setter Property="Foreground" Value="{DynamicResource MdOnTonalContainer}" />
+    </Style>
+    <Style Selector="ToggleButton.mdChip:checked, Button.mdChip.active">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <!-- MD3 Cards -->
+    <Style Selector="Border.mdCard">
+      <Setter Property="Background" Value="{DynamicResource ReaderSurface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderDivider}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="16" />
+    </Style>
+    <Style Selector="Border.mdTonalCard">
+      <Setter Property="Background" Value="{DynamicResource ReaderInset}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="14" />
+    </Style>
+
+    <!-- MD3 Outlined Inputs & Pill Search -->
     <Style Selector="TextBox.outlineInput">
       <Setter Property="Background" Value="{DynamicResource ReaderSurface}" />
       <Setter Property="Foreground" Value="{DynamicResource ReaderInk}" />
       <Setter Property="BorderBrush" Value="{DynamicResource ReaderInputBorder}" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="CornerRadius" Value="12" />
     </Style>
     <Style Selector="TextBox.outlineInput:focus /template/ Border#PART_BorderElement">
       <Setter Property="BorderBrush" Value="{DynamicResource ReaderAccent}" />
+      <Setter Property="BorderThickness" Value="1.5" />
+    </Style>
+    <Style Selector="TextBox.mdSearch">
+      <Setter Property="Background" Value="{DynamicResource ReaderInset}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderInk}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="20" />
+      <Setter Property="Padding" Value="14,6" />
+    </Style>
+    <Style Selector="TextBox.mdSearch:focus /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="{DynamicResource ReaderSurface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderAccent}" />
+      <Setter Property="BorderThickness" Value="1.5" />
+    </Style>
+
+    <!-- Blender-inspired Real-Time Keycap & Shortcut Status Bar -->
+    <Style Selector="Border.shortcutStatusBar">
+      <Setter Property="Background" Value="{DynamicResource MdStatusBarBg}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderDivider}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+      <Setter Property="Padding" Value="14,0,10,0" />
+      <Setter Property="MinHeight" Value="32" />
+    </Style>
+    <Style Selector="Border.shortcutModePill">
+      <Setter Property="Background" Value="{DynamicResource MdTonalContainer}" />
+      <Setter Property="CornerRadius" Value="999" />
+      <Setter Property="Padding" Value="8,2" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.shortcutModeText">
+      <Setter Property="Foreground" Value="{DynamicResource MdOnTonalContainer}" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="Border.shortcutKeycap">
-      <Setter Property="Background" Value="{DynamicResource ReaderHover}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource ReaderDivider}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="4" />
-      <Setter Property="Padding" Value="4,1" />
+      <Setter Property="Background" Value="{DynamicResource MdKeycapSurface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MdKeycapBorder}" />
+      <Setter Property="BorderThickness" Value="1,1,1,2" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="Padding" Value="5,1" />
       <Setter Property="VerticalAlignment" Value="Center" />
-      <Setter Property="MinWidth" Value="21" />
+      <Setter Property="MinWidth" Value="20" />
+    </Style>
+    <Style Selector="Border.shortcutKeycap.lit">
+      <Setter Property="Background" Value="{DynamicResource MdTonalContainer}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderAccent}" />
+    </Style>
+    <Style Selector="Border.shortcutKeycap.lit TextBlock.shortcutKey">
+      <Setter Property="Foreground" Value="{DynamicResource MdOnTonalContainer}" />
+    </Style>
+    <Style Selector="Border.shortcutMouse">
+      <Setter Property="Background" Value="{DynamicResource MdSurfaceHigh}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MdKeycapBorder}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="5,1" />
+      <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="TextBlock.shortcutKey">
       <Setter Property="Foreground" Value="{DynamicResource ReaderInk}" />
-      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontSize" Value="10.5" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="TextAlignment" Value="Center" />
     </Style>
     <Style Selector="TextBlock.shortcutLabel">
-      <Setter Property="Foreground" Value="{DynamicResource ReaderMuted}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderSecondaryInk}" />
       <Setter Property="FontSize" Value="11" />
     </Style>
   </Application.Styles>

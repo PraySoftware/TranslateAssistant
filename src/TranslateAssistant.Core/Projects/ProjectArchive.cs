@@ -62,11 +62,12 @@ public static class ProjectArchive
                     }
 
                     // OCR JSON compresses well even at Fastest; save latency matters more here.
+                    // AI chat history is intentionally kept out of saved project archives, while terminology follows the project.
                     await using Stream json = archive.CreateEntry(ProjectEntry, CompressionLevel.Fastest).Open();
-                    bool versionTwo = state.GitSync is not null || state.GitPdfUrl is not null || state.SentenceLayouts is { Count: > 0 } ||
-                        state.Terminology is { Count: > 0 } ||
-                        state.AssistantConversations?.Values.Any(chat => chat.Task is AssistantTask.Chat or AssistantTask.Agent) == true;
-                    await JsonSerializer.SerializeAsync(json, new Manifest(versionTwo ? FormatVersion : 1, state), JsonOptions, token);
+                    ProjectState persisted = state with { AssistantConversations = null };
+                    bool versionTwo = persisted.GitSync is not null || persisted.GitPdfUrl is not null ||
+                        persisted.SentenceLayouts is { Count: > 0 } || persisted.Terminology is { Count: > 0 };
+                    await JsonSerializer.SerializeAsync(json, new Manifest(versionTwo ? FormatVersion : 1, persisted), JsonOptions, token);
                 }
                 await output.FlushAsync(token);
                 output.Flush(flushToDisk: true);

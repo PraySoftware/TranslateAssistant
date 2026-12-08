@@ -89,10 +89,17 @@ public sealed partial class MainWindow
             string? unavailable = review && comparison.Agreement == OcrAgreement.Unchecked
                 ? "请先完成 PaddleOCR 和 Surya 比对，再发起判断。" : !review && source.Length == 0 ? "请先选定待翻译的原文。" : null;
             AssistantContextLine[] context = ChosenAssistantContext(owner);
+            IReadOnlyList<AssistantGlossaryTerm> glossary = owner.GetActiveAssistantGlossary(
+                entry.Page, settings.AssistantTargetLanguage, focusText: source, spoilerSafe: true);
             var start = AssistantConversation.Start(entry.Id, task, source, review ? comparison.PaddleText : "",
                 review ? comparison.SuryaText : "", review ? "" : settings.AssistantTargetLanguage,
                 review ? settings.AssistantReviewInstructions : settings.AssistantTranslationInstructions,
-                review ? EntryImageLocations(owner, entry) : []) with { Context = context };
+                review ? EntryImageLocations(owner, entry) : []) with
+            {
+                Context = context,
+                Glossary = glossary,
+                UseGlossary = settings.UseGlossaryInTranslation
+            };
             var dialog = new AssistantWindow(owner, start, AssistantApiKey, unavailable,
                 (conversation, token) => CaptureAssistantImages(owner.Document, conversation.ImageLocations, token),
                 settings.ThinkingEffortFor(start.Task));

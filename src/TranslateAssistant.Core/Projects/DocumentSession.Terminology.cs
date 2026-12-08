@@ -1,5 +1,6 @@
 using System.Text.Json;
 using TranslateAssistant.Core.Analysis;
+using TranslateAssistant.Core.Assistant;
 using TranslateAssistant.Core.Terminology;
 
 namespace TranslateAssistant.Core.Projects;
@@ -157,9 +158,68 @@ public sealed partial class DocumentSession
         }
     }
 
+    /// <summary>Resolves a display target language (e.g. "简体中文") or ISO code into a normalized code.</summary>
+    public static string ResolveTargetLanguageCode(string? targetLanguage)
+    {
+        string value = targetLanguage?.Trim() ?? "";
+        if (value.Equals("ja", StringComparison.OrdinalIgnoreCase) || value.Contains('日'))
+            return "ja";
+        if (value.Equals("en", StringComparison.OrdinalIgnoreCase) || value.Contains('英'))
+            return "en";
+        if (value.Equals("ko", StringComparison.OrdinalIgnoreCase) || value.Contains('韩'))
+            return "ko";
+        return "zh";
+    }
+
+    /// <summary>Returns confirmed/locked project terms formatted for DeepSeek / Pi Agent translation assistance.</summary>
+    public IReadOnlyList<AssistantGlossaryTerm> GetActiveAssistantGlossary(
+        int currentPage,
+        string? targetLanguage,
+        string? focusText = null,
+        bool spoilerSafe = true,
+        int maxCount = 60)
+    {
+        string code = ResolveTargetLanguageCode(targetLanguage);
+        int? maxPage = spoilerSafe ? currentPage : null;
+        string focus = focusText ?? "";
+        return
+        [
+            .. GetTerms(maxPage)
+                .Where(term => term.IsConfirmed)
+                .Select(term => (
+                    Term: term,
+                    Matched: focus.Length > 0 && MatchesFocus(term, focus),
+                    Translation: term.PreferredTranslation(code) ?? ""))
+                .Where(item => !string.IsNullOrWhiteSpace(item.Translation) || !string.IsNullOrWhiteSpace(item.Term.Definition))
+                .OrderByDescending(item => item.Matched)
+                .ThenByDescending(item => item.Term.Status == TermStatus.Locked)
+                .ThenBy(item => item.Term.PrimaryForm.Lemma ?? item.Term.PrimaryForm.Surface, StringComparer.OrdinalIgnoreCase)
+                .Take(Math.Clamp(maxCount, 1, 200))
+                .Select(item => new AssistantGlossaryTerm(
+                    item.Term.PrimaryForm.Lemma ?? item.Term.PrimaryForm.Surface,
+                    item.Translation,
+                    TermDisplay.KindLabel(item.Term.Kind),
+                    item.Term.Status == TermStatus.Locked,
+                    string.IsNullOrWhiteSpace(item.Term.Definition) ? null : item.Term.Definition.Trim(),
+                    item.Term.PrimaryForm.SafeAliases.Length > 0 ? item.Term.PrimaryForm.SafeAliases : null))
+        ];
+
+        static bool MatchesFocus(TermConcept term, string text)
+        {
+            if (text.Contains(term.PrimaryForm.Surface, StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (!string.IsNullOrWhiteSpace(term.PrimaryForm.Lemma) &&
+                text.Contains(term.PrimaryForm.Lemma, StringComparison.OrdinalIgnoreCase))
+                return true;
+            return term.PrimaryForm.SafeAliases.Any(alias =>
+                !string.IsNullOrWhiteSpace(alias) && text.Contains(alias, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
     /// <summary>Returns confirmed/locked project terms visible up to currentPage for terminology-aware analysis.</summary>
     public IReadOnlyList<AnalysisTermHint> GetActiveAnalysisTermHints(int currentPage, string targetLanguageCode, bool spoilerSafe = true)
     {
+        string code = ResolveTargetLanguageCode(targetLanguageCode);
         int? maxPage = spoilerSafe ? currentPage : null;
         return
         [
@@ -168,9 +228,11 @@ public sealed partial class DocumentSession
                 .Select(term => new AnalysisTermHint(
                     term.Id,
                     term.PrimaryForm.Lemma ?? term.PrimaryForm.Surface,
-                    term.PreferredTranslation(targetLanguageCode),
+                    term.PreferredTranslation(code),
                     TermDisplay.KindLabel(term.Kind),
-                    term.Status == TermStatus.Locked))
+                    term.Status == TermStatus.Locked,
+                    string.IsNullOrWhiteSpace(term.Definition) ? null : term.Definition.Trim(),
+                    term.PrimaryForm.SafeAliases.Length > 0 ? term.PrimaryForm.SafeAliases : null))
         ];
     }
 

@@ -28,8 +28,25 @@
       <Setter Property="Background" Value="{DynamicResource ReaderSurface}" />
       <Setter Property="BorderBrush" Value="{DynamicResource ReaderDivider}" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="12" />
-      <Setter Property="Padding" Value="14,12" />
+      <Setter Property="CornerRadius" Value="16" />
+      <Setter Property="Padding" Value="16,13" />
+      <Setter Property="RenderTransform" Value="scale(1)" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.11" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.piPrompt:pressed">
+      <Setter Property="RenderTransform" Value="scale(0.98)" />
+    </Style>
+    <Style Selector="Button.piPrompt /template/ ContentPresenter">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.16" Easing="CubicEaseOut" />
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.16" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
     </Style>
     <Style Selector="Button.piPrompt:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource ReaderHover}" />
@@ -54,14 +71,14 @@
       <Setter Property="Background" Value="{DynamicResource ReaderSurface}" />
       <Setter Property="BorderBrush" Value="{DynamicResource ReaderDivider}" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="10" />
-      <Setter Property="Padding" Value="11,9,11,11" />
+      <Setter Property="CornerRadius" Value="14" />
+      <Setter Property="Padding" Value="12,10,12,12" />
     </Style>
     <Style Selector="ComboBox.piChipPicker">
       <Setter Property="FontSize" Value="12" />
       <Setter Property="MinHeight" Value="29" />
-      <Setter Property="Padding" Value="8,3" />
-      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="9,3" />
+      <Setter Property="CornerRadius" Value="10" />
       <Setter Property="Background" Value="{DynamicResource ReaderInset}" />
       <Setter Property="BorderBrush" Value="{DynamicResource ReaderDivider}" />
     </Style>
@@ -73,8 +90,8 @@
       <Setter Property="Background" Value="{DynamicResource ReaderSurface}" />
       <Setter Property="BorderBrush" Value="{DynamicResource ReaderInputBorder}" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="16" />
-      <Setter Property="BoxShadow" Value="0 4 20 0 #240B1220" />
+      <Setter Property="CornerRadius" Value="22" />
+      <Setter Property="BoxShadow" Value="0 4 20 0 #200B1220" />
     </Style>
     <Style Selector="Border.piComposer.dragging">
       <Setter Property="BorderBrush" Value="{DynamicResource ReaderAccent}" />
@@ -85,7 +102,7 @@
     </Style>
   </Window.Styles>
 
-  <Grid RowDefinitions="Auto,*">
+  <Grid RowDefinitions="Auto,*,Auto">
     <!-- Top Header -->
     <Border BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1" Padding="18,10" Background="{DynamicResource ReaderSurface}">
       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
@@ -210,6 +227,10 @@
                     <ComboBox Name="ScopePicker" Classes="piChipPicker" Margin="0,0,5,3" AutomationProperties.Name="工程范围" />
                     <ComboBox Name="ModelPicker" Classes="piChipPicker" Margin="0,0,5,3" AutomationProperties.Name="模型" />
                     <ComboBox Name="EffortPicker" Classes="piChipPicker" Margin="0,0,5,3" AutomationProperties.Name="思考强度" />
+                    <ToggleButton Name="GlossaryChip" Classes="mdChip" Margin="0,0,5,3" IsChecked="True"
+                                  Click="GlossaryChipClicked"
+                                  ToolTip.Tip="允许 Pi Agent 参考并检索已确认的项目术语表"
+                                  AutomationProperties.Name="使用项目术语表" />
                   </WrapPanel>
                   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <TextBlock Name="LiveTimer" Classes="piMeta" VerticalAlignment="Center" IsVisible="False" />
@@ -270,5 +291,16 @@
         </Grid>
       </Border>
     </Grid>
+
+    <!-- Blender-style Shortcut Footer -->
+    <Border Grid.Row="2" Classes="shortcutStatusBar">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+        <Border Classes="shortcutModePill">
+          <TextBlock Text="Pi Agent" Classes="shortcutModeText" />
+        </Border>
+        <TextBlock Grid.Column="1" Text="支持拖拽图片、PDF 或文本文件到输入框作为附件" Classes="piMeta" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <StackPanel Grid.Column="2" Name="PiShortcutHints" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
   </Grid>
 </Window>

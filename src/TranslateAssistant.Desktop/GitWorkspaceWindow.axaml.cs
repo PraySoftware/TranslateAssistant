@@ -78,6 +78,13 @@ public sealed partial class GitWorkspaceWindow : Window
         Func<GitLocalAction, string, CancellationToken, Task<string>> edit) : this()
     {
         this.owner = owner;
+        string cmd = OperatingSystem.IsMacOS() ? "⌘" : "Ctrl";
+        BlenderShortcutBar.Populate(GitShortcutHints,
+        [
+            new($"{cmd}+Enter", "提交本地改动"),
+            new("", "点击提交/文件预览 Diff", BlenderHintKind.MouseLeft),
+            new("Esc", "关闭")
+        ]);
         this.sync = sync;
         this.edit = edit;
         GitDocument.Text = owner.State.OriginalName;

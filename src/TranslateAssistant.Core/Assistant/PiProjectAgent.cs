@@ -30,7 +30,8 @@ public sealed class PiProjectAgent
 
     public async Task<AgentProjectReply> AskAsync(AgentProjectSnapshot snapshot, AssistantConversation conversation, string question,
         string apiKey, AgentRunOptions options, IReadOnlyList<AgentAttachment> attachments,
-        Action<AgentActivity> progress, CancellationToken token)
+        Action<AgentActivity> progress, CancellationToken token,
+        IReadOnlyList<AssistantGlossaryTerm>? glossary = null)
     {
         if (string.IsNullOrWhiteSpace(apiKey))
             throw new InvalidOperationException("请先在设置中填写 DeepSeek API 密钥。");
@@ -80,6 +81,7 @@ public sealed class PiProjectAgent
                 apiKey, question, snapshot.PageCount, snapshot.CurrentPage, sentences = allowedSentences, language = conversation.TargetLanguage,
                 options.Model, options.Effort, readProject = options.Access != AgentAccess.Conversation,
                 editProject = options.Access == AgentAccess.ProposeEdits, attachments,
+                glossary = glossary is { Count: > 0 } ? glossary : null,
                 history = history.Select(turn => new { turn.Question, turn.Reply.Answer })
             }, Json, deadline.Token);
             process.StandardInput.Close();

@@ -1,28 +1,28 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="TranslateAssistant.Desktop.AssistantWindow"
-        Title="DeepSeek 辅助" Width="610" Height="640" MinWidth="420" MinHeight="420"
+        Title="DeepSeek 辅助" Width="640" Height="670" MinWidth="440" MinHeight="440"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
-        Background="{DynamicResource ReaderInset}" Foreground="{DynamicResource ReaderInk}" FontSize="13">
+        Background="{DynamicResource ReaderCanvas}" Foreground="{DynamicResource ReaderInk}" FontSize="13">
   <Window.Styles>
     <Style Selector="Border.assistantOption">
       <Setter Property="Background" Value="{DynamicResource ReaderSurface}" />
       <Setter Property="BorderBrush" Value="{DynamicResource ReaderDivider}" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="8" />
-      <Setter Property="Padding" Value="10" />
+      <Setter Property="CornerRadius" Value="16" />
+      <Setter Property="Padding" Value="13,11" />
     </Style>
     <Style Selector="Border.assistantQuestion">
-      <Setter Property="Background" Value="{DynamicResource ReaderSelected}" />
-      <Setter Property="CornerRadius" Value="8" />
-      <Setter Property="Padding" Value="10,8" />
+      <Setter Property="Background" Value="{DynamicResource MdTonalContainer}" />
+      <Setter Property="CornerRadius" Value="16" />
+      <Setter Property="Padding" Value="12,9" />
     </Style>
     <Style Selector="SelectableTextBlock.assistantExplanation">
       <Setter Property="Foreground" Value="{DynamicResource ReaderMuted}" />
     </Style>
   </Window.Styles>
 
-  <Grid RowDefinitions="Auto,Auto,*,Auto">
+  <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
     <Border Background="{DynamicResource ReaderSurface}" Padding="18,12" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
         <TextBlock Name="Heading" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -33,11 +33,22 @@
       </Grid>
     </Border>
     <Border Grid.Row="1" Classes="assistantOption" Margin="18,12,18,8">
-      <StackPanel Spacing="4">
-        <TextBlock Name="SourceLabel" FontSize="11" Foreground="{DynamicResource ReaderMuted}" />
+      <StackPanel Spacing="6">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <TextBlock Name="SourceLabel" FontSize="11" Foreground="{DynamicResource ReaderMuted}" VerticalAlignment="Center" />
+          <CheckBox Grid.Column="1" Name="GlossaryToggle" Content="使用项目术语表" FontSize="11.5" MinHeight="24"
+                    IsCheckedChanged="GlossaryToggleChanged"
+                    ToolTip.Tip="将已确认/锁定的项目术语发送给 DeepSeek 以保持译名一致" />
+        </Grid>
         <ScrollViewer MaxHeight="90" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <SelectableTextBlock Name="SourceText" TextWrapping="Wrap" />
         </ScrollViewer>
+        <Expander Name="GlossaryDetails" IsVisible="False" Padding="6,3" FontSize="12"
+                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+          <ScrollViewer MaxHeight="90" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <SelectableTextBlock Name="GlossaryText" TextWrapping="Wrap" FontSize="11.5" Foreground="{DynamicResource ReaderSecondaryInk}" />
+          </ScrollViewer>
+        </Expander>
         <Expander Name="ContextDetails" IsVisible="False" Padding="6,3" FontSize="12"
                   HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
           <ScrollViewer MaxHeight="90" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -62,6 +73,12 @@
           <Button Grid.Column="1" Name="Send" Classes="primary" Content="发送" IsEnabled="False" Click="SendClicked" VerticalAlignment="Center" />
         </Grid>
       </StackPanel>
+    </Border>
+    <Border Grid.Row="4" Classes="shortcutStatusBar">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Text="AI 对话仅保留在当前会话中，不随工程文件保存" FontSize="11" Foreground="{DynamicResource ReaderMuted}" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="1" Name="AssistantShortcutHints" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" />
+      </Grid>
     </Border>
   </Grid>
 </Window>

@@ -17,9 +17,9 @@
       </StackPanel>
     </Grid>
     <TextBox Grid.Row="1" Name="LogText" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
-             ScrollViewer.VerticalScrollBarVisibility="Auto" Padding="12" FontSize="12"
+             ScrollViewer.VerticalScrollBarVisibility="Auto" Padding="14" FontSize="12"
              Background="{DynamicResource ReaderInset}" BorderBrush="{DynamicResource ReaderDivider}"
-             BorderThickness="1" CornerRadius="8" AutomationProperties.Name="OCR 日志内容" />
+             BorderThickness="1" CornerRadius="14" AutomationProperties.Name="OCR 日志内容" />
     <TextBlock Grid.Row="2" Name="LogStatus" Foreground="{DynamicResource ReaderMuted}" FontSize="12" TextWrapping="Wrap" />
   </Grid>
 </Window>

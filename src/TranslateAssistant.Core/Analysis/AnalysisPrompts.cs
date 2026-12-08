@@ -2,7 +2,7 @@ namespace TranslateAssistant.Core.Analysis;
 
 public static class AnalysisPrompts
 {
-    public const string Version = "ila-v2-1";
+    public const string Version = "ila-v2-2";
 
     public const string System = """
         你是辅助专业译者的四语语言分析器，支持中文（zh）、日文（ja）、英文（en）、韩文（ko）。
@@ -34,10 +34,11 @@ public static class AnalysisPrompts
         {"tokens":[{"id":"t0","lemma":"原形","upos":"NOUN","xpos":null,"features":{}}],
          "morphemes":[{"id":"m1","parentTokenId":"t0","form":"词素","kind":"类型","mapping":"exact|shared|abstract|unknown","meaning":"解释"}],
          "groups":[{"id":"g1","kind":"语节|文节|短语","tokenIds":["t0"],"label":"标签"}],
-         "lexicalUnits":[{"id":"l1","tokenIds":["t0"],"lemma":"词元","type":"word|phrase|construction","contextualMeaning":"语境义","selectedSenseIds":["1:0"],"state":"matched|inferred|ambiguous|unresolved","rationale":"依据"}],
+         "lexicalUnits":[{"id":"l1","tokenIds":["t0"],"lemma":"词元","type":"word|phrase|construction","contextualMeaning":"语境义","selectedSenseIds":["1:0"],"state":"matched|inferred|ambiguous|unresolved","rationale":"依据","termConceptId":null}],
          "ocrSuggestions":[{"original":"原文片段","suggested":"建议修正","reason":"原因"}]}
         要求：
         - 只能使用输入中存在的 token ID 和 senseId；selectedSenseIds 必须来自本次 dictionaryCandidates 的 senseId 字段。
+        - 若输入包含 projectTerms（已确认/锁定的项目术语），涉及其中人名、地名、世界观或专有概念的词块应优先参考项目术语释义与分类，并在 lexicalUnits 中填写对应的 termConceptId；不要将已确认的人物或世界观术语误判为普通词。
         - tokens 的 id 和 span 由前一步给定；可以修正 lemma/upos/xpos/features，但不要新增、删除或移动词块边界。
         - 韩语如遇到 `진정/NNG + 하/XSV` 或 `말/NNG + 하/XSV`，词汇层 lemma 应重组为 `진정하다`、`말하다`。
         - 先看上下文，再选义项，不要默认第一义项；词典未命中或候选不足时用 inferred/unresolved，selectedSenseIds 留空。
@@ -61,6 +62,7 @@ public static class AnalysisPrompts
         - 修辞必须有原文证据；没有发现时返回空数组。不要猜测作者心理。
         - 引用原文证据时必须逐字复制 token surface，不要改写成近形词或同义词；如果描述和原文用词不同，解释里要明确区分。
         - 语义角色必须同时有形态、助词或句法证据；只有语义猜测时降低置信度，不要强行分配角色。
+        - 若输入包含 projectTerms（项目术语），涉及专有概念或人物的语义角色与 translationImpact 说明应与项目术语定义和译名保持一致。
         """;
     public const string Alignment = """
         阶段：原文与译文对齐（术语感知）。

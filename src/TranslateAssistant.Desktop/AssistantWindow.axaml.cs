@@ -24,6 +24,7 @@ public sealed partial class AssistantWindow : Window
     private AssistantConversation current = null!;
     private CancellationTokenSource? request;
     private bool selectingHistory;
+    private bool updatingGlossaryUi;
     private bool initialAttempted;
     private bool closed;
 
@@ -46,6 +47,12 @@ public sealed partial class AssistantWindow : Window
             AssistantTask.OcrReview => "辅助判断", AssistantTask.Translation => "辅助翻译", _ => "AI 对话"
         };
         RefreshHistory(preferLatest: canApply && startingPoint.Turns.Count == 0);
+        string cmd = OperatingSystem.IsMacOS() ? "⌘" : "Ctrl";
+        BlenderShortcutBar.Populate(AssistantShortcutHints,
+        [
+            new($"{cmd}+Enter", "发送"),
+            new("Esc", "关闭")
+        ]);
         ShowConversation();
     }
 
@@ -105,6 +112,7 @@ public sealed partial class AssistantWindow : Window
         SourceLabel.Text = review ? "OCR 比对" : current.Task == AssistantTask.Chat ? "DeepSeek" : $"原文 · 译为{current.TargetLanguage}";
         SourceText.Text = review ? $"PaddleOCR：{DisplayReading(current.Paddle)}\nSurya：{DisplayReading(current.Surya)}" :
             current.Source;
+        RefreshGlossaryControls();
         ContextDetails.IsVisible = current.Context.Count > 0;
         ContextDetails.Header = $"参考上下文 · {current.Context.Count} 句";
         ContextText.Text = string.Join("\n", current.Context.Select(line => $"第 {line.Page + 1} 页 · {line.Text}"));
@@ -124,9 +132,9 @@ public sealed partial class AssistantWindow : Window
             ChatTurns.Children.Add(response);
         }
         Status.Text = GetAvailability() ?? (current.Turns.Count == 0
-            ? current.Task == AssistantTask.Chat ? "对话记录随工程保存。" :
+            ? current.Task == AssistantTask.Chat ? "AI 对话仅保留在当前会话中，不随工程文件保存。" :
                 review ? "发送时会将对应的选区图片及两份 OCR 结果发给 DeepSeek。" : "发送时会将选定的原文发给 DeepSeek。"
-            : "对话记录随工程保存。");
+            : "AI 对话仅保留在当前会话中，不随工程文件保存。");
         SetControls();
         Dispatcher.UIThread.Post(() => ChatScroll.ScrollToEnd(), DispatcherPriority.Loaded);
 
@@ -160,12 +168,43 @@ public sealed partial class AssistantWindow : Window
     private string? GetAvailability() => string.IsNullOrWhiteSpace(apiKey)
         ? "请在设置 → DeepSeek 辅助中填写 API 密钥。" : current.Turns.Count == 0 ? unavailable : null;
 
+    private void RefreshGlossaryControls()
+    {
+        IReadOnlyList<AssistantGlossaryTerm> available = current.Glossary.Count > 0
+            ? current.Glossary
+            : owner.GetActiveAssistantGlossary(owner.State.CurrentPage, current.TargetLanguage, current.Source, spoilerSafe: true);
+        updatingGlossaryUi = true;
+        GlossaryToggle.IsVisible = current.Task != AssistantTask.OcrReview;
+        GlossaryToggle.IsChecked = current.UseGlossary;
+        GlossaryToggle.Content = available.Count > 0 ? $"使用术语表（{available.Count}）" : "使用术语表（暂无已确认术语）";
+        GlossaryDetails.IsVisible = GlossaryToggle.IsVisible && current.UseGlossary && available.Count > 0;
+        GlossaryDetails.Header = $"生效项目术语 · {available.Count} 条";
+        GlossaryText.Text = string.Join("\n", available.Select(term =>
+            $"{(term.Locked ? "🔒" : "•")} {term.Source} → {(string.IsNullOrWhiteSpace(term.Translation) ? "（待定）" : term.Translation)} [{term.Kind}]"));
+        updatingGlossaryUi = false;
+    }
+
+    private void GlossaryToggleChanged(object? sender, RoutedEventArgs e)
+    {
+        if (updatingGlossaryUi || owner is null)
+            return;
+        bool use = GlossaryToggle.IsChecked == true;
+        IReadOnlyList<AssistantGlossaryTerm> glossary = use
+            ? owner.GetActiveAssistantGlossary(owner.State.CurrentPage, current.TargetLanguage, current.Source, spoilerSafe: true)
+            : [];
+        current = current with { UseGlossary = use, Glossary = glossary };
+        RefreshGlossaryControls();
+        Status.Text = use
+            ? (glossary.Count > 0 ? $"已启用项目术语表（{glossary.Count} 条已确认术语）。" : "已启用术语表，但当前范围尚无已确认术语。")
+            : "已停用本次对话的术语表注入。";
+    }
+
     private void SetControls()
     {
         bool busy = request is not null;
         bool available = GetAvailability() is null;
         bool hasReplies = current.Turns.Count > 0;
-        History.IsEnabled = Question.IsEnabled = !busy;
+        History.IsEnabled = Question.IsEnabled = GlossaryToggle.IsEnabled = !busy;
         bool chat = current.Task == AssistantTask.Chat;
         Composer.IsVisible = !busy && available && (chat || hasReplies || initialAttempted);
         Question.IsVisible = chat || hasReplies;
@@ -193,6 +232,13 @@ public sealed partial class AssistantWindow : Window
         }
 
         AssistantConversation sent = current;
+        if (sent.UseGlossary && sent.Task != AssistantTask.OcrReview)
+        {
+            IReadOnlyList<AssistantGlossaryTerm> liveGlossary = owner.GetActiveAssistantGlossary(
+                owner.State.CurrentPage, sent.TargetLanguage, sent.Source, spoilerSafe: true);
+            sent = sent with { Glossary = liveGlossary };
+            current = sent;
+        }
         using var job = CancellationTokenSource.CreateLinkedTokenSource(owner.Lifetime);
         request = job;
         initialAttempted = true;

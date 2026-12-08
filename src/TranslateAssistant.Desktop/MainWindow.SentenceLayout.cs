@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using TranslateAssistant.Core;
 using TranslateAssistant.Core.Ocr;
 using TranslateAssistant.Core.Projects;
 
@@ -14,14 +15,17 @@ public sealed partial class MainWindow
 
     private bool CanEditLayout => session is not null && !busyWithFile && !closing && runningOcr is null;
 
+    private bool HasMultiSelection => selectingSentenceMerge || mergeSentenceIds.Count > 0;
+
     private void UpdateSentenceLayoutControls()
     {
-        MergeSentenceButton.IsVisible = selectingSentenceMerge;
-        MergeSentenceButton.IsEnabled = CanEditLayout && (!selectingSentenceMerge || mergeSentenceIds.Count >= 2);
-        MergeSentenceButton.Content = selectingSentenceMerge ? $"合并 · {mergeSentenceIds.Count} 句" : "合并句子";
-        MergeSentenceButton.Classes.Set("primary", selectingSentenceMerge);
-        CancelMergeButton.IsVisible = selectingSentenceMerge;
-        UndoLayoutButton.IsVisible = !selectingSentenceMerge && session?.HasLayoutEdits == true;
+        bool showMergeBar = selectingSentenceMerge || mergeSentenceIds.Count >= 2;
+        MergeSentenceButton.IsVisible = showMergeBar;
+        MergeSentenceButton.IsEnabled = CanEditLayout && mergeSentenceIds.Count >= 2;
+        MergeSentenceButton.Content = $"合并所选 · {mergeSentenceIds.Count} 句";
+        MergeSentenceButton.Classes.Set("primary", mergeSentenceIds.Count >= 2);
+        CancelMergeButton.IsVisible = HasMultiSelection;
+        UndoLayoutButton.IsVisible = !showMergeBar && session?.HasLayoutEdits == true;
         UndoLayoutButton.IsEnabled = CanEditLayout;
     }
 
@@ -29,7 +33,7 @@ public sealed partial class MainWindow
     private void CancelMergeClicked(object? sender, RoutedEventArgs e)
     {
         ResetMergeSelection();
-        StatusText.Text = "已取消合并";
+        StatusText.Text = "已清空多选";
         RefreshSentenceOutline();
     }
 
@@ -39,19 +43,93 @@ public sealed partial class MainWindow
         mergeSentenceIds.Clear();
     }
 
-    private void ToggleMergeSentence(SentenceOutlineEntry entry)
+    private void ToggleMergeSentence(SentenceOutlineEntry entry, bool seedWithActive = false)
     {
         if (!CanEditLayout)
             return;
+        if (seedWithActive && mergeSentenceIds.Count == 0 && selectedSentenceId is { } current && current != entry.Id)
+            mergeSentenceIds.Add(current);
         if (!mergeSentenceIds.Remove(entry.Id))
             mergeSentenceIds.Add(entry.Id);
+        if (mergeSentenceIds.Count >= 2)
+            StatusText.Text = $"已选中 {mergeSentenceIds.Count} 句（支持非相邻），右键或按 Enter 可直接合并";
+        else if (mergeSentenceIds.Count == 1)
+            StatusText.Text = "已加入 1 句，按住 Ctrl 继续点选或在 PDF 拖框选择其他句子即可合并";
         RefreshSentenceOutline();
+    }
+
+    private void SelectSentencesInArea(PageRect area, Avalonia.Input.KeyModifiers modifiers)
+    {
+        if (!CanEditLayout || CurrentOutline() is not { } outline)
+            return;
+        int page = CurrentPage;
+        SentenceOutlineEntry[] hits =
+        [
+            .. outline.Entries.Where(entry => entry.Locations.Any(location =>
+                location.Page == page && location.Regions.Any(quad => quad.Bounds.Intersect(area).Area > 0)))
+        ];
+        if (hits.Length == 0)
+            return;
+
+        bool additive = HasCommandModifier(modifiers) || modifiers.HasFlag(Avalonia.Input.KeyModifiers.Shift) || selectingSentenceMerge;
+        if (!additive)
+        {
+            if (hits.Length == 1)
+            {
+                ResetMergeSelection();
+                SelectSentence(hits[0], expand: true);
+                return;
+            }
+            mergeSentenceIds.Clear();
+        }
+        else if (mergeSentenceIds.Count == 0 && selectedSentenceId is { } active)
+        {
+            mergeSentenceIds.Add(active);
+        }
+
+        foreach (SentenceOutlineEntry hit in hits)
+            mergeSentenceIds.Add(hit.Id);
+
+        if (mergeSentenceIds.Count >= 2)
+        {
+            selectedSentenceId = hits[0].Id;
+            sentenceExpanded = false;
+            StatusText.Text = $"已在 PDF 框选 {mergeSentenceIds.Count} 句，右键或按 Enter 即可直接合并";
+            RefreshSentenceOutline();
+        }
+        else if (hits.Length == 1)
+        {
+            SelectSentence(hits[0], expand: true);
+        }
+    }
+
+    private void MergeSpecificSentences(IReadOnlyCollection<string> ids)
+    {
+        if (!CanEditLayout || session is not { } owner || ids.Count < 2)
+            return;
+        if (ids.Any(HasPendingSentenceDraft))
+        {
+            StatusText.Text = "请先确认待合并条目中编辑过的原文或译文";
+            return;
+        }
+        try
+        {
+            SentenceOutlineEntry merged = owner.MergeSentences(ids);
+            ResetMergeSelection();
+            PublishSentenceLayoutChange($"已合并 {ids.Count} 条 OCR 句子", merged);
+        }
+        catch (InvalidOperationException error) { StatusText.Text = error.Message; }
     }
 
     private void BeginMergeSelectedSentence()
     {
         if (!CanEditLayout || session is not { } owner)
             return;
+        if (mergeSentenceIds.Count >= 2)
+        {
+            MergeSpecificSentences([.. mergeSentenceIds]);
+            return;
+        }
         if (!selectingSentenceMerge)
         {
             selectingAssistantContext = false;
@@ -59,24 +137,9 @@ public sealed partial class MainWindow
             selectingSentenceMerge = true;
             if (selectedSentenceId is { } id)
                 mergeSentenceIds.Add(id);
-            StatusText.Text = "点选大纲或 PDF 中相邻的句子，再确认合并";
+            StatusText.Text = "在 PDF 或大纲中点选任意需要合并的句子（支持非相邻），选完按 Enter 或右键合并";
             RefreshSentenceOutline();
-            return;
         }
-        if (mergeSentenceIds.Count < 2)
-            return;
-        if (mergeSentenceIds.Any(HasPendingSentenceDraft))
-        {
-            StatusText.Text = "请先确认待合并条目中编辑过的原文或译文";
-            return;
-        }
-        try
-        {
-            SentenceOutlineEntry merged = owner.MergeSentences(mergeSentenceIds);
-            ResetMergeSelection();
-            PublishSentenceLayoutChange("已合并 OCR 条目", merged);
-        }
-        catch (InvalidOperationException error) { StatusText.Text = error.Message; }
     }
 
     private async Task ShowSplitSelectedSentence()

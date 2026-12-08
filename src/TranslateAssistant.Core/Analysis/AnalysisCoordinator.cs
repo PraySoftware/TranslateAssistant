@@ -183,7 +183,8 @@ public sealed class AnalysisCoordinator(
                 {
                     progress?.Report(new(AnalysisStage.Morphology, "正在消歧…"));
                     DisambiguationStageResponse result = await model.DisambiguateAsync(new(request.Language,
-                        request.SourceText, request.ContextBefore, request.ContextAfter, "zh", tokens, candidates),
+                        request.SourceText, request.ContextBefore, request.ContextAfter, "zh", tokens, candidates,
+                        request.ProjectTerms),
                         token).ConfigureAwait(false);
                     AnalysisMorpheme[] modelMorphemes;
                     (tokens, modelMorphemes, groups, units) = ValidateDisambiguation(result, tokens, candidates);
@@ -219,6 +220,7 @@ public sealed class AnalysisCoordinator(
                 units = AugmentLocalUnits(tokens, units, candidates);
 
             units = ApplyLocks(units, candidates, request.LockedSenses, tokens, diagnostics);
+            units = ApplyProjectTermHints(units, tokens, request.ProjectTerms);
 
             AnalysisConstituent[] constituents = [];
             AnalysisDependency[] dependencies = [];
@@ -322,7 +324,8 @@ public sealed class AnalysisCoordinator(
                 {
                     progress?.Report(new(AnalysisStage.Semantics, "正在分析语义与修辞…"));
                     SemanticsStageResponse result = await model.SemanticsAsync(new(request.Language, request.SourceText,
-                        request.ContextBefore, request.ContextAfter, "zh", tokens, units, constituents, dependencies),
+                        request.ContextBefore, request.ContextAfter, "zh", tokens, units, constituents, dependencies,
+                        request.ProjectTerms),
                         token).ConfigureAwait(false);
                     var normalized = NormalizeSemantics(result.SemanticFrames ?? [], result.SemanticRelations ?? [],
                         result.RhetoricalDevices ?? [], tokens);
@@ -502,7 +505,8 @@ public sealed class AnalysisCoordinator(
             !previous.ContextBefore.SequenceEqual(request.ContextBefore) ||
             !previous.ContextAfter.SequenceEqual(request.ContextAfter) ||
             request.LockedSenses is { Count: > 0 } ||
-            previous.LexicalUnits.Any(unit => unit.Rationale == "用户锁定义项") ||
+            request.ProjectTerms is { Count: > 0 } ||
+            previous.LexicalUnits.Any(unit => unit.Rationale == "用户锁定义项" || unit.TermConceptId is not null) ||
             previous.Diagnostics.Any(item => item.Code is
                 "disambiguation_failed" or "disambiguation_rejected" or "syntax_failed" or "syntax_rejected" or
                 "dependency_rejected" or "semantics_failed" or "semantics_rejected"))
@@ -980,6 +984,67 @@ public sealed class AnalysisCoordinator(
         return [.. result];
     }
 
+    private static AnalysisLexicalUnit[] ApplyProjectTermHints(AnalysisLexicalUnit[] units,
+        IReadOnlyList<AnalysisToken> tokens, IReadOnlyList<AnalysisTermHint>? projectTerms)
+    {
+        if (projectTerms is not { Count: > 0 } || tokens.Count == 0)
+            return units;
+        var termsById = projectTerms.ToDictionary(item => item.ConceptId, StringComparer.Ordinal);
+        var tokenById = tokens.ToDictionary(item => item.Id, StringComparer.Ordinal);
+        var result = units.ToList();
+        for (int index = 0; index < result.Count; index++)
+        {
+            AnalysisLexicalUnit unit = result[index];
+            AnalysisTermHint? matched = null;
+            if (!string.IsNullOrWhiteSpace(unit.TermConceptId) && termsById.TryGetValue(unit.TermConceptId, out AnalysisTermHint? byId))
+                matched = byId;
+            else
+                matched = MatchTerm(unit, tokenById, projectTerms);
+
+            if (matched is null)
+                continue;
+            string termSummary = string.IsNullOrWhiteSpace(matched.PreferredTranslation)
+                ? $"[{matched.Category}] 项目已确认术语"
+                : $"[{matched.Category}] 项目术语：{matched.PreferredTranslation}" +
+                  (string.IsNullOrWhiteSpace(matched.Definition) ? "" : $"（{matched.Definition}）");
+            bool replaceGeneric = string.IsNullOrWhiteSpace(unit.ContextualMeaning) ||
+                unit.ContextualMeaning.Contains("没有找到对应词典义项", StringComparison.Ordinal);
+            result[index] = unit with
+            {
+                TermConceptId = matched.ConceptId,
+                EvidenceSource = matched.IsLocked ? "锁定术语" : "项目术语",
+                ContextualMeaning = replaceGeneric ? termSummary : unit.ContextualMeaning,
+                Rationale = string.IsNullOrWhiteSpace(unit.Rationale) || unit.Rationale == "本地分词"
+                    ? (matched.IsLocked ? "命中项目锁定术语" : "命中项目确认术语")
+                    : unit.Rationale
+            };
+        }
+        return [.. result];
+
+        static AnalysisTermHint? MatchTerm(AnalysisLexicalUnit unit, Dictionary<string, AnalysisToken> tokenById,
+            IReadOnlyList<AnalysisTermHint> terms)
+        {
+            IEnumerable<string> forms = unit.TokenIds
+                .Select(id => tokenById.TryGetValue(id, out AnalysisToken? t) ? t : null)
+                .Where(t => t is not null)
+                .SelectMany(t => new[] { t!.Surface, t.Lemma })
+                .Append(unit.Lemma)
+                .Where(form => !string.IsNullOrWhiteSpace(form));
+
+            foreach (AnalysisTermHint term in terms)
+            {
+                foreach (string form in forms)
+                {
+                    if (string.Equals(form, term.SourceForm, StringComparison.OrdinalIgnoreCase) ||
+                        (term.Aliases is { Count: > 0 } && term.Aliases.Any(alias =>
+                            string.Equals(form, alias, StringComparison.OrdinalIgnoreCase))))
+                        return term;
+                }
+            }
+            return null;
+        }
+    }
+
     private static async Task<(AnalysisDictionaryCandidate[] Candidates, string Status)> LookupAsync(
         IAnalysisDictionarySession session, AnalysisToken[] tokens, CancellationToken token)
     {
@@ -1157,7 +1222,10 @@ public sealed class AnalysisCoordinator(
             units.Add(new AnalysisLexicalUnit(item.Id, tokenIds,
                 string.IsNullOrWhiteSpace(item.Lemma) ? first.Lemma : item.Lemma.Trim(),
                 string.IsNullOrWhiteSpace(item.Type) ? "word" : item.Type.Trim(), item.ContextualMeaning ?? "",
-                selected, state, item.Rationale ?? ""));
+                selected, state, item.Rationale ?? "")
+            {
+                TermConceptId = string.IsNullOrWhiteSpace(item.TermConceptId) ? null : item.TermConceptId.Trim()
+            });
         }
 
         return (updated, normalizedMorphemes, [.. groups], [.. units]);

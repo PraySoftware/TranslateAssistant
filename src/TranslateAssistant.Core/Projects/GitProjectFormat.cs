@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
-using TranslateAssistant.Core.Assistant;
 using TranslateAssistant.Core.Ocr;
 using TranslateAssistant.Core.Terminology;
 
@@ -43,8 +42,7 @@ internal static class GitProjectFormat
             Add($"sentences/{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id)))}.json", new Edit(id, edit));
         foreach (SentenceLayoutEdit edit in (state.SentenceLayouts ?? []).Values)
             Add($"layout/{edit.Id:N}.json", edit);
-        foreach (AssistantConversation chat in (state.AssistantConversations ?? []).Values)
-            Add($"chats/{chat.Id:N}.json", chat);
+        // AI conversations are intentionally NOT written to Git; terminology always follows the project.
         foreach (var (id, term) in state.Terminology ?? [])
             Add($"terms/{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id)))}.json", term);
         return files;
@@ -62,7 +60,6 @@ internal static class GitProjectFormat
         var ink = new List<Ink>();
         var edits = new Dictionary<string, SentenceEdit>(StringComparer.Ordinal);
         var layouts = new Dictionary<Guid, SentenceLayoutEdit>();
-        var chats = new Dictionary<Guid, AssistantConversation>();
         var terms = new Dictionary<string, TermConcept>(StringComparer.Ordinal);
         foreach (var (name, bytes) in files)
         {
@@ -85,8 +82,7 @@ internal static class GitProjectFormat
                     layouts.Add(layout.Id, layout);
                     break;
                 case "chats":
-                    AssistantConversation chat = Decode<AssistantConversation>(bytes);
-                    chats.Add(chat.Id, chat);
+                    // Legacy commits may still contain AI chat snapshots; ignore them safely so history remains readable.
                     break;
                 case "terms":
                     TermConcept term = Decode<TermConcept>(bytes);
@@ -101,10 +97,20 @@ internal static class GitProjectFormat
             .ToDictionary(page => page, page => new PageAnnotations(
                 [.. notesByPage[page].OrderBy(note => note.Order).ThenBy(note => note.Value.Id).Select(note => note.Value)],
                 [.. inkByPage[page].OrderBy(mark => mark.Order).ThenBy(mark => mark.Value.Id).Select(mark => mark.Value)]));
-        ProjectState state = local with { Ocr = ocr, Annotations = annotations, SentenceEdits = edits, SentenceLayouts = layouts,
-            AssistantConversations = chats, Terminology = terms.Count > 0 ? terms : null, GitPdfUrl = manifest.PdfUrl };
+        ProjectState state = local with
+        {
+            Ocr = ocr,
+            Annotations = annotations,
+            SentenceEdits = edits,
+            SentenceLayouts = layouts,
+            AssistantConversations = null,
+            Terminology = terms.Count > 0 ? terms : null,
+            GitPdfUrl = manifest.PdfUrl
+        };
         state.Validate(expected.PageCount);
-        if (!Write(state, expected).Keys.ToHashSet(StringComparer.Ordinal).SetEquals(files.Keys))
+        ValidateLayoutIntegrity(state);
+        var nonChatKeys = files.Keys.Where(name => !name.StartsWith("chats/", StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
+        if (!Write(state, expected).Keys.ToHashSet(StringComparer.Ordinal).SetEquals(nonChatKeys))
             throw new InvalidDataException("远程分支包含命名不正确或重复的工程文件。");
         return state;
     }
@@ -128,6 +134,11 @@ internal static class GitProjectFormat
         return actual;
     }
 
+    /// <summary>
+    /// Performs a domain-aware, schema-safe 3-way project merge instead of raw Git text merging.
+    /// Guarantees valid JSON, conflict-marker-free output, semantic terminology/tag merging,
+    /// and structural layout DAG integrity before any commit is written.
+    /// </summary>
     internal static Dictionary<string, byte[]> Merge(IReadOnlyDictionary<string, byte[]> baseline,
         IReadOnlyDictionary<string, byte[]> local, IReadOnlyDictionary<string, byte[]> remote)
     {
@@ -135,6 +146,8 @@ internal static class GitProjectFormat
         var conflicts = new List<string>();
         foreach (string name in baseline.Keys.Union(local.Keys).Union(remote.Keys).Order(StringComparer.Ordinal))
         {
+            if (name.StartsWith("chats/", StringComparison.Ordinal))
+                continue;
             bool haveBase = baseline.TryGetValue(name, out byte[]? baseBytes);
             bool haveLocal = local.TryGetValue(name, out byte[]? localBytes);
             bool haveRemote = remote.TryGetValue(name, out byte[]? remoteBytes);
@@ -146,17 +159,299 @@ internal static class GitProjectFormat
             {
                 if (haveRemote) merged[name] = remoteBytes!;
             }
+            else if (haveLocal && haveRemote && TryMergeDomainFile(name, baseBytes, localBytes!, remoteBytes!, out byte[]? domainMerged))
+            {
+                merged[name] = domainMerged!;
+            }
             else if (haveLocal && haveRemote && TryMergeNodes(haveBase ? JsonNode.Parse(baseBytes!) : NewFileBaseline(name, localBytes!),
                 JsonNode.Parse(localBytes!), JsonNode.Parse(remoteBytes!), out JsonNode? result))
+            {
                 merged[name] = Encode(result);
+            }
             else
+            {
                 conflicts.Add(name);
+            }
         }
+
+        // Verify merged layout graph never consumes the same sentence twice or introduces cycles.
+        if (conflicts.Count == 0)
+            CheckMergedLayoutConflicts(merged, conflicts);
+
         if (conflicts.Count > 0)
             throw new GitProjectConflictException(conflicts);
         return merged;
 
         static bool Equal(byte[]? left, byte[]? right) => left is null || right is null ? left == right : left.AsSpan().SequenceEqual(right);
+    }
+
+    private static bool TryMergeDomainFile(string name, byte[]? baseBytes, byte[] localBytes, byte[] remoteBytes, out byte[]? merged)
+    {
+        merged = null;
+        if (name.StartsWith("terms/", StringComparison.Ordinal))
+            return TryMergeTermConcept(baseBytes, localBytes, remoteBytes, out merged);
+        if (name.StartsWith("sentences/", StringComparison.Ordinal))
+            return TryMergeSentenceEdit(baseBytes, localBytes, remoteBytes, out merged);
+        return false;
+    }
+
+    private static bool TryMergeSentenceEdit(byte[]? baseBytes, byte[] localBytes, byte[] remoteBytes, out byte[]? merged)
+    {
+        merged = null;
+        Edit local = Decode<Edit>(localBytes);
+        Edit remote = Decode<Edit>(remoteBytes);
+        if (local.Id != remote.Id)
+            return false;
+        SentenceEdit prior = baseBytes is not null
+            ? Decode<Edit>(baseBytes).Value
+            : local.Value with
+            {
+                OriginalText = null, OriginalConfirmed = false, Translation = null,
+                IsDeleted = false, Tags = null, ReviewOnly = false
+            };
+
+        if (!TryMergeScalar(prior.OriginalText, local.Value.OriginalText, remote.Value.OriginalText, out string? origText) ||
+            !TryMergeScalar(prior.OriginalConfirmed, local.Value.OriginalConfirmed, remote.Value.OriginalConfirmed, out bool origConfirmed) ||
+            !TryMergeScalar(prior.Translation, local.Value.Translation, remote.Value.Translation, out string? translation) ||
+            !TryMergeScalar(prior.IsDeleted, local.Value.IsDeleted, remote.Value.IsDeleted, out bool isDeleted) ||
+            !TryMergeScalar(prior.ReviewOnly, local.Value.ReviewOnly, remote.Value.ReviewOnly, out bool reviewOnly))
+            return false;
+
+        // Union tags added on either side, respecting removals relative to baseline.
+        IReadOnlyList<string>? mergedTags = MergeStringSet(prior.Tags, local.Value.Tags, remote.Value.Tags);
+        SentenceEdit combined = local.Value with
+        {
+            OriginalText = origText,
+            OriginalConfirmed = origConfirmed,
+            Translation = translation,
+            IsDeleted = isDeleted,
+            ReviewOnly = reviewOnly,
+            Tags = mergedTags
+        };
+        merged = Encode(JsonSerializer.SerializeToNode(new Edit(local.Id, combined), Json));
+        return true;
+    }
+
+    private static bool TryMergeTermConcept(byte[]? baseBytes, byte[] localBytes, byte[] remoteBytes, out byte[]? merged)
+    {
+        merged = null;
+        TermConcept local = Decode<TermConcept>(localBytes);
+        TermConcept remote = Decode<TermConcept>(remoteBytes);
+        if (local.Id != remote.Id)
+            return false;
+        TermConcept? prior = baseBytes is not null ? Decode<TermConcept>(baseBytes) : null;
+
+        if (!TryMergeStruct(prior?.Kind, local.Kind, remote.Kind, out TermKind kind) ||
+            !TryMergeScalar(prior?.Definition, local.Definition, remote.Definition, out string? definition))
+            return false;
+
+        TermStatus status;
+        if (prior is not null && local.Status == prior.Status)
+            status = remote.Status;
+        else if (prior is not null && remote.Status == prior.Status)
+            status = local.Status;
+        else if (local.Status == remote.Status)
+            status = local.Status;
+        else
+            status = StatusRank(local.Status) >= StatusRank(remote.Status) ? local.Status : remote.Status;
+
+        // Merge translations per language; conflict only if both sides changed the same language to different values.
+        var mergedLabels = new List<TermLabel>();
+        IEnumerable<string> langs = local.Labels.Select(l => l.Language)
+            .Union(remote.Labels.Select(l => l.Language), StringComparer.OrdinalIgnoreCase);
+        foreach (string lang in langs)
+        {
+            TermLabel? baseLabel = prior?.Labels.FirstOrDefault(l => l.Language.Equals(lang, StringComparison.OrdinalIgnoreCase));
+            TermLabel? leftLabel = local.Labels.FirstOrDefault(l => l.Language.Equals(lang, StringComparison.OrdinalIgnoreCase));
+            TermLabel? rightLabel = remote.Labels.FirstOrDefault(l => l.Language.Equals(lang, StringComparison.OrdinalIgnoreCase));
+            if (!TryMergeScalar(baseLabel?.PreferredLabel, leftLabel?.PreferredLabel, rightLabel?.PreferredLabel, out string? chosenText))
+                return false;
+            if (!string.IsNullOrWhiteSpace(chosenText))
+            {
+                bool isLocked = status == TermStatus.Locked || leftLabel?.IsLocked == true || rightLabel?.IsLocked == true;
+                mergedLabels.Add(new TermLabel(lang, chosenText, IsLocked: isLocked));
+            }
+        }
+
+        string[] aliases = [.. (MergeStringSet(prior?.PrimaryForm.Aliases, local.PrimaryForm.Aliases, remote.PrimaryForm.Aliases) ?? [])];
+        string[] variants = [.. (MergeStringSet(prior?.PrimaryForm.Variants, local.PrimaryForm.Variants, remote.PrimaryForm.Variants) ?? [])];
+        TermOccurrence[] occurrences =
+        [
+            .. local.Occurrences
+                .Concat(remote.Occurrences.Where(o => local.Occurrences.All(k => k.SentenceId != o.SentenceId || k.Page != o.Page)))
+                .OrderBy(o => o.Page)
+        ];
+        TermEvidence[] evidence =
+        [
+            .. local.Evidence
+                .Concat(remote.Evidence.Where(e => local.Evidence.All(k => k.Source != e.Source || k.Summary != e.Summary)))
+        ];
+        TermReview[] reviews =
+        [
+            .. local.Reviews
+                .Concat(remote.Reviews.Where(r => local.Reviews.All(k => k.ReviewedAt != r.ReviewedAt || k.Status != r.Status)))
+                .OrderBy(r => r.ReviewedAt)
+        ];
+        bool syncKiwi = prior is not null
+            ? (local.Rule.SyncToKiwiUserDict == prior.Rule.SyncToKiwiUserDict ? remote.Rule.SyncToKiwiUserDict :
+                remote.Rule.SyncToKiwiUserDict == prior.Rule.SyncToKiwiUserDict ? local.Rule.SyncToKiwiUserDict :
+                local.Rule.SyncToKiwiUserDict || remote.Rule.SyncToKiwiUserDict)
+            : local.Rule.SyncToKiwiUserDict || remote.Rule.SyncToKiwiUserDict;
+
+        TermConcept combined = local with
+        {
+            Kind = kind,
+            Status = status,
+            PrimaryForm = local.PrimaryForm with
+            {
+                Aliases = aliases.Length > 0 ? aliases : null,
+                Variants = variants.Length > 0 ? variants : null
+            },
+            Labels = [.. mergedLabels],
+            Occurrences = occurrences,
+            Evidence = evidence,
+            Reviews = reviews,
+            Rule = local.Rule with { SyncToKiwiUserDict = syncKiwi },
+            Definition = definition ?? "",
+            UpdatedAt = local.UpdatedAt >= remote.UpdatedAt ? local.UpdatedAt : remote.UpdatedAt
+        };
+        merged = Encode(JsonSerializer.SerializeToNode(combined, Json));
+        return true;
+
+        static int StatusRank(TermStatus s) => s switch
+        {
+            TermStatus.Locked => 5,
+            TermStatus.Accepted => 4,
+            TermStatus.Rejected => 3,
+            TermStatus.NeedsContext => 2,
+            TermStatus.Candidate => 1,
+            _ => 0
+        };
+    }
+
+    private static bool TryMergeStruct<T>(T? baseline, T left, T right, out T result) where T : struct
+    {
+        if (EqualityComparer<T>.Default.Equals(left, right))
+        {
+            result = left;
+            return true;
+        }
+        if (baseline is { } b && EqualityComparer<T>.Default.Equals(b, left))
+        {
+            result = right;
+            return true;
+        }
+        if (baseline is { } b2 && EqualityComparer<T>.Default.Equals(b2, right))
+        {
+            result = left;
+            return true;
+        }
+        result = default;
+        return false;
+    }
+
+    private static bool TryMergeScalar<T>(T? baseline, T left, T right, out T result)
+    {
+        if (EqualityComparer<T>.Default.Equals(left, right))
+        {
+            result = left;
+            return true;
+        }
+        if (baseline is not null && EqualityComparer<T>.Default.Equals(baseline, left))
+        {
+            result = right;
+            return true;
+        }
+        if (baseline is not null && EqualityComparer<T>.Default.Equals(baseline, right))
+        {
+            result = left;
+            return true;
+        }
+        if (baseline is null)
+        {
+            if (left is null or "" || EqualityComparer<T>.Default.Equals(left, default!))
+            {
+                result = right;
+                return true;
+            }
+            if (right is null or "" || EqualityComparer<T>.Default.Equals(right, default!))
+            {
+                result = left;
+                return true;
+            }
+        }
+        result = default!;
+        return false;
+    }
+
+    private static IReadOnlyList<string>? MergeStringSet(IReadOnlyList<string>? baseline,
+        IReadOnlyList<string>? local, IReadOnlyList<string>? remote)
+    {
+        var baseSet = new HashSet<string>(baseline ?? [], StringComparer.OrdinalIgnoreCase);
+        var localSet = new HashSet<string>(local ?? [], StringComparer.OrdinalIgnoreCase);
+        var remoteSet = new HashSet<string>(remote ?? [], StringComparer.OrdinalIgnoreCase);
+        var result = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (string item in (local ?? []).Concat(remote ?? []))
+        {
+            bool inBase = baseSet.Contains(item);
+            bool removedLocally = inBase && !localSet.Contains(item);
+            bool removedRemotely = inBase && !remoteSet.Contains(item);
+            if (!removedLocally && !removedRemotely && seen.Add(item))
+                result.Add(item);
+        }
+        return result.Count > 0 ? result : null;
+    }
+
+    private static void CheckMergedLayoutConflicts(IReadOnlyDictionary<string, byte[]> merged, List<string> conflicts)
+    {
+        var layouts = new List<(string Path, SentenceLayoutEdit Edit)>();
+        foreach (var (name, bytes) in merged)
+        {
+            if (name.StartsWith("layout/", StringComparison.Ordinal))
+                layouts.Add((name, Decode<SentenceLayoutEdit>(bytes)));
+        }
+        if (layouts.Count == 0)
+            return;
+        try
+        {
+            var consumedBy = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (SentenceLayoutEdit edit in SentenceLayoutEdit.InOrder(layouts.Select(item => item.Edit)))
+            {
+                string path = $"layout/{edit.Id:N}.json";
+                foreach (SentenceLayoutInput input in edit.Inputs)
+                {
+                    if (!consumedBy.TryAdd(input.Id, path))
+                    {
+                        if (!conflicts.Contains(path))
+                            conflicts.Add(path);
+                    }
+                }
+            }
+        }
+        catch (InvalidDataException)
+        {
+            foreach (var (path, _) in layouts)
+                if (!conflicts.Contains(path))
+                    conflicts.Add(path);
+        }
+    }
+
+    private static void ValidateLayoutIntegrity(ProjectState state)
+    {
+        if (state.SentenceLayouts is not { Count: > 0 } layouts)
+            return;
+        var consumed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (SentenceLayoutEdit edit in SentenceLayoutEdit.InOrder(layouts.Values))
+        {
+            foreach (SentenceLayoutInput input in edit.Inputs)
+            {
+                if (!consumed.Add(input.Id))
+                    throw new InvalidDataException("合并后的句子拆分/合并记录存在重叠引用，已阻止加载以保护工程结构。");
+            }
+        }
+        SentenceLayoutEdit.Apply(SentenceOutline.Create(state.Ocr), layouts.Values);
     }
 
     private static JsonNode? NewFileBaseline(string name, byte[] local)
@@ -205,7 +500,7 @@ internal static class GitProjectFormat
 }
 
 public sealed class GitProjectConflictException(IReadOnlyList<string> files) : InvalidOperationException(
-    $"有 {files.Count} 个文件在两端被同时修改。请在 Git 中处理冲突，或从一份工程副本重新同步。")
+    $"检测到 {files.Count} 处冲突（同一条译文、锁定术语或重叠的句子重组在两端同时修改）。为保护工程结构不被破坏，已安全中止本次合并；请先协调冲突条目后再同步。")
 {
     public IReadOnlyList<string> Files { get; } = files;
 }

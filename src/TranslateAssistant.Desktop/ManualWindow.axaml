@@ -10,20 +10,20 @@
       <Setter Property="BorderThickness" Value="0" />
     </Style>
     <Style Selector="ListBox.manualChapters ListBoxItem">
-      <Setter Property="Padding" Value="10,9" />
-      <Setter Property="Margin" Value="0,1" />
-      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Padding" Value="14,9" />
+      <Setter Property="Margin" Value="0,2" />
+      <Setter Property="CornerRadius" Value="20" />
     </Style>
     <Style Selector="ListBox.manualChapters ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource ReaderSelected}" />
-      <Setter Property="Foreground" Value="{DynamicResource ReaderAccent}" />
+      <Setter Property="Background" Value="{DynamicResource MdTonalContainer}" />
+      <Setter Property="Foreground" Value="{DynamicResource MdOnTonalContainer}" />
     </Style>
   </Window.Styles>
   <Grid RowDefinitions="Auto,*">
     <Border Padding="20,14" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1">
       <Grid ColumnDefinitions="*,250" ColumnSpacing="14">
         <TextBlock Text="功能手册" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
-        <TextBox Grid.Column="1" Name="SearchBox" Classes="outlineInput" Watermark="搜索功能或操作"
+        <TextBox Grid.Column="1" Name="SearchBox" Classes="mdSearch" Watermark="搜索功能或操作…"
                  MaxLength="120" AutomationProperties.Name="搜索功能手册" />
       </Grid>
     </Border>

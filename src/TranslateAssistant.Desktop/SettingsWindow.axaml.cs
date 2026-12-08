@@ -76,12 +76,15 @@ public sealed partial class SettingsWindow : Window
         ShowInspector.IsChecked = settings.ShowInspectorOnOpen;
         ShowOcrBounds.IsChecked = settings.ShowOcrBounds;
         ShowHoverTranslation.IsChecked = settings.ShowHoverTranslation;
+        CheckUpdatesOnStartup.IsChecked = settings.CheckUpdatesOnStartup;
         ShowShortcutSettings(settings.Shortcuts);
         AssistantTarget.Text = settings.AssistantTargetLanguage;
         AssistantReviewThinking.SelectedIndex = Array.FindIndex(ThinkingEfforts, choice => choice.Effort == settings.AssistantReviewThinkingEffort);
         AssistantTranslationThinking.SelectedIndex = Array.FindIndex(ThinkingEfforts, choice => choice.Effort == settings.AssistantTranslationThinkingEffort);
         AssistantReviewPrompt.Text = settings.AssistantReviewInstructions;
         AssistantTranslationPrompt.Text = settings.AssistantTranslationInstructions;
+        UseGlossaryInTranslation.IsChecked = settings.UseGlossaryInTranslation;
+        UseGlossaryInAnalysis.IsChecked = settings.UseGlossaryInAnalysis;
     }
 
     private void RestoreClicked(object? sender, RoutedEventArgs e) => ShowDefaults(new AppSettings { OcrDataDirectory = ocrDataDirectory });
@@ -135,12 +138,15 @@ public sealed partial class SettingsWindow : Window
             ShowInspectorOnOpen = ShowInspector.IsChecked == true,
             ShowOcrBounds = ShowOcrBounds.IsChecked == true,
             ShowHoverTranslation = ShowHoverTranslation.IsChecked == true,
+            CheckUpdatesOnStartup = CheckUpdatesOnStartup.IsChecked == true,
             Shortcuts = ReadShortcutSettings(),
             AssistantTargetLanguage = TextOrDefault(AssistantTarget, AssistantDefaults.TargetLanguage),
             AssistantReviewThinkingEffort = ReadThinkingEffort(AssistantReviewThinking),
             AssistantTranslationThinkingEffort = ReadThinkingEffort(AssistantTranslationThinking),
             AssistantReviewInstructions = TextOrDefault(AssistantReviewPrompt, AssistantDefaults.ReviewInstructions),
-            AssistantTranslationInstructions = TextOrDefault(AssistantTranslationPrompt, AssistantDefaults.TranslationInstructions)
+            AssistantTranslationInstructions = TextOrDefault(AssistantTranslationPrompt, AssistantDefaults.TranslationInstructions),
+            UseGlossaryInTranslation = UseGlossaryInTranslation.IsChecked == true,
+            UseGlossaryInAnalysis = UseGlossaryInAnalysis.IsChecked == true
         };
         Close(new SettingsResult(defaults, hasProject ? ReadDpi(ProjectDpi) : null, DeepSeekKey.Text?.Trim() ?? string.Empty));
     }

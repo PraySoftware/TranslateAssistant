@@ -94,8 +94,13 @@ public sealed partial class MainWindow
     {
         if (!ReferenceEquals(session, owner) || busyWithFile || closing)
             return;
-        var start = conversation ?? AssistantConversation.Start("", AssistantTask.Chat, "", "", "", "",
-            AssistantDefaults.ChatInstructions, []) with { Context = ChosenAssistantContext(owner) };
+        var start = conversation ?? AssistantConversation.Start("", AssistantTask.Chat, "", "", "",
+            settings.AssistantTargetLanguage, AssistantDefaults.ChatInstructions, []) with
+        {
+            Context = ChosenAssistantContext(owner),
+            Glossary = owner.GetActiveAssistantGlossary(CurrentPage, settings.AssistantTargetLanguage, spoilerSafe: true),
+            UseGlossary = settings.UseGlossaryInTranslation
+        };
         ShowAssistantWindow(new AssistantWindow(owner, start, AssistantApiKey, null,
             (chat, token) => CaptureAssistantImages(owner.Document, chat.ImageLocations, token),
             settings.ThinkingEffortFor(start.Task), canApply: false));

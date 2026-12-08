@@ -24,12 +24,16 @@ public sealed record AssistantTurn(string Question, AssistantReply Reply)
 }
 public sealed record AssistantImage(int Page, byte[] Png);
 public sealed record AssistantContextLine(int Page, string Text);
+public sealed record AssistantGlossaryTerm(string Source, string Translation, string Kind, bool Locked,
+    string? Note = null, IReadOnlyList<string>? Aliases = null);
 
 public sealed record AssistantConversation(Guid Id, string SentenceId, AssistantTask Task, string Source,
     string Paddle, string Surya, string TargetLanguage, string Instructions,
     IReadOnlyList<SentenceLocation> ImageLocations, IReadOnlyList<AssistantTurn> Turns, DateTimeOffset UpdatedAt)
 {
     public IReadOnlyList<AssistantContextLine> Context { get; init; } = [];
+    public IReadOnlyList<AssistantGlossaryTerm> Glossary { get; init; } = [];
+    public bool UseGlossary { get; init; } = true;
 
     public static AssistantConversation Start(string sentenceId, AssistantTask task, string source, string paddle, string surya,
         string targetLanguage, string instructions, IReadOnlyList<SentenceLocation> imageLocations) =>

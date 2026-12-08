@@ -84,7 +84,7 @@ public sealed partial class MainWindow
             prior.Close();
         var window = new AnalysisWindow(owner, entry.Id, language, targetLanguage, () => AssistantApiKey,
             analysisDictionaries, query => _ = ShowDictionaryQuery(query), CreateCjkNlpSegmenter(),
-            (src, tgt) => OpenTerminologyWorkbench(src, tgt));
+            (src, tgt) => OpenTerminologyWorkbench(src, tgt), settings.UseGlossaryInAnalysis);
         analysisWindow = window;
         window.Closed += (_, _) =>
         {

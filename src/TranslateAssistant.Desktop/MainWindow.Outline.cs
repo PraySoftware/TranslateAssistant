@@ -78,6 +78,12 @@ public sealed partial class MainWindow
             .SelectMany(entry => ComparisonFor(entry).DifferenceHighlights(page))
             .Distinct().ToArray() ?? [];
         PageCanvas.ShowDisagreements(red);
+        PageQuad[] multiRegions = mergeSentenceIds.Count == 0 || index is null ? [] :
+            [.. index.Entries.Where(entry => mergeSentenceIds.Contains(entry.Id))
+                .SelectMany(entry => entry.Locations)
+                .Where(location => location.Page == page)
+                .SelectMany(location => location.Regions)];
+        PageCanvas.ShowMultiSelected(multiRegions);
         PageCanvas.ShowOverlays(CurrentAnnotations, highlight);
         RefreshReaderLayers();
 
@@ -147,7 +153,7 @@ public sealed partial class MainWindow
         if (assistantContextIds.Contains(entry.Id))
             metadata.Add("AI 上下文");
         if (mergeSentenceIds.Contains(entry.Id))
-            metadata.Add("待合并");
+            metadata.Add("已多选");
         if (metadata.Count != 0)
             description.Children.Add(new TextBlock { Text = string.Join(" · ", metadata), Classes = { "outlineMeta" } });
         if (!expanded && edit?.Tags is { Count: > 0 } tags)
@@ -159,12 +165,15 @@ public sealed partial class MainWindow
         };
         locate.Click += async (_, _) =>
         {
-            if (selectingSentenceMerge)
-                ToggleMergeSentence(entry);
+            if (selectingSentenceMerge || HasCommandModifier(heldModifiers))
+                ToggleMergeSentence(entry, seedWithActive: true);
             else if (selectingAssistantContext)
                 ToggleAssistantContext(entry);
             else
+            {
+                ResetMergeSelection();
                 await NavigateSentence(entry, entry.Page, expand: true);
+            }
         };
         AutomationProperties.SetName(locate, string.IsNullOrEmpty(source) ? "原文已清空" : source);
         string toggleLabel = expanded ? "收起句子" : "展开句子";

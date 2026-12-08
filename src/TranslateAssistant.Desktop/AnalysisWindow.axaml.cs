@@ -54,6 +54,7 @@ public sealed partial class AnalysisWindow : Window
     private string[] contextBefore = [];
     private string[] contextAfter = [];
     private bool suppressSelection;
+    private bool useGlossary = true;
     private bool contextOpen;
     private bool started;
     private bool closed;
@@ -63,7 +64,7 @@ public sealed partial class AnalysisWindow : Window
     public AnalysisWindow(DocumentSession owner, string sentenceId, AnalysisLanguage initialLanguage,
         AnalysisLanguage initialTargetLanguage, Func<string> apiKey, LexiconPackProvider dictionaries,
         Action<string>? openDictionary = null, ICjkNlpSegmenter? cjkNlp = null,
-        Action<AnalysisLanguage, string>? openTerminology = null) : this()
+        Action<AnalysisLanguage, string>? openTerminology = null, bool initialUseGlossary = true) : this()
     {
         this.owner = owner;
         this.sentenceId = sentenceId;
@@ -72,6 +73,7 @@ public sealed partial class AnalysisWindow : Window
         this.openDictionary = openDictionary;
         this.openTerminology = openTerminology;
         this.cjkNlp = cjkNlp;
+        useGlossary = initialUseGlossary;
         suppressSelection = true;
         LanguageChoice.ItemsSource = new[] { "中文", "日文", "英文", "韩文" };
         LanguageChoice.SelectedIndex = Math.Max(0, Array.IndexOf(Languages, initialLanguage));
@@ -79,7 +81,17 @@ public sealed partial class AnalysisWindow : Window
         TargetLanguageChoice.SelectedIndex = Math.Max(0, Array.IndexOf(Languages, initialTargetLanguage));
         PosDisplayChoice.ItemsSource = new[] { "词性：双语", "词性：中文", "词性：缩写" };
         PosDisplayChoice.SelectedIndex = 0;
+        GlossaryToggle.IsChecked = useGlossary;
+        UpdateGlossaryChip();
         PopulateLegendTags();
+        string cmd = OperatingSystem.IsMacOS() ? "⌘" : "Ctrl";
+        BlenderShortcutBar.Populate(AnalysisShortcutHints,
+        [
+            new("", "点击词块联动", BlenderHintKind.MouseLeft),
+            new($"{cmd}+/+/-", "缩放"),
+            new($"{cmd}+0", "重置"),
+            new("Esc", "关闭")
+        ]);
         suppressSelection = false;
         ScaleHost.LayoutTransform = new ScaleTransform(uiScale, uiScale);
         Loaded += OnLoaded;
@@ -246,6 +258,27 @@ public sealed partial class AnalysisWindow : Window
         }
     }
 
+    private void GlossaryToggleClicked(object? sender, RoutedEventArgs e)
+    {
+        useGlossary = GlossaryToggle.IsChecked == true;
+        UpdateGlossaryChip();
+        if (document is not null && job is null)
+            StatusText.Text = useGlossary
+                ? "已启用项目术语表，点击「重新分析」即可生效。"
+                : "已停用项目术语表，点击「重新分析」即可生效。";
+    }
+
+    private void UpdateGlossaryChip()
+    {
+        if (owner is null)
+            return;
+        int zeroBasedPage = sentencePage > 0 ? sentencePage - 1 : owner.State.CurrentPage;
+        int count = owner.GetActiveAnalysisTermHints(zeroBasedPage, SelectedTargetLanguage.Code(), spoilerSafe: true).Count;
+        GlossaryToggle.Content = useGlossary
+            ? (count > 0 ? $"术语表 · {count}" : "术语表 · 开")
+            : "术语表 · 关";
+    }
+
     private void TerminologyClicked(object? sender, RoutedEventArgs e)
     {
         if (document is not null)
@@ -340,9 +373,13 @@ public sealed partial class AnalysisWindow : Window
             lockedSenses.Clear();
         lastSourceText = source;
         int zeroBasedPage = Math.Max(0, sentencePage - 1);
-        IReadOnlyList<AnalysisTermHint> projectTerms = owner.GetActiveAnalysisTermHints(
-            zeroBasedPage, SelectedTargetLanguage.Code(), spoilerSafe: true);
-        IReadOnlyList<string> kiwiWords = owner.GetKiwiUserWords(zeroBasedPage, spoilerSafe: true);
+        IReadOnlyList<AnalysisTermHint> projectTerms = useGlossary
+            ? owner.GetActiveAnalysisTermHints(zeroBasedPage, SelectedTargetLanguage.Code(), spoilerSafe: true)
+            : [];
+        IReadOnlyList<string> kiwiWords = useGlossary
+            ? owner.GetKiwiUserWords(zeroBasedPage, spoilerSafe: true)
+            : [];
+        UpdateGlossaryChip();
         if (cjkNlp is CjkNlpSegmenter localSegmenter)
             localSegmenter.UserWords = kiwiWords;
         var request = new AnalysisRequest(sentenceId, SelectedLanguage, SelectedTargetLanguage.Code(), source,

@@ -211,7 +211,7 @@ public sealed record AnalysisDocument(
 }
 
 public sealed record AnalysisTermHint(string ConceptId, string SourceForm, string? PreferredTranslation,
-    string Category, bool IsLocked);
+    string Category, bool IsLocked, string? Definition = null, IReadOnlyList<string>? Aliases = null);
 
 public sealed record AnalysisRequest(
     string SentenceId,

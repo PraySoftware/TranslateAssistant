@@ -1,12 +1,12 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="TranslateAssistant.Desktop.SettingsWindow"
-        Title="设置" Width="490" Height="640" MinWidth="360" MinHeight="330"
+        Title="设置" Width="510" Height="660" MinWidth="380" MinHeight="340"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
-        Background="{DynamicResource ReaderSurface}" Foreground="{DynamicResource ReaderInk}" FontSize="13">
+        Background="{DynamicResource ReaderCanvas}" Foreground="{DynamicResource ReaderInk}" FontSize="13">
   <Window.Styles>
     <Style Selector="TextBlock.section">
-      <Setter Property="FontSize" Value="15" />
+      <Setter Property="FontSize" Value="14.5" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Foreground" Value="{DynamicResource ReaderAccent}" />
     </Style>
@@ -15,13 +15,13 @@
       <Setter Property="Foreground" Value="{DynamicResource ReaderInk}" />
     </Style>
     <Style Selector="ComboBox">
-      <Setter Property="Width" Value="120" />
+      <Setter Property="Width" Value="126" />
       <Setter Property="HorizontalAlignment" Value="Right" />
       <Setter Property="MinHeight" Value="34" />
       <Setter Property="Padding" Value="11,5" />
       <Setter Property="Background" Value="{DynamicResource ReaderSurface}" />
       <Setter Property="BorderBrush" Value="{DynamicResource ReaderInputBorder}" />
-      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="CornerRadius" Value="12" />
     </Style>
     <Style Selector="ComboBox:focus-visible">
       <Setter Property="BorderBrush" Value="{DynamicResource ReaderAccent}" />
@@ -29,8 +29,8 @@
   </Window.Styles>
 
   <Grid RowDefinitions="Auto,*,Auto">
-    <Border Padding="24,18" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1">
-      <TextBlock Text="偏好设置" FontSize="22" FontWeight="SemiBold" />
+    <Border Padding="24,16" Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1">
+      <TextBlock Text="偏好设置" FontSize="20" FontWeight="SemiBold" />
     </Border>
     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel Margin="24,16,24,18" Spacing="15">
@@ -99,6 +99,8 @@
           <TextBlock Text="翻译系统提示词" />
           <TextBox Name="AssistantTranslationPrompt" Classes="outlineInput" Watermark="留空恢复默认"
                    AcceptsReturn="True" TextWrapping="Wrap" MaxLength="4000" MaxHeight="100" AutomationProperties.Name="翻译系统提示词" />
+          <CheckBox Name="UseGlossaryInTranslation" Content="辅助翻译、AI 对话与 Pi Agent 默认使用项目术语表" />
+          <CheckBox Name="UseGlossaryInAnalysis" Content="语言分析默认使用项目术语表与 Kiwi 用户词典" />
         </StackPanel>
 
         <Border Height="1" Background="{DynamicResource ReaderDivider}" />
@@ -112,6 +114,7 @@
           <CheckBox Name="ShowInspector" Content="打开文档时显示右侧面板" />
           <CheckBox Name="ShowOcrBounds" Content="默认显示 OCR 边界框" />
           <CheckBox Name="ShowHoverTranslation" Content="默认随鼠标显示已确认译文" />
+          <CheckBox Name="CheckUpdatesOnStartup" Content="启动时自动检查 GitHub 新版本" />
         </StackPanel>
         <Border Height="1" Background="{DynamicResource ReaderDivider}" />
         <StackPanel Spacing="6">

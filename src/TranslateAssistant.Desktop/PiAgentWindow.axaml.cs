@@ -44,7 +44,7 @@ public sealed partial class PiAgentWindow : Window
 
     internal PiAgentWindow(DocumentSession owner, AssistantConversation conversation, Func<string> apiKey,
         Func<Task> configure, Action openHistory, Action conversationChanged,
-        Action<AgentProjectSnapshot, IReadOnlyList<AgentProjectEdit>> apply) : this()
+        Action<AgentProjectSnapshot, IReadOnlyList<AgentProjectEdit>> apply, bool initialUseGlossary = true) : this()
     {
         this.owner = owner;
         this.conversation = conversation;
@@ -53,6 +53,14 @@ public sealed partial class PiAgentWindow : Window
         this.openHistory = openHistory;
         this.conversationChanged = conversationChanged;
         this.apply = apply;
+        GlossaryChip.IsChecked = initialUseGlossary;
+        string cmd = Mac ? "⌘" : "Ctrl";
+        BlenderShortcutBar.Populate(PiShortcutHints,
+        [
+            new($"{cmd}+Enter", "发送任务"),
+            new("Enter", "换行"),
+            new("Esc", "关闭")
+        ]);
         Title = $"Pi Agent · {owner.State.OriginalName}";
         elapsedTimer.Tick += (_, _) =>
         {
@@ -141,6 +149,8 @@ public sealed partial class PiAgentWindow : Window
         base.OnClosed(e);
     }
 
+    private void GlossaryChipClicked(object? sender, RoutedEventArgs e) => UpdateComposer();
+
     private void UpdateComposer()
     {
         if (closed)
@@ -152,7 +162,13 @@ public sealed partial class PiAgentWindow : Window
         string accessText = AccessPicker.SelectedItem as string ?? "审核后修改";
         string scopeText = AccessPicker.SelectedIndex == (int)AgentAccess.Conversation
             ? "不读取工程" : ScopePicker.SelectedItem as string ?? "当前页";
-        ScopeBadge.Text = $"{scopeText} · {accessText}";
+        bool spoilerSafe = ScopePicker.SelectedIndex == 0;
+        int glossaryCount = owner.GetActiveAssistantGlossary(owner.State.CurrentPage, conversation.TargetLanguage, spoilerSafe: spoilerSafe).Count;
+        bool useGlossary = GlossaryChip.IsChecked == true;
+        GlossaryChip.Content = useGlossary
+            ? (glossaryCount > 0 ? $"术语表 · {glossaryCount}" : "术语表 · 开")
+            : "术语表 · 关";
+        ScopeBadge.Text = $"{scopeText} · {accessText}" + (useGlossary && glossaryCount > 0 ? $" · 术语 {glossaryCount}" : "");
         NewThreadButton.IsEnabled = !busy && choices.Count == 0 && ConversationTurns.Children.Count > 0;
         RunControls.IsEnabled = !busy && !addingAttachments;
         ScopePicker.IsEnabled = AccessPicker.SelectedIndex != (int)AgentAccess.Conversation;
@@ -204,7 +220,11 @@ public sealed partial class PiAgentWindow : Window
             if (closed)
                 return;
             turn.SetStatus(options.Access == AgentAccess.Conversation ? "等待回复…" : $"第 {snapshot.CurrentPage} 页 · 思考与调用工具…", Muted);
-            var reply = await agent.AskAsync(snapshot, conversation, prompt, key, options, inputs, activity => Enqueue(job, activity), job.Token);
+            IReadOnlyList<AssistantGlossaryTerm> glossary = GlossaryChip.IsChecked == true
+                ? owner.GetActiveAssistantGlossary(Math.Max(0, snapshot.CurrentPage - 1), conversation.TargetLanguage,
+                    spoilerSafe: options.Scope == AgentScope.CurrentPage, maxCount: 120)
+                : [];
+            var reply = await agent.AskAsync(snapshot, conversation, prompt, key, options, inputs, activity => Enqueue(job, activity), job.Token, glossary);
             DrainActivities();
             if (closed)
                 return;
@@ -951,6 +971,7 @@ public sealed partial class PiAgentWindow : Window
             "list_sentences" => "读取页面大纲",
             "get_sentence" => "读取句子详情与上下文",
             "search_sentences" => "搜索工程",
+            "list_glossary" => "查询项目术语表",
             "stage_original" => "暂存原文校订",
             "stage_translation" => "暂存译文",
             "stage_tag" => "暂存标签",

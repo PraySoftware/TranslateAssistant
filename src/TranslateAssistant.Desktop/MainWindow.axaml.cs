@@ -51,6 +51,8 @@ public sealed partial class MainWindow : Window
         {
             RefreshSentenceOutline();
             ListAnnotations(CurrentAnnotations);
+            visibleShortcutMode = "";
+            QueueShortcutHints();
         };
         BindReaderContextMenu();
         ConfigureNativeReaderMenu();
@@ -61,6 +63,7 @@ public sealed partial class MainWindow : Window
         ocr = new OcrProcessor(worker);
         surya = new OcrProcessor(suryaWorker);
         PageCanvas.PagePositionClicked += InspectPosition;
+        PageCanvas.BrowseAreaSelected += SelectSentencesInArea;
         PageCanvas.AreaSelected += RegionSelected;
         PageCanvas.TextPositionClicked += AddOrEditText;
         PageCanvas.InkCompleted += AddInk;
@@ -70,12 +73,16 @@ public sealed partial class MainWindow : Window
         PageScroll.AddHandler(PointerWheelChangedEvent, ZoomWithWheel, RoutingStrategies.Tunnel);
         AddHandler(GotFocusEvent, (_, _) => QueueShortcutHints(), handledEventsToo: true);
         AddHandler(LostFocusEvent, (_, _) => QueueShortcutHints(), handledEventsToo: true);
+        AddHandler(KeyDownEvent, TrackLiveModifierDown, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(KeyUpEvent, TrackLiveModifierUp, RoutingStrategies.Tunnel, handledEventsToo: true);
+        Deactivated += (_, _) => ClearLiveModifiers();
         AddHandler(KeyDownEvent, ConfirmSentenceShortcut, RoutingStrategies.Tunnel);
         UpdateShortcutToolTips();
         Closing += WindowClosing;
         SetControls();
         RebuildOverlays();
         Opened += StartOcrSetup;
+        Opened += (_, _) => StartBackgroundUpdateCheck();
     }
 
     private int CurrentPage => session?.State.CurrentPage ?? 0;
@@ -274,7 +281,9 @@ public sealed partial class MainWindow : Window
         owner.SetView(index, owner.State.Zoom, owner.State.FitToWindow, owner.State.Dpi);
         SetControls();
         UpdatePageNavigatorSelection(reveal: true);
+        PageCanvas.Opacity = 0.72;
         await RenderPage(resetPage: true);
+        PageCanvas.Opacity = 1;
     }
 
     private async void ZoomInClicked(object? sender, RoutedEventArgs e) => await ZoomBy(1.25);
@@ -878,13 +887,13 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void InspectPosition(PagePoint position)
+    private void InspectPosition(PagePoint position, KeyModifiers modifiers)
     {
         SentenceOutlineEntry? sentence = CurrentOutline()?.Find(CurrentPage, position);
-        if (selectingSentenceMerge)
+        if (selectingSentenceMerge || HasCommandModifier(modifiers))
         {
             if (sentence is not null)
-                ToggleMergeSentence(sentence);
+                ToggleMergeSentence(sentence, seedWithActive: true);
         }
         else if (selectingAssistantContext)
         {
@@ -894,9 +903,13 @@ public sealed partial class MainWindow : Window
                 StatusText.Text = "这里没有可选的 OCR 句子，请点击已识别的文字";
         }
         else if (sentence is not null)
+        {
+            ResetMergeSelection();
             SelectSentence(sentence, expand: true);
+        }
         else
         {
+            ResetMergeSelection();
             ClearSelection();
             RefreshSentenceOutline();
         }
@@ -1027,7 +1040,12 @@ public sealed partial class MainWindow : Window
         }
         if (session is null || e.KeyModifiers != KeyModifiers.None || editing)
             return;
-        if (e.Key == Key.Enter && PageCanvas.OcrSelections.Count > 0)
+        if (e.Key == Key.Enter && mergeSentenceIds.Count >= 2)
+        {
+            e.Handled = true;
+            MergeSpecificSentences([.. mergeSentenceIds]);
+        }
+        else if (e.Key == Key.Enter && PageCanvas.OcrSelections.Count > 0)
         {
             e.Handled = true;
             await RecognizeSelection();
@@ -1035,7 +1053,7 @@ public sealed partial class MainWindow : Window
         else if (e.Key == Key.Escape)
         {
             e.Handled = true;
-            if (selectingSentenceMerge)
+            if (HasMultiSelection)
                 CancelMergeClicked(null, new RoutedEventArgs());
             else if (PageCanvas.OcrSelections.Count > 0)
                 ClearOcrSelection();

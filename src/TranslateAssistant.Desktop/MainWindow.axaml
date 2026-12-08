@@ -25,23 +25,43 @@
   <Window.Styles>
     <Style Selector="ToggleButton.readerTool">
       <Setter Property="Width" Value="56" />
-      <Setter Property="Height" Value="61" />
+      <Setter Property="Height" Value="58" />
       <Setter Property="Padding" Value="0" />
-      <Setter Property="CornerRadius" Value="11" />
+      <Setter Property="CornerRadius" Value="16" />
       <Setter Property="Foreground" Value="{DynamicResource ReaderMuted}" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="FontSize" Value="11" />
+      <Setter Property="RenderTransform" Value="scale(1)" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.10" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="ToggleButton.readerTool:pressed">
+      <Setter Property="RenderTransform" Value="scale(0.94)" />
+    </Style>
+    <Style Selector="ToggleButton.readerTool /template/ ContentPresenter">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.18" Easing="CubicEaseOut" />
+          <BrushTransition Property="Foreground" Duration="0:0:0.18" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
     </Style>
     <Style Selector="ToggleButton.readerTool:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource ReaderHover}" />
-      <Setter Property="Foreground" Value="{DynamicResource ReaderSecondaryInk}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderInk}" />
     </Style>
     <Style Selector="ToggleButton.readerTool:checked /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource ReaderHover}" />
-      <Setter Property="Foreground" Value="{DynamicResource ReaderSecondaryInk}" />
+      <Setter Property="Background" Value="{DynamicResource MdTonalContainer}" />
+      <Setter Property="Foreground" Value="{DynamicResource MdOnTonalContainer}" />
+    </Style>
+    <Style Selector="ToggleButton.readerTool:checked">
+      <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="Button.readerNav">
       <Setter Property="Width" Value="32" />
@@ -97,7 +117,7 @@
     <Style Selector="TabItem.inspectorTab">
       <Setter Property="FontSize" Value="13" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Padding" Value="12,6" />
+      <Setter Property="Padding" Value="14,6" />
       <Setter Property="MinHeight" Value="32" />
       <Setter Property="Height" Value="32" />
       <Setter Property="Margin" Value="0,0,4,0" />
@@ -105,7 +125,12 @@
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Template">
         <ControlTemplate>
-          <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="8">
+          <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="20">
+            <Border.Transitions>
+              <Transitions>
+                <BrushTransition Property="Background" Duration="0:0:0.18" Easing="CubicEaseOut" />
+              </Transitions>
+            </Border.Transitions>
             <ContentPresenter Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
                               VerticalAlignment="Center" />
           </Border>
@@ -116,8 +141,8 @@
       <Setter Property="Background" Value="{DynamicResource ReaderHover}" />
     </Style>
     <Style Selector="TabItem.inspectorTab:selected">
-      <Setter Property="Foreground" Value="{DynamicResource ReaderAccent}" />
-      <Setter Property="Background" Value="{DynamicResource ReaderSelected}" />
+      <Setter Property="Foreground" Value="{DynamicResource MdOnTonalContainer}" />
+      <Setter Property="Background" Value="{DynamicResource MdTonalContainer}" />
     </Style>
     <Style Selector="Border.outlineRow">
       <Setter Property="BorderBrush" Value="{DynamicResource ReaderDivider}" />
@@ -129,6 +154,12 @@
       <Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="CornerRadius" Value="0,6,6,0" />
       <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.15" Easing="CubicEaseOut" />
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.15" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
     </Style>
     <Style Selector="Border.outlineHeading:pointerover">
       <Setter Property="Background" Value="{DynamicResource ReaderHover}" />
@@ -164,16 +195,16 @@
     </Style>
     <Style Selector="Border.outlineEditor">
       <Setter Property="Background" Value="{DynamicResource ReaderInset}" />
-      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="CornerRadius" Value="14" />
       <Setter Property="Margin" Value="8,7,8,10" />
-      <Setter Property="Padding" Value="10" />
+      <Setter Property="Padding" Value="12" />
     </Style>
     <Style Selector="Border.outlineReadings">
       <Setter Property="Background" Value="{DynamicResource ReaderSurface}" />
       <Setter Property="BorderBrush" Value="{DynamicResource ReaderDivider}" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="7" />
-      <Setter Property="Padding" Value="2" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Padding" Value="3" />
     </Style>
     <Style Selector="ProgressBar.startupProgress">
       <Setter Property="Foreground" Value="{DynamicResource ReaderAccent}" />
@@ -254,8 +285,12 @@
             <MenuItem Name="HelpMenu" Header="帮助">
               <MenuItem Name="ManualMenu" Header="功能手册" Click="ManualClicked" />
               <MenuItem Header="快捷键" Click="ShortcutHelpClicked" />
+              <Separator />
+              <MenuItem Name="CheckUpdateMenu" Header="检查更新…" Click="CheckUpdateClicked" />
             </MenuItem>
           </Menu>
+          <Button Name="UpdateBadgeButton" Classes="tonal" Padding="11,4" FontSize="11.5" IsVisible="False"
+                  Click="CheckUpdateClicked" VerticalAlignment="Center" />
           <Button Name="InspectorButton" Classes="quiet readerNav" Click="ToggleInspectorClicked"
                   ToolTip.Tip="隐藏右侧栏" AutomationProperties.Name="显示或隐藏右侧栏">
             <PathIcon Data="{StaticResource PanelIcon}" Width="18" Height="18" />
@@ -373,7 +408,13 @@
                       SizeChanged="PageScrollResized">
           <Border Padding="22">
             <Border Background="{DynamicResource ReaderSurface}" BoxShadow="0 5 24 0 #240B1220" HorizontalAlignment="Center" VerticalAlignment="Center">
-              <local:PageSurface Name="PageCanvas" Focusable="True" />
+              <local:PageSurface Name="PageCanvas" Focusable="True">
+                <local:PageSurface.Transitions>
+                  <Transitions>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.15" Easing="CubicEaseOut" />
+                  </Transitions>
+                </local:PageSurface.Transitions>
+              </local:PageSurface>
             </Border>
           </Border>
         </ScrollViewer>
@@ -522,12 +563,18 @@
         </Grid>
       </Border>
       <Canvas Grid.ColumnSpan="3" Name="DictionaryLayer" ZIndex="3" SizeChanged="DictionaryBoundsChanged">
-        <Border Name="DictionaryPanel" IsVisible="False" Width="358" MaxHeight="392" SizeChanged="DictionaryBoundsChanged"
-                Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderInputBorder}" BorderThickness="1"
-                CornerRadius="12" BoxShadow="0 8 28 0 #350B1220">
+        <Border Name="DictionaryPanel" IsVisible="False" Width="364" MaxHeight="400" SizeChanged="DictionaryBoundsChanged"
+                Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1"
+                CornerRadius="18" BoxShadow="0 10 32 0 #300B1220">
+          <Border.Transitions>
+            <Transitions>
+              <DoubleTransition Property="Opacity" Duration="0:0:0.18" Easing="CubicEaseOut" />
+              <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18" Easing="CubicEaseOut" />
+            </Transitions>
+          </Border.Transitions>
           <Grid RowDefinitions="Auto,Auto,Auto,*">
             <Border Background="{DynamicResource ReaderInset}" BorderBrush="{DynamicResource ReaderDivider}"
-                    BorderThickness="0,0,0,1" CornerRadius="11,11,0,0">
+                    BorderThickness="0,0,0,1" CornerRadius="17,17,0,0">
               <Grid ColumnDefinitions="*,Auto" Margin="7,4,7,4">
                 <Border Background="Transparent" Cursor="SizeAll" Padding="7,4" ToolTip.Tip="拖动词典面板"
                         PointerPressed="DictionaryHeaderPressed" PointerMoved="DictionaryHeaderMoved"
@@ -568,14 +615,20 @@
       </Canvas>
     </Grid>
 
-    <Border Grid.Row="2" Background="{DynamicResource ReaderInset}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,1,0,0" Padding="16,0,12,0">
-      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14">
-        <TextBlock Name="StatusText" Text="打开文件以开始" Foreground="{DynamicResource ReaderMuted}" FontSize="12"
+    <Border Grid.Row="2" Classes="shortcutStatusBar">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+        <Border Name="ShortcutModePill" Classes="shortcutModePill" IsVisible="False">
+          <TextBlock Name="ShortcutModeText" Classes="shortcutModeText" />
+        </Border>
+        <TextBlock Grid.Column="1" Name="StatusText" Text="打开文件以开始" Foreground="{DynamicResource ReaderMuted}" FontSize="12"
                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-        <StackPanel Grid.Column="1" Name="ShortcutHints" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center" IsVisible="False" />
-        <Border Grid.Column="2" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1,0,0,0"
+        <ScrollViewer Grid.Column="2" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
+                      MaxWidth="780" VerticalAlignment="Center">
+          <StackPanel Name="ShortcutHints" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="False" />
+        </ScrollViewer>
+        <Border Grid.Column="3" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1,0,0,0"
                 Padding="8,0,0,0" VerticalAlignment="Center">
-          <Button Name="ShortcutHelpButton" Classes="quiet" Padding="5,3" Click="ShortcutHelpClicked"
+          <Button Name="ShortcutHelpButton" Classes="quiet" Padding="6,3" Click="ShortcutHelpClicked"
                   AutomationProperties.Name="查看全部快捷键" ToolTip.Tip="查看全部快捷键 · F1">
             <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
               <Border Classes="shortcutKeycap"><TextBlock Name="ShortcutHelpKey" Text="F1" Classes="shortcutKey" /></Border>
@@ -587,9 +640,9 @@
     </Border>
   </Grid>
   <Border Name="StartupPanel" Background="{DynamicResource ReaderCanvas}" Padding="32">
-    <Border Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1" CornerRadius="14"
-            Width="470" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center"
-            BoxShadow="0 6 28 0 #190B1220">
+    <Border Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1" CornerRadius="20"
+            Width="478" Padding="26" HorizontalAlignment="Center" VerticalAlignment="Center"
+            BoxShadow="0 8 30 0 #1C0B1220">
       <StackPanel Spacing="14">
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="13">
           <Image Source="avares://TranslateAssistant.Desktop/Assets/AppIcon.png" Width="50" Height="50" />

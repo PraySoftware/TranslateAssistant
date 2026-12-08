@@ -22,7 +22,7 @@ public sealed record SegmentStageInput(AnalysisLanguage Language, string SourceT
 
 public sealed record DisambiguationStageInput(AnalysisLanguage Language, string SourceText, string[] ContextBefore,
     string[] ContextAfter, string ExplanationLanguage, AnalysisToken[] Tokens,
-    AnalysisDictionaryCandidate[] Candidates);
+    AnalysisDictionaryCandidate[] Candidates, IReadOnlyList<AnalysisTermHint>? ProjectTerms = null);
 
 public sealed record SyntaxStageInput(AnalysisLanguage Language, string SourceText, string[] ContextBefore,
     string[] ContextAfter, string ExplanationLanguage, AnalysisToken[] Tokens, AnalysisLexicalUnit[] LexicalUnits);
@@ -45,7 +45,8 @@ public sealed record MorphemeProposal(string? Id, string? ParentTokenId, string?
 public sealed record GroupProposal(string? Id, string? Kind, string[]? TokenIds, string? Label);
 
 public sealed record LexicalUnitProposal(string? Id, string[]? TokenIds, string? Lemma, string? Type,
-    string? ContextualMeaning, string[]? SelectedSenseIds, string? State, string? Rationale);
+    string? ContextualMeaning, string[]? SelectedSenseIds, string? State, string? Rationale,
+    string? TermConceptId = null);
 
 public sealed record OcrSuggestionProposal(string? Original, string? Suggested, string? Reason);
 
@@ -84,7 +85,8 @@ public sealed record AlignmentStageResponse(AlignmentProposal[]? TranslationAlig
 
 public sealed record SemanticsStageInput(AnalysisLanguage Language, string SourceText, string[] ContextBefore,
     string[] ContextAfter, string ExplanationLanguage, AnalysisToken[] Tokens, AnalysisLexicalUnit[] LexicalUnits,
-    AnalysisConstituent[] Constituents, AnalysisDependency[] Dependencies);
+    AnalysisConstituent[] Constituents, AnalysisDependency[] Dependencies,
+    IReadOnlyList<AnalysisTermHint>? ProjectTerms = null);
 
 public sealed record AlignmentStageInput(AnalysisLanguage Language, AnalysisLanguage TargetLanguage,
     string SourceText, string TargetText, AnalysisToken[] Tokens, AnalysisToken[] TargetTokens,
@@ -169,7 +171,8 @@ public sealed class DeepSeekAnalysisModel : IAnalysisLanguageModel
             contextAfter = input.ContextAfter,
             explanationLanguage = input.ExplanationLanguage,
             tokens = input.Tokens,
-            dictionaryCandidates = input.Candidates
+            dictionaryCandidates = input.Candidates,
+            projectTerms = input.ProjectTerms is { Count: > 0 } ? input.ProjectTerms : null
         }, token);
 
     public Task<SyntaxStageResponse> SyntaxAsync(SyntaxStageInput input, CancellationToken token) =>
@@ -212,7 +215,8 @@ public sealed class DeepSeekAnalysisModel : IAnalysisLanguageModel
             tokens = input.Tokens,
             lexicalUnits = input.LexicalUnits,
             constituents = input.Constituents,
-            dependencies = input.Dependencies
+            dependencies = input.Dependencies,
+            projectTerms = input.ProjectTerms is { Count: > 0 } ? input.ProjectTerms : null
         }, token);
 
     public Task<AlignmentStageResponse> AlignAsync(AlignmentStageInput input, CancellationToken token) =>

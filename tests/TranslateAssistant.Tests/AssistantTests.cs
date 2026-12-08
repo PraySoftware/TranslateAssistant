@@ -118,7 +118,7 @@ public sealed class AssistantTests
     }
 
     [Fact]
-    public async Task BothConversationHistoriesSurviveSavingAndReopeningTheProject()
+    public async Task ConversationHistoriesStayInSessionAndAreNotSavedInProject()
     {
         using var files = new TestFiles();
         using var source = File.OpenRead(files.WritePdf());
@@ -137,18 +137,16 @@ public sealed class AssistantTests
         Assert.NotNull(session.TryAppendAssistantTurn(saved, last, default));
         Assert.Null(session.TryAppendAssistantTurn(saved, last, default));
         Assert.NotNull(session.TryAppendAssistantTurn(translation, new("翻译", new("两条", [new("灯亮了。", "直接"), new("灯发着光。", "侧重状态")])), default));
-        Assert.True(session.IsDirty);
+        // AI conversations do not dirty the project or persist into .taproj archives.
+        Assert.False(session.IsDirty);
+        var inSession = Assert.Single(session.GetAssistantConversations(AssistantTask.OcrReview));
+        Assert.Equal("第二轮", inSession.Turns[1].Reply.Answer);
+        Assert.Single(session.GetAssistantConversations(AssistantTask.Translation));
 
         string path = files.PathFor("conversation.taproj");
         await session.SaveAsync(path);
         using var reopened = await DocumentSession.OpenProjectAsync(path);
-        var restored = Assert.Single(reopened.GetAssistantConversations(AssistantTask.OcrReview));
-        Assert.Equal(context.Regions, Assert.Single(restored.ImageLocations).Regions);
-        Assert.Equal(review.Context, restored.Context);
-        Assert.Equal("第二轮", restored.Turns[1].Reply.Answer);
-        var restoredTranslation = Assert.Single(reopened.GetAssistantConversations(AssistantTask.Translation));
-        Assert.Empty(restoredTranslation.Context);
-        Assert.Equal(2, restoredTranslation.Turns.Single().Reply.Options.Count);
+        Assert.Empty(reopened.GetAssistantConversations());
     }
 
     private static AssistantConversation Start(AssistantTask mode) => AssistantConversation.Start("sentence", mode,

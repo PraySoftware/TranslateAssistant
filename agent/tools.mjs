@@ -175,6 +175,29 @@ export function createTools(Type, input, proposals) {
           sentences: items
         };
       }
+    ),
+    tool(
+      "list_glossary",
+      "查询项目术语表",
+      "查询已确认/锁定的项目术语表（人名、地名、世界观、固定译名等），翻译或校对时保持术语统一。",
+      Type.Object({
+        query: optNullable(Type.String({ minLength: 1, maxLength: 100 })),
+        onlyLocked: optNullable(Type.OneOf(["true", "false"]))
+      }),
+      ({ query, onlyLocked }) => {
+        const all = Array.isArray(input.glossary) ? input.glossary : [];
+        const needle = query ? query.trim().toLowerCase() : "";
+        const lockedOnly = onlyLocked === "true";
+        const matched = all.filter(term => {
+          if (lockedOnly && !term.locked) return false;
+          if (!needle) return true;
+          const aliases = Array.isArray(term.aliases) ? term.aliases.join(" ") : "";
+          return `${term.source ?? ""} ${term.translation ?? ""} ${term.kind ?? ""} ${term.note ?? ""} ${aliases}`
+            .toLowerCase()
+            .includes(needle);
+        });
+        return { total: matched.length, terms: matched.slice(0, 60) };
+      }
     )
   ];
 

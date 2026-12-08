@@ -29,6 +29,9 @@ public sealed record AppSettings
     public string AssistantTranslationInstructions { get; init; } = AssistantDefaults.TranslationInstructions;
     public AssistantThinkingEffort AssistantReviewThinkingEffort { get; init; } = AssistantDefaults.ThinkingEffort;
     public AssistantThinkingEffort AssistantTranslationThinkingEffort { get; init; } = AssistantDefaults.ThinkingEffort;
+    public bool UseGlossaryInTranslation { get; init; } = true;
+    public bool UseGlossaryInAnalysis { get; init; } = true;
+    public bool CheckUpdatesOnStartup { get; init; } = true;
 
     public AssistantThinkingEffort ThinkingEffortFor(AssistantTask task) => task switch
     {

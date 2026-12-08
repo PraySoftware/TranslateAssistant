@@ -15,13 +15,13 @@ public enum PageTool { Browse, Select, Lookup, Text, Ink }
 
 public sealed class PageSurface : Control
 {
-    private static readonly IBrush Highlight = new SolidColorBrush(Color.FromArgb(62, 59, 130, 246));
-    private static readonly IBrush SelectionOutline = new SolidColorBrush(Color.Parse("#2563EB"));
-    private static readonly IBrush AssistantContextFill = new SolidColorBrush(Color.FromArgb(49, 15, 118, 110));
-    private static readonly IBrush AssistantContextOutline = new SolidColorBrush(Color.Parse("#0F766E"));
-    private static readonly IBrush DifferenceFill = new SolidColorBrush(Color.FromArgb(53, 208, 45, 63));
-    private static readonly IBrush DifferenceOutline = new SolidColorBrush(Color.Parse("#C62D45"));
-    private static readonly IBrush OcrBoundsOutline = new SolidColorBrush(Color.Parse("#3B82F6"));
+    private static readonly IBrush Highlight = new SolidColorBrush(Color.FromArgb(58, 11, 87, 208));
+    private static readonly IBrush SelectionOutline = new SolidColorBrush(Color.Parse("#0B57D0"));
+    private static readonly IBrush AssistantContextFill = new SolidColorBrush(Color.FromArgb(49, 0, 106, 106));
+    private static readonly IBrush AssistantContextOutline = new SolidColorBrush(Color.Parse("#006A6A"));
+    private static readonly IBrush DifferenceFill = new SolidColorBrush(Color.FromArgb(53, 179, 38, 30));
+    private static readonly IBrush DifferenceOutline = new SolidColorBrush(Color.Parse("#B3261E"));
+    private static readonly IBrush OcrBoundsOutline = new SolidColorBrush(Color.Parse("#1A73E8"));
     private static readonly IBrush Ink = new SolidColorBrush(Color.Parse("#B63354"));
     private static readonly IBrush Note = new SolidColorBrush(Color.FromArgb(235, 255, 246, 193));
     private static readonly Cursor Crosshair = new(StandardCursorType.Cross);
@@ -30,6 +30,7 @@ public sealed class PageSurface : Control
     private PixelRaster? raster;
     private PageAnnotations annotations = PageAnnotations.Empty;
     private IReadOnlyList<PageQuad> highlights = [];
+    private IReadOnlyList<PageQuad> multiSelected = [];
     private IReadOnlyList<PageQuad> assistantContext = [];
     private IReadOnlyList<PageQuad> ocrBounds = [];
     private IReadOnlyList<PageQuad> disagreements = [];
@@ -37,13 +38,16 @@ public sealed class PageSurface : Control
     private PageTool tool;
     private PagePoint? dragStart;
     private PagePoint? dragEnd;
+    private KeyModifiers dragModifiers;
+    private bool browseDragging;
     private PageRect? lookupSelection;
     private List<PagePoint>? stroke;
 
     public PageSurface() => ClipToBounds = true;
 
     public event Action<PagePoint>? TextPositionClicked;
-    public event Action<PagePoint>? PagePositionClicked;
+    public event Action<PagePoint, KeyModifiers>? PagePositionClicked;
+    public event Action<PageRect, KeyModifiers>? BrowseAreaSelected;
     public event Action<PageRect>? AreaSelected;
     public event Action<PagePoint[]>? InkCompleted;
 
@@ -93,6 +97,12 @@ public sealed class PageSurface : Control
         InvalidateVisual();
     }
 
+    public void ShowMultiSelected(IReadOnlyList<PageQuad> regions)
+    {
+        multiSelected = regions;
+        InvalidateVisual();
+    }
+
     public void ShowOcrBounds(IReadOnlyList<PageQuad> regions)
     {
         ocrBounds = regions;
@@ -136,6 +146,8 @@ public sealed class PageSurface : Control
         // Keep the selection border visible around a red mark even when both use the same quad.
         foreach (PageQuad region in assistantContext)
             DrawRegion(context, region, AssistantContextFill, AssistantContextOutline, 1.5);
+        foreach (PageQuad region in multiSelected)
+            DrawRegion(context, region, Highlight, SelectionOutline, 2.2);
         foreach (PageQuad region in highlights)
             DrawRegion(context, region, Highlight, SelectionOutline, 2.5);
         foreach (PageQuad region in disagreements)
@@ -155,7 +167,8 @@ public sealed class PageSurface : Control
         if (tool == PageTool.Select)
             foreach (PageRect selected in OcrSelections)
                 DrawSelection(selected);
-        PageRect? selection = (tool is PageTool.Select or PageTool.Lookup) && dragStart is { } start && dragEnd is { } end
+        PageRect? selection = (tool is PageTool.Select or PageTool.Lookup || (tool == PageTool.Browse && browseDragging)) &&
+            dragStart is { } start && dragEnd is { } end
             ? PageRect.Between(start, end) : lookupSelection;
         if (selection is { } area)
             DrawSelection(area);
@@ -191,7 +204,10 @@ public sealed class PageSurface : Control
         switch (Tool)
         {
             case PageTool.Browse:
-                PagePositionClicked?.Invoke(point);
+                dragStart = dragEnd = point;
+                dragModifiers = e.KeyModifiers;
+                browseDragging = false;
+                e.Pointer.Capture(this);
                 break;
             case PageTool.Text:
                 TextPositionClicked?.Invoke(point);
@@ -200,6 +216,7 @@ public sealed class PageSurface : Control
             case PageTool.Lookup:
             case PageTool.Ink:
                 dragStart = dragEnd = point;
+                dragModifiers = e.KeyModifiers;
                 if (Tool == PageTool.Ink)
                     stroke = [point];
                 e.Pointer.Capture(this);
@@ -216,6 +233,15 @@ public sealed class PageSurface : Control
             return;
         PagePoint point = ToPage(e.GetPosition(this));
         dragEnd = point;
+        if (Tool == PageTool.Browse)
+        {
+            PageRect area = PageRect.Between(dragStart.Value, point);
+            if (!browseDragging && (area.Width * Bounds.Width >= 6 || area.Height * Bounds.Height >= 6))
+                browseDragging = true;
+            if (browseDragging)
+                InvalidateVisual();
+            return;
+        }
         if (stroke is not null && stroke[^1] != point)
             stroke.Add(point);
         InvalidateVisual();
@@ -227,10 +253,23 @@ public sealed class PageSurface : Control
         if (dragStart is not { } start)
             return;
         PagePoint point = ToPage(e.GetPosition(this));
+        KeyModifiers modifiers = e.KeyModifiers | dragModifiers;
+        bool wasBrowseDrag = Tool == PageTool.Browse && browseDragging;
+        bool wasBrowseClick = Tool == PageTool.Browse && !browseDragging;
         PagePoint[]? points = stroke is null ? null : [.. stroke, point];
         CancelDrag();
         e.Pointer.Capture(null);
-        if (points is not null)
+        if (wasBrowseClick)
+            PagePositionClicked?.Invoke(point, modifiers);
+        else if (wasBrowseDrag)
+        {
+            PageRect region = PageRect.Between(start, point);
+            if (region.Width * Bounds.Width >= 6 && region.Height * Bounds.Height >= 6)
+                BrowseAreaSelected?.Invoke(region, modifiers);
+            else
+                PagePositionClicked?.Invoke(point, modifiers);
+        }
+        else if (points is not null)
             InkCompleted?.Invoke(points);
         else
         {
@@ -250,6 +289,8 @@ public sealed class PageSurface : Control
     private void CancelDrag()
     {
         dragStart = dragEnd = null;
+        dragModifiers = KeyModifiers.None;
+        browseDragging = false;
         stroke = null;
         InvalidateVisual();
     }

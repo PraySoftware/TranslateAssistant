@@ -12,6 +12,7 @@ public sealed partial class DocumentSession : IDisposable
     private readonly OpenedProject source;
     private readonly CancellationTokenSource lifetime = new();
     private readonly Dictionary<int, Stack<(Guid Id, PageOcr? Before)>> regionOcrHistory = [];
+    private readonly Dictionary<Guid, AssistantConversation> sessionConversations = [];
     private long revision;
     private long savedRevision;
     private bool disposed;
@@ -346,8 +347,9 @@ public sealed partial class DocumentSession : IDisposable
     public IReadOnlyList<AssistantConversation> GetAssistantConversations(AssistantTask? task = null)
     {
         lock (gate)
-            return State.AssistantConversations is { } conversations
-                ? [.. conversations.Values.Where(chat => task is null || chat.Task == task).OrderByDescending(chat => chat.UpdatedAt)] : [];
+            return [.. sessionConversations.Values
+                .Where(chat => task is null || chat.Task == task)
+                .OrderByDescending(chat => chat.UpdatedAt)];
     }
 
     public AssistantConversation? TryAppendAssistantTurn(AssistantConversation chat, AssistantTurn turn, CancellationToken token)
@@ -356,13 +358,10 @@ public sealed partial class DocumentSession : IDisposable
         {
             if (disposed || token.IsCancellationRequested)
                 return null;
-            Dictionary<Guid, AssistantConversation> conversations = State.AssistantConversations ?? [];
-            if ((conversations.GetValueOrDefault(chat.Id)?.Turns.Count ?? 0) != chat.Turns.Count)
+            if ((sessionConversations.GetValueOrDefault(chat.Id)?.Turns.Count ?? 0) != chat.Turns.Count)
                 return null;
             AssistantConversation updated = chat with { Turns = [.. chat.Turns, turn], UpdatedAt = DateTimeOffset.UtcNow };
-            conversations[chat.Id] = updated;
-            State = State with { AssistantConversations = conversations };
-            revision++;
+            sessionConversations[chat.Id] = updated;
             return updated;
         }
     }

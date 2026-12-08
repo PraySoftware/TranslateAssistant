@@ -6,6 +6,7 @@ using TranslateAssistant.Core.Ocr;
 using TranslateAssistant.Core.Pdf;
 using TranslateAssistant.Core.Projects;
 using TranslateAssistant.Core.Terminology;
+using TranslateAssistant.Core.Updates;
 
 namespace TranslateAssistant.Tests;
 
@@ -188,5 +189,290 @@ public sealed class WorkbenchV2Tests
         using var reopened = await DocumentSession.OpenProjectAsync(path);
         Assert.Equal(3, reopened.GetTerms().Count);
         Assert.Equal("艾琳", reopened.FindTermMatch("에린이", maxPage: 0)?.PreferredTranslation("zh"));
+
+        // Assistant glossary helper resolves display target language, prioritizes focus matches & locked terms, respects anti-spoiler
+        IReadOnlyList<AssistantGlossaryTerm> glossaryPage0 = reopened.GetActiveAssistantGlossary(0, "简体中文", focusText: "에린이 말했다", spoilerSafe: true);
+        Assert.Single(glossaryPage0);
+        Assert.Equal("에린", glossaryPage0[0].Source);
+        Assert.Equal("艾琳", glossaryPage0[0].Translation);
+        Assert.True(glossaryPage0[0].Locked);
+
+        IReadOnlyList<AssistantGlossaryTerm> glossaryAll = reopened.GetActiveAssistantGlossary(0, "简体中文", spoilerSafe: false);
+        Assert.Equal(2, glossaryAll.Count);
+        Assert.DoesNotContain(glossaryAll, term => term.Source == "빛");
+    }
+
+    [Fact]
+    public async Task DeepSeekTranslationInjectsGlossaryOnlyWhenEnabled()
+    {
+        var capturedBodies = new List<string>();
+        using var http = new HttpClient(new StubHttpHandler(body =>
+        {
+            capturedBodies.Add(body);
+            string replyJson = JsonSerializer.Serialize(new
+            {
+                choices = new[]
+                {
+                    new
+                    {
+                        message = new
+                        {
+                            content = JsonSerializer.Serialize(new
+                            {
+                                answer = "已根据术语表生成两条译文。",
+                                options = new[]
+                                {
+                                    new { text = "艾琳好不容易冷静下来说道。", explanation = "自然口语" },
+                                    new { text = "艾琳勉强平复情绪后开口了。", explanation = "书面描写" }
+                                }
+                            })
+                        }
+                    }
+                }
+            });
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent(replyJson, System.Text.Encoding.UTF8, "application/json")
+            };
+        }));
+        var client = new DeepSeekClient(http);
+        AssistantGlossaryTerm[] glossary = [new("에린", "艾琳", "人物", Locked: true, Note: "主角之一")];
+
+        var withGlossary = AssistantConversation.Start("s1", AssistantTask.Translation, "에린이 말했다.", "", "",
+            "简体中文", AssistantDefaults.TranslationInstructions, []) with
+        {
+            Glossary = glossary,
+            UseGlossary = true
+        };
+        await client.ReplyAsync("sk-test-key", withGlossary, "请翻译", [], AssistantThinkingEffort.Off, CancellationToken.None);
+
+        var withoutGlossary = withGlossary with { UseGlossary = false };
+        await client.ReplyAsync("sk-test-key", withoutGlossary, "请翻译", [], AssistantThinkingEffort.Off, CancellationToken.None);
+
+        Assert.Equal(2, capturedBodies.Count);
+        string firstText = ExtractMessageText(capturedBodies[0]);
+        string secondText = ExtractMessageText(capturedBodies[1]);
+        Assert.Contains("[锁定译名] 에린 → 艾琳", firstText);
+        Assert.Contains("必须严格采用其译名", firstText);
+        Assert.DoesNotContain("[锁定译名]", secondText);
+
+        static string ExtractMessageText(string json)
+        {
+            using var doc = JsonDocument.Parse(json);
+            var texts = new List<string>();
+            foreach (JsonElement msg in doc.RootElement.GetProperty("messages").EnumerateArray())
+            {
+                JsonElement content = msg.GetProperty("content");
+                if (content.ValueKind == JsonValueKind.String)
+                    texts.Add(content.GetString() ?? "");
+                else if (content.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (JsonElement part in content.EnumerateArray())
+                        if (part.TryGetProperty("text", out JsonElement text))
+                            texts.Add(text.GetString() ?? "");
+                }
+            }
+            return string.Join("\n", texts);
+        }
+    }
+
+    [Fact]
+    public async Task AnalysisCoordinatorPassesProjectTermsToDisambiguationSemanticsAndAlignment()
+    {
+        var model = new GlossarySpyAnalysisModel();
+        var coordinator = new AnalysisCoordinator(model, new EmptyDictionarySource());
+        var term = new AnalysisTermHint("term-erin", "에린", "艾琳", "人物", IsLocked: true, Definition: "主角");
+        var request = new AnalysisRequest("s1", AnalysisLanguage.Korean, "zh", "에린", "艾琳", [], [])
+        {
+            ProjectTerms = [term]
+        };
+
+        AnalysisOutcome outcome = await coordinator.AnalyzeAsync(request, null, CancellationToken.None);
+
+        Assert.NotNull(model.DisambiguationTerms);
+        Assert.Single(model.DisambiguationTerms!);
+        Assert.NotNull(model.SemanticsTerms);
+        Assert.Single(model.SemanticsTerms!);
+        Assert.NotNull(model.AlignmentTerms);
+        Assert.Single(model.AlignmentTerms!);
+        Assert.Contains(outcome.Document.LexicalUnits, unit => unit.TermConceptId == "term-erin" && unit.EvidenceSource == "锁定术语");
+    }
+
+    [Fact]
+    public async Task MergeSentencesSupportsNonAdjacentEntriesAndUndoRestoresOrder()
+    {
+        using var files = new TestFiles();
+        using var input = File.OpenRead(files.WritePdf());
+        using var session = await DocumentSession.ImportAsync(input, "nonadj.pdf");
+        session.TryApplyOcr(0,
+        [
+            new OcrLine("First part", PageQuad.FromRect(new(.1, .15, .4, .03)), .95, []),
+            new OcrLine("Footnote middle", PageQuad.FromRect(new(.1, .35, .4, .03)), .95, []),
+            new OcrLine("Second part.", PageQuad.FromRect(new(.1, .55, .4, .03)), .95, [])
+        ], false, default);
+
+        SentenceOutlineEntry[] entries = [.. session.CreateSentenceOutline().Entries];
+        Assert.Equal(3, entries.Length);
+
+        // Merge index 0 and index 2, skipping index 1 (non-adjacent in outline!)
+        SentenceOutlineEntry merged = session.MergeSentences([entries[0].Id, entries[2].Id]);
+        Assert.Equal("First part Second part.", merged.Text);
+
+        SentenceOutlineEntry[] afterMerge = [.. session.CreateSentenceOutline().Entries];
+        Assert.Equal(2, afterMerge.Length);
+        Assert.Contains(afterMerge, e => e.Text == "Footnote middle");
+
+        Assert.True(session.UndoSentenceLayout());
+        Assert.Equal(3, session.CreateSentenceOutline().Entries.Count);
+    }
+
+    [Fact]
+    public async Task GitSyncPersistsTerminologySemanticallyAndExcludesAiChats()
+    {
+        using var files = new TestFiles();
+        string pdf = files.WritePdf();
+        string remote = files.PathFor("terms-remote.git");
+        var init = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("git", ["init", "--bare", remote])
+        { UseShellExecute = false, CreateNoWindow = true })!;
+        await init.WaitForExitAsync();
+
+        using var alice = await DocumentSession.ImportAsync(File.OpenRead(pdf), "terms.pdf");
+        using var bob = await DocumentSession.ImportAsync(File.OpenRead(pdf), "terms.pdf");
+
+        DateTimeOffset t0 = DateTimeOffset.UtcNow;
+        var baseTerm = new TermConcept("term-erin", TermKind.Person, TermStatus.Candidate,
+            new TermForm("ko", "에린", "에린"), [], [new TermOccurrence(0, "s1", "에린")],
+            [new TermEvidence("Scanner", "初检")], [], new GlossaryRule(), "", t0, t0);
+        alice.UpsertTerm(baseTerm);
+        // Add an AI chat turn on Alice: must NOT be pushed to Git
+        var chat = AssistantConversation.Start("", AssistantTask.Chat, "", "", "", "简体中文", "test", []);
+        alice.TryAppendAssistantTurn(chat, new AssistantTurn("hello", new AssistantReply("hi", [])), default);
+        await alice.SyncGitAsync(remote, "main", push: true);
+        await bob.SyncGitAsync(remote, "main", push: false);
+
+        // Alice locks translation; Bob adds an alias & another occurrence concurrently -> semantic merge succeeds!
+        alice.UpsertTerm(baseTerm with
+        {
+            Status = TermStatus.Locked,
+            Labels = [new TermLabel("zh", "艾琳", IsLocked: true)],
+            UpdatedAt = t0.AddMinutes(1)
+        });
+        bob.UpsertTerm(baseTerm with
+        {
+            PrimaryForm = baseTerm.PrimaryForm with { Aliases = ["에린님"] },
+            Occurrences = [.. baseTerm.Occurrences, new TermOccurrence(0, "s2", "에린님")],
+            UpdatedAt = t0.AddMinutes(2)
+        });
+
+        await alice.SyncGitAsync(remote, "main", push: true);
+        await bob.SyncGitAsync(remote, "main", push: true);
+
+        TermConcept merged = Assert.Single(bob.GetTerms());
+        Assert.Equal(TermStatus.Locked, merged.Status);
+        Assert.Equal("艾琳", merged.PreferredTranslation("zh"));
+        Assert.Contains("에린님", merged.PrimaryForm.SafeAliases);
+        Assert.Equal(2, merged.Occurrences.Length);
+        Assert.Empty(bob.GetAssistantConversations());
+    }
+
+    [Fact]
+    public async Task AppUpdateServiceParsesReleasesChecksumsAndRateLimitFallback()
+    {
+        Assert.True(AppUpdateService.TryParseVersion("v0.6.1+abc123", out Version? parsed));
+        Assert.Equal(new Version(0, 6, 1), parsed);
+
+        using var doc = JsonDocument.Parse("""
+        {
+          "tag_name": "v0.6.0",
+          "name": "v0.6.0",
+          "body": "新版本更新说明",
+          "html_url": "https://github.com/PraySoftware/TranslateAssistant/releases/tag/v0.6.0",
+          "assets": [
+            { "name": "TranslateAssistant-v0.6.0-win-x64.zip", "size": 10485760, "browser_download_url": "https://example.com/win.zip" },
+            { "name": "SHA256SUMS.txt", "size": 128, "browser_download_url": "https://example.com/SHA256SUMS.txt" }
+          ]
+        }
+        """);
+        AppUpdateInfo info = AppUpdateService.ParseApiRelease(doc.RootElement, new Version(0, 5, 0), ridOverride: "win-x64");
+        Assert.True(info.IsUpdateAvailable);
+        Assert.Equal("TranslateAssistant-v0.6.0-win-x64.zip", info.AssetName);
+        Assert.Equal("https://example.com/win.zip", info.AssetDownloadUrl);
+        Assert.Equal("https://example.com/SHA256SUMS.txt", info.ChecksumsDownloadUrl);
+
+        string hash = new('a', 64);
+        Assert.Equal(hash, AppUpdateService.ParseChecksum($"{hash}  TranslateAssistant-v0.6.0-win-x64.zip\n", "TranslateAssistant-v0.6.0-win-x64.zip"));
+
+        // Verify fallback when API returns 403 rate limit
+        using var apiClient = new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(System.Net.HttpStatusCode.Forbidden)));
+        using var webClient = new HttpClient(new StubHttpHandler(_ =>
+        {
+            var resp = new HttpResponseMessage(System.Net.HttpStatusCode.Found);
+            resp.Headers.Location = new Uri("https://github.com/PraySoftware/TranslateAssistant/releases/tag/v0.7.0");
+            return resp;
+        }));
+        var updater = new AppUpdateService(apiClient, webClient);
+        AppUpdateInfo fallback = await updater.CheckForUpdateAsync(new Version(0, 6, 0));
+        Assert.True(fallback.IsUpdateAvailable);
+        Assert.Equal("v0.7.0", fallback.TagName);
+        Assert.Contains("TranslateAssistant-v0.7.0-", fallback.AssetDownloadUrl);
+    }
+
+    private sealed class StubHttpHandler(Func<string, HttpResponseMessage> responder) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            string body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
+            return responder(body);
+        }
+    }
+
+    private sealed class EmptyDictionarySource : IAnalysisDictionarySource
+    {
+        public Task<IAnalysisDictionarySession> OpenAsync(AnalysisLanguage language, IProgress<string>? progress, CancellationToken token) =>
+            throw new AnalysisDictionaryUnavailableException("test-none");
+    }
+
+    private sealed class GlossarySpyAnalysisModel : IAnalysisLanguageModel
+    {
+        public string ModelName => "test-model";
+        public string PromptVersion => AnalysisPrompts.Version;
+        public IReadOnlyList<AnalysisTermHint>? DisambiguationTerms { get; private set; }
+        public IReadOnlyList<AnalysisTermHint>? SemanticsTerms { get; private set; }
+        public IReadOnlyList<AnalysisTermHint>? AlignmentTerms { get; private set; }
+
+        public Task<SegmentStageResponse> SegmentAsync(SegmentStageInput input, CancellationToken token) =>
+            Task.FromResult(new SegmentStageResponse([new SegmentProposal("에린", "에린", "PROPN", "NNP", null)]));
+
+        public Task<DisambiguationStageResponse> DisambiguateAsync(DisambiguationStageInput input, CancellationToken token)
+        {
+            DisambiguationTerms = input.ProjectTerms;
+            return Task.FromResult(new DisambiguationStageResponse(
+                [new TokenUpdate("t0", "에린", "PROPN", "NNP", null)],
+                [],
+                [],
+                [new LexicalUnitProposal("l1", ["t0"], "에린", "word", "角色艾琳", [], "inferred", "项目术语", "term-erin")]));
+        }
+
+        public Task<SyntaxStageResponse> SyntaxAsync(SyntaxStageInput input, CancellationToken token) =>
+            Task.FromResult(new SyntaxStageResponse(
+                [new ConstituentProposal("s1", "NP", "root", ["t0"], [], "人名")],
+                [],
+                []));
+
+        public Task<SyntaxStageResponse> AlternativeSyntaxAsync(AlternativeSyntaxInput input, CancellationToken token) =>
+            Task.FromResult(new SyntaxStageResponse([], [], []));
+
+        public Task<SemanticsStageResponse> SemanticsAsync(SemanticsStageInput input, CancellationToken token)
+        {
+            SemanticsTerms = input.ProjectTerms;
+            return Task.FromResult(new SemanticsStageResponse([], [], []));
+        }
+
+        public Task<AlignmentStageResponse> AlignAsync(AlignmentStageInput input, CancellationToken token)
+        {
+            AlignmentTerms = input.ProjectTerms;
+            return Task.FromResult(new AlignmentStageResponse(
+                [new AlignmentProposal("a1", ["t0"], ["u0"], AnalysisAlignmentType.Equivalent, "锁定人名一致", "term-erin")]));
+        }
     }
 }

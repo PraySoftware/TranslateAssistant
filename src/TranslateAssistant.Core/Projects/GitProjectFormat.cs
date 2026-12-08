@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using TranslateAssistant.Core.Assistant;
 using TranslateAssistant.Core.Ocr;
+using TranslateAssistant.Core.Terminology;
 
 namespace TranslateAssistant.Core.Projects;
 
@@ -44,6 +45,8 @@ internal static class GitProjectFormat
             Add($"layout/{edit.Id:N}.json", edit);
         foreach (AssistantConversation chat in (state.AssistantConversations ?? []).Values)
             Add($"chats/{chat.Id:N}.json", chat);
+        foreach (var (id, term) in state.Terminology ?? [])
+            Add($"terms/{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id)))}.json", term);
         return files;
 
         void Add<T>(string name, T value) => files.Add(name, Encode(JsonSerializer.SerializeToNode(value, Json)));
@@ -60,6 +63,7 @@ internal static class GitProjectFormat
         var edits = new Dictionary<string, SentenceEdit>(StringComparer.Ordinal);
         var layouts = new Dictionary<Guid, SentenceLayoutEdit>();
         var chats = new Dictionary<Guid, AssistantConversation>();
+        var terms = new Dictionary<string, TermConcept>(StringComparer.Ordinal);
         foreach (var (name, bytes) in files)
         {
             string folder = name.Split('/')[0];
@@ -84,6 +88,10 @@ internal static class GitProjectFormat
                     AssistantConversation chat = Decode<AssistantConversation>(bytes);
                     chats.Add(chat.Id, chat);
                     break;
+                case "terms":
+                    TermConcept term = Decode<TermConcept>(bytes);
+                    terms.Add(term.Id, term);
+                    break;
                 default: throw new InvalidDataException("远程分支包含未知的工程文件。");
             }
         }
@@ -94,7 +102,7 @@ internal static class GitProjectFormat
                 [.. notesByPage[page].OrderBy(note => note.Order).ThenBy(note => note.Value.Id).Select(note => note.Value)],
                 [.. inkByPage[page].OrderBy(mark => mark.Order).ThenBy(mark => mark.Value.Id).Select(mark => mark.Value)]));
         ProjectState state = local with { Ocr = ocr, Annotations = annotations, SentenceEdits = edits, SentenceLayouts = layouts,
-            AssistantConversations = chats, GitPdfUrl = manifest.PdfUrl };
+            AssistantConversations = chats, Terminology = terms.Count > 0 ? terms : null, GitPdfUrl = manifest.PdfUrl };
         state.Validate(expected.PageCount);
         if (!Write(state, expected).Keys.ToHashSet(StringComparer.Ordinal).SetEquals(files.Keys))
             throw new InvalidDataException("远程分支包含命名不正确或重复的工程文件。");

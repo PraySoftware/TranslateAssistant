@@ -8,6 +8,7 @@ using TranslateAssistant.Core.Analysis;
 using TranslateAssistant.Core.Assistant;
 using TranslateAssistant.Core.Dictionary;
 using TranslateAssistant.Core.Projects;
+using TranslateAssistant.Core.Terminology;
 
 namespace TranslateAssistant.Desktop;
 
@@ -22,9 +23,11 @@ public sealed partial class AnalysisWindow : Window
     private readonly string sentenceId = "";
     private readonly Func<string> apiKey = () => "";
     private readonly Action<string>? openDictionary;
+    private readonly Action<AnalysisLanguage, string>? openTerminology;
     private readonly ICjkNlpSegmenter? cjkNlp;
     private readonly LexiconPackProvider dictionaries = null!;
     private readonly AnalysisCache cache = AnalysisCache.Default();
+    private PosDisplayMode posDisplayMode = PosDisplayMode.Bilingual;
     private AnalysisDocument? document;
     private string? selectedConstituentId;
     private readonly HashSet<string> selectedTokenIds = new(StringComparer.Ordinal);
@@ -59,19 +62,24 @@ public sealed partial class AnalysisWindow : Window
 
     public AnalysisWindow(DocumentSession owner, string sentenceId, AnalysisLanguage initialLanguage,
         AnalysisLanguage initialTargetLanguage, Func<string> apiKey, LexiconPackProvider dictionaries,
-        Action<string>? openDictionary = null, ICjkNlpSegmenter? cjkNlp = null) : this()
+        Action<string>? openDictionary = null, ICjkNlpSegmenter? cjkNlp = null,
+        Action<AnalysisLanguage, string>? openTerminology = null) : this()
     {
         this.owner = owner;
         this.sentenceId = sentenceId;
         this.apiKey = apiKey;
         this.dictionaries = dictionaries;
         this.openDictionary = openDictionary;
+        this.openTerminology = openTerminology;
         this.cjkNlp = cjkNlp;
         suppressSelection = true;
         LanguageChoice.ItemsSource = new[] { "中文", "日文", "英文", "韩文" };
         LanguageChoice.SelectedIndex = Math.Max(0, Array.IndexOf(Languages, initialLanguage));
         TargetLanguageChoice.ItemsSource = new[] { "中文", "日文", "英文", "韩文" };
         TargetLanguageChoice.SelectedIndex = Math.Max(0, Array.IndexOf(Languages, initialTargetLanguage));
+        PosDisplayChoice.ItemsSource = new[] { "词性：双语", "词性：中文", "词性：缩写" };
+        PosDisplayChoice.SelectedIndex = 0;
+        PopulateLegendTags();
         suppressSelection = false;
         ScaleHost.LayoutTransform = new ScaleTransform(uiScale, uiScale);
         Loaded += OnLoaded;
@@ -215,6 +223,57 @@ public sealed partial class AnalysisWindow : Window
         ContextToggle.Content = contextOpen ? "▾ 收起上下文" : "▸ 查看上下文";
     }
 
+    private void LegendToggleClicked(object? sender, RoutedEventArgs e)
+    {
+        LegendCard.IsVisible = !LegendCard.IsVisible;
+        LegendToggle.Content = LegendCard.IsVisible ? "收起图例" : "图例";
+    }
+
+    private void PosDisplayChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (PosDisplayChoice is null || suppressSelection)
+            return;
+        posDisplayMode = PosDisplayChoice.SelectedIndex switch
+        {
+            1 => PosDisplayMode.Chinese,
+            2 => PosDisplayMode.Abbreviation,
+            _ => PosDisplayMode.Bilingual
+        };
+        if (document is not null)
+        {
+            RenderMorphology();
+            RenderInspector();
+        }
+    }
+
+    private void TerminologyClicked(object? sender, RoutedEventArgs e)
+    {
+        if (document is not null)
+        {
+            // Discover non-authoritative candidates from current analysis without auto-accepting them.
+            IReadOnlyList<TermConcept> extracted = TerminologyScanner.ExtractFromAnalysis(
+                document, Math.Max(0, sentencePage - 1), sentenceId, SelectedTargetLanguage.Code());
+            IReadOnlyList<TermConcept> existing = owner.GetTerms();
+            var existingKeys = existing.Select(t => t.PrimaryForm.Lemma ?? t.PrimaryForm.Surface)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            TermConcept[] fresh = [.. extracted.Where(item => !existingKeys.Contains(item.PrimaryForm.Lemma ?? item.PrimaryForm.Surface))];
+            if (fresh.Length > 0)
+                owner.UpsertTerms(fresh);
+        }
+        openTerminology?.Invoke(SelectedLanguage, SelectedTargetLanguage.Code());
+    }
+
+    private void PopulateLegendTags()
+    {
+        LegendTags.Children.Clear();
+        foreach ((string label, string upos) in new[]
+                 {
+                     ("名词", "NOUN"), ("动词", "VERB"), ("形容词", "ADJ"), ("副词", "ADV"),
+                     ("代词", "PRON"), ("助词/介词", "ADP"), ("连词", "CCONJ"), ("标点", "PUNCT")
+                 })
+            LegendTags.Children.Add(TagLabel(label, PosClass(upos)));
+    }
+
     private void LanguageChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (LanguageChoice is null || suppressSelection || document is null)
@@ -280,10 +339,20 @@ public sealed partial class AnalysisWindow : Window
         if (lastSourceText is not null && lastSourceText != source)
             lockedSenses.Clear();
         lastSourceText = source;
+        int zeroBasedPage = Math.Max(0, sentencePage - 1);
+        IReadOnlyList<AnalysisTermHint> projectTerms = owner.GetActiveAnalysisTermHints(
+            zeroBasedPage, SelectedTargetLanguage.Code(), spoilerSafe: true);
+        IReadOnlyList<string> kiwiWords = owner.GetKiwiUserWords(zeroBasedPage, spoilerSafe: true);
+        if (cjkNlp is CjkNlpSegmenter localSegmenter)
+            localSegmenter.UserWords = kiwiWords;
         var request = new AnalysisRequest(sentenceId, SelectedLanguage, SelectedTargetLanguage.Code(), source,
             targetText, contextBefore, contextAfter,
             lockedSenses.Count == 0 ? null : new Dictionary<string, string>(lockedSenses, StringComparer.Ordinal),
-            previousDocument);
+            previousDocument)
+        {
+            ProjectTerms = projectTerms,
+            KiwiUserWords = kiwiWords
+        };
 
         int current = ++generation;
         var cancellation = CancellationTokenSource.CreateLinkedTokenSource(owner.Lifetime);
@@ -398,6 +467,7 @@ public sealed partial class AnalysisWindow : Window
             (showingAlternative ? " · 备选树" : "");
         ErrorText.IsVisible = false;
         RenderContext();
+        RenderOcrSuggestions();
         RenderSource();
         RenderTree();
         RenderMorphology();
@@ -587,55 +657,195 @@ public sealed partial class AnalysisWindow : Window
         }
     }
 
+    private void RenderOcrSuggestions()
+    {
+        OcrSuggestionList.Children.Clear();
+        if (document is null || document.OcrSuggestions.Length == 0)
+        {
+            OcrSuggestionCard.IsVisible = false;
+            return;
+        }
+        OcrSuggestionCard.IsVisible = true;
+        OcrSuggestionList.Children.Add(new TextBlock
+        {
+            Text = "OCR 疑似异常建议（仅提示，不自动修改原文）",
+            FontSize = 11,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = App.Brush("AnalysisAmber")
+        });
+        foreach (AnalysisOcrSuggestion suggestion in document.OcrSuggestions)
+        {
+            OcrSuggestionList.Children.Add(new TextBlock
+            {
+                Text = $"「{suggestion.Original}」 → 建议「{suggestion.Suggested}」",
+                FontSize = 12,
+                FontWeight = FontWeight.SemiBold,
+                TextWrapping = TextWrapping.Wrap
+            });
+            if (!string.IsNullOrWhiteSpace(suggestion.Reason))
+                OcrSuggestionList.Children.Add(new TextBlock
+                {
+                    Text = suggestion.Reason,
+                    FontSize = 11,
+                    Classes = { "analysisMuted" },
+                    TextWrapping = TextWrapping.Wrap
+                });
+        }
+    }
+
     private void RenderMorphology()
     {
         MorphologyList.Children.Clear();
         if (document is null)
             return;
-        var legend = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 4, LineSpacing = 4 };
-        legend.Children.Add(new TextBlock
+
+        if (!string.IsNullOrWhiteSpace(document.LocalNlpVersion))
         {
-            Text = "颜色 = 词性", FontSize = 10, Classes = { "analysisMuted" },
-            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0)
-        });
-        foreach ((string label, string upos) in new[]
-                 {
-                     ("名词", "NOUN"), ("动词", "VERB"), ("形容词", "ADJ"), ("副词", "ADV"),
-                     ("代词", "PRON"), ("介词/助词", "ADP"), ("连词", "CCONJ"), ("标点", "PUNCT")
-                 })
-            legend.Children.Add(TagLabel(label, PosClass(upos)));
-        MorphologyList.Children.Add(legend);
+            string scoreHint = document.LocalNlpScore is { } score
+                ? $" · Kiwi 原始分 {score:F2}（非校准概率）"
+                : "";
+            MorphologyList.Children.Add(new Border
+            {
+                Background = App.Brush("ReaderInset"),
+                BorderBrush = App.Brush("ReaderDivider"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(7),
+                Padding = new Thickness(9, 6),
+                Child = new TextBlock
+                {
+                    Text = $"四层词法分析 · 来源：{document.LocalNlpVersion}{scoreHint}",
+                    FontSize = 11,
+                    Classes = { "analysisMuted" },
+                    TextWrapping = TextWrapping.Wrap
+                }
+            });
+        }
+
+        if (document.GrammarPatterns.Length > 0)
+        {
+            MorphologyList.Children.Add(new TextBlock { Text = "语法构式与词汇重组", Classes = { "analysisSection" } });
+            foreach (AnalysisGrammarPattern pattern in document.GrammarPatterns)
+            {
+                var stack = new StackPanel { Spacing = 3 };
+                var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+                head.Children.Add(TagLabel(pattern.Category, "colorIndigo"));
+                head.Children.Add(new TextBlock
+                {
+                    Text = pattern.Pattern,
+                    FontWeight = FontWeight.SemiBold,
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+                stack.Children.Add(head);
+                stack.Children.Add(new TextBlock
+                {
+                    Text = pattern.Description,
+                    FontSize = 11.5,
+                    Classes = { "analysisMuted" },
+                    TextWrapping = TextWrapping.Wrap
+                });
+                var card = BuildCard(stack, pattern.TokenIds.Any(id => selectedTokenIds.Contains(id)));
+                card.PointerPressed += (_, e) =>
+                {
+                    SelectTokens(pattern.TokenIds);
+                    e.Handled = true;
+                };
+                MorphologyList.Children.Add(card);
+            }
+        }
+
+        MorphologyList.Children.Add(new TextBlock { Text = "表面语节 → 词素 → 词汇层", Classes = { "analysisSection" } });
         foreach (AnalysisToken token in document.Tokens)
         {
             var content = new StackPanel { Spacing = 5 };
-            var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+            var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 6 };
             head.Children.Add(new TextBlock
             {
-                Text = token.Surface, FontSize = 16, FontWeight = FontWeight.SemiBold,
+                Text = token.Surface,
+                FontSize = 15,
+                FontWeight = FontWeight.SemiBold,
                 TextWrapping = TextWrapping.Wrap
             });
-            var pos = TagLabel(PosLabel(token.Upos), PosClass(token.Upos));
-            ToolTip.SetTip(pos, token.Upos);
+            string formattedPos = AnalysisPosTags.FormatTokenPos(token, posDisplayMode);
+            var pos = TagLabel(formattedPos, PosClass(token.Upos));
+            ToolTip.SetTip(pos, token.Xpos is { Length: > 0 } ? $"{token.Xpos} / UPOS: {token.Upos}" : token.Upos);
             Grid.SetColumn(pos, 1);
             head.Children.Add(pos);
             content.Children.Add(head);
+
             content.Children.Add(new TextBlock
             {
-                Text = $"原形 {token.Lemma}" + (token.Xpos is { Length: > 0 } xpos ? $" · {xpos}" : ""),
-                FontSize = 11, Classes = { "analysisMuted" }, TextWrapping = TextWrapping.Wrap
+                Text = $"词汇原形 (Lemma)：{token.Lemma}" + (token.Xpos is { Length: > 0 } xpos ? $"  ·  原生标签：{xpos}" : ""),
+                FontSize = 11.5,
+                Classes = { "analysisMuted" },
+                TextWrapping = TextWrapping.Wrap
             });
+
             if (Features(token) is { Length: > 0 } features)
                 content.Children.Add(new TextBlock
                 {
-                    Text = features, FontSize = 11, Classes = { "analysisMuted" }, TextWrapping = TextWrapping.Wrap
+                    Text = features,
+                    FontSize = 11,
+                    Classes = { "analysisMuted" },
+                    TextWrapping = TextWrapping.Wrap
                 });
-            foreach (AnalysisMorpheme morpheme in document.Morphemes.Where(item => item.ParentTokenId == token.Id))
-                content.Children.Add(new TextBlock
+
+            AnalysisMorpheme[] tokenMorphemes = [.. document.Morphemes.Where(item => item.ParentTokenId == token.Id)];
+            if (tokenMorphemes.Length > 0)
+            {
+                var table = new StackPanel { Spacing = 3, Margin = new Thickness(0, 2, 0, 0) };
+                foreach (AnalysisMorpheme morpheme in tokenMorphemes)
                 {
-                    Text = $"{morpheme.Form} · {morpheme.Kind}" +
-                        (morpheme.Meaning is { Length: > 0 } meaning ? $" · {meaning}" : ""),
-                    FontSize = 11, Classes = { "analysisMuted" }, TextWrapping = TextWrapping.Wrap
+                    var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto"), ColumnSpacing = 8 };
+                    row.Children.Add(new TextBlock
+                    {
+                        Text = morpheme.Form,
+                        FontWeight = FontWeight.SemiBold,
+                        FontSize = 12,
+                        Foreground = App.Brush("AnalysisGreen")
+                    });
+                    var tagText = new TextBlock
+                    {
+                        Text = AnalysisPosTags.FormatTag(morpheme.Kind, posDisplayMode),
+                        FontSize = 11.5,
+                        Foreground = App.Brush("AnalysisBlue")
+                    };
+                    Grid.SetColumn(tagText, 1);
+                    row.Children.Add(tagText);
+                    var meaningText = new TextBlock
+                    {
+                        Text = !string.IsNullOrWhiteSpace(morpheme.Meaning)
+                            ? morpheme.Meaning
+                            : AnalysisPosTags.Lookup(morpheme.Kind)?.ChineseName ?? MappingLabel(morpheme.Mapping),
+                        FontSize = 11,
+                        Classes = { "analysisMuted" },
+                        TextTrimming = TextTrimming.CharacterEllipsis
+                    };
+                    Grid.SetColumn(meaningText, 2);
+                    row.Children.Add(meaningText);
+                    if (!string.IsNullOrWhiteSpace(morpheme.LexicalForm))
+                    {
+                        var lexText = new TextBlock
+                        {
+                            Text = morpheme.LexicalForm,
+                            FontSize = 11,
+                            Foreground = App.Brush("ReaderSecondaryInk")
+                        };
+                        Grid.SetColumn(lexText, 3);
+                        row.Children.Add(lexText);
+                    }
+                    table.Children.Add(row);
+                }
+                content.Children.Add(new Border
+                {
+                    Background = App.Brush("ReaderInset"),
+                    BorderBrush = App.Brush("ReaderDivider"),
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(8, 5),
+                    Child = table
                 });
+            }
+
             var card = new Border { Classes = { "analysisCard" }, Child = content };
             if (selectedTokenIds.Contains(token.Id))
                 card.Classes.Add("selected");
@@ -981,9 +1191,11 @@ public sealed partial class AnalysisWindow : Window
         {
             var content = new StackPanel { Spacing = 4 };
             var line = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,*"), ColumnSpacing = 6 };
+            string emptySourceLabel = alignment.Type == AnalysisAlignmentType.PunctuationAdjustment ? "（标点调整）" : "（增译）";
+            string emptyTargetLabel = alignment.Type == AnalysisAlignmentType.PunctuationAdjustment ? "（标点调整）" : "（省译）";
             line.Children.Add(new TextBlock
             {
-                Text = Snippet(alignment.SourceTokenIds) is { Length: > 0 } source ? source : "（增译）",
+                Text = Snippet(alignment.SourceTokenIds) is { Length: > 0 } source ? source : emptySourceLabel,
                 TextWrapping = TextWrapping.Wrap, FontSize = 12
             });
             var arrow = new TextBlock
@@ -994,13 +1206,17 @@ public sealed partial class AnalysisWindow : Window
             line.Children.Add(arrow);
             var target = new TextBlock
             {
-                Text = TargetSnippet(alignment.TargetTokenIds) is { Length: > 0 } text ? text : "（省译）",
+                Text = TargetSnippet(alignment.TargetTokenIds) is { Length: > 0 } text ? text : emptyTargetLabel,
                 TextWrapping = TextWrapping.Wrap, FontSize = 12
             };
             Grid.SetColumn(target, 2);
             line.Children.Add(target);
             content.Children.Add(line);
-            content.Children.Add(TagLabel(AlignmentLabel(alignment.Type), AlignmentKind(alignment.Type)));
+            var badges = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 5, LineSpacing = 3 };
+            badges.Children.Add(TagLabel(AlignmentLabel(alignment.Type), AlignmentKind(alignment.Type)));
+            if (!string.IsNullOrWhiteSpace(alignment.TermLabel))
+                badges.Children.Add(TagLabel("术语 · " + alignment.TermLabel, "colorIndigo"));
+            content.Children.Add(badges);
             if (alignment.Description is { Length: > 0 } description)
                 content.Children.Add(new TextBlock
                 {
@@ -1054,15 +1270,7 @@ public sealed partial class AnalysisWindow : Window
         return snippet.Length <= 80 ? snippet : snippet[..80] + "…";
     }
 
-    private static string AlignmentLabel(string type) => type switch
-    {
-        AnalysisAlignmentType.Explicitation => "显化",
-        AnalysisAlignmentType.Omission => "省译",
-        AnalysisAlignmentType.Addition => "增译",
-        AnalysisAlignmentType.StructuralShift => "结构调整",
-        AnalysisAlignmentType.Uncertain => "不确定",
-        _ => "对应"
-    };
+    private static string AlignmentLabel(string type) => AnalysisPosTags.FormatAlignmentType(type);
 
     private void ToggleLock(string tokenId, string senseId)
     {
@@ -1130,30 +1338,53 @@ public sealed partial class AnalysisWindow : Window
         RenderTree();
     }
 
+    private void SetInspectorHeader(string title, string subtitle, string? badge = null, string? badgeKind = null)
+    {
+        InspectorHeader.Children.Clear();
+        var top = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
+        top.Children.Add(new TextBlock
+        {
+            Text = title,
+            FontSize = 19,
+            FontWeight = FontWeight.SemiBold,
+            TextWrapping = TextWrapping.Wrap
+        });
+        if (!string.IsNullOrWhiteSpace(badge))
+        {
+            var tag = TagLabel(badge, badgeKind ?? "colorGray");
+            Grid.SetColumn(tag, 1);
+            top.Children.Add(tag);
+        }
+        InspectorHeader.Children.Add(top);
+        if (!string.IsNullOrWhiteSpace(subtitle))
+            InspectorHeader.Children.Add(new TextBlock
+            {
+                Text = subtitle,
+                FontSize = 11.5,
+                Classes = { "analysisMuted" },
+                TextWrapping = TextWrapping.Wrap
+            });
+    }
+
     private void RenderInspector()
     {
         Inspector.Children.Clear();
+        InspectorHeader.Children.Clear();
         if (document is null)
         {
-            AddMuted("点击「开始分析」查看分词、词义与词典证据。");
+            SetInspectorHeader("检查器", "点击「开始分析」查看分词、词义与词典证据。");
             return;
         }
         AnalysisToken? selectedTarget = document.TargetTokens.FirstOrDefault(token =>
             selectedTargetTokenIds.Contains(token.Id));
         if (selectedTarget is not null)
         {
-            Inspector.Children.Add(new TextBlock
-            {
-                Text = selectedTarget.Surface, FontSize = 20, FontWeight = FontWeight.SemiBold,
-                TextWrapping = TextWrapping.Wrap
-            });
-            Inspector.Children.Add(new TextBlock
-            {
-                Text = selectedTarget.Upos == "X"
+            SetInspectorHeader(
+                selectedTarget.Surface,
+                selectedTarget.Upos == "X"
                     ? "译文词块"
-                    : $"译文词块 · {selectedTarget.Lemma} · {selectedTarget.Upos}",
-                FontSize = 11, Classes = { "analysisMuted" }, TextWrapping = TextWrapping.Wrap
-            });
+                    : $"译文词块 · 原形 {selectedTarget.Lemma} · {AnalysisPosTags.FormatTag(selectedTarget.Upos, posDisplayMode)}",
+                "译文", "colorBlue");
             AnalysisAlignment[] targetAlignments = [.. document.TranslationAlignments
                 .Where(item => item.TargetTokenIds.Contains(selectedTarget.Id))];
             AddSection("对齐");
@@ -1187,12 +1418,7 @@ public sealed partial class AnalysisWindow : Window
         if (selectedConstituentId is { } constituentId &&
             ActiveConstituents.FirstOrDefault(item => item.Id == constituentId) is { } constituent)
         {
-            Inspector.Children.Add(new TextBlock { Text = constituent.Category, FontSize = 20, FontWeight = FontWeight.SemiBold });
-            Inspector.Children.Add(new TextBlock
-            {
-                Text = constituent.Function, FontSize = 12, Classes = { "analysisMuted" },
-                TextWrapping = TextWrapping.Wrap
-            });
+            SetInspectorHeader(constituent.Category, constituent.Function, "句法成分", "colorIndigo");
             AddSection("包含词块");
             AddCard(new TextBlock { Text = Snippet(constituent.TokenIds), TextWrapping = TextWrapping.Wrap });
             if (constituent.Description is { Length: > 0 } description)
@@ -1208,20 +1434,72 @@ public sealed partial class AnalysisWindow : Window
         AnalysisToken? selected = document.Tokens.FirstOrDefault(token => selectedTokenIds.Contains(token.Id));
         if (selected is null)
         {
-            AddMuted("点击原文词块或句法节点查看证据。");
+            SetInspectorHeader("检查器", "点击原文词块或句法节点查看证据。");
             return;
         }
 
-        Inspector.Children.Add(new TextBlock
+        string posSummary = AnalysisPosTags.FormatTokenPos(selected, posDisplayMode);
+        SetInspectorHeader(
+            selected.Surface,
+            $"原形 {selected.Lemma} · 位置 [{selected.Span.Start}, {selected.Span.End})",
+            posSummary, PosClass(selected.Upos));
+
+        // Bilingual POS tag explanation card (Kiwi / Sejong + UPOS)
+        IReadOnlyList<PosTagInfo> posInfos = AnalysisPosTags.LookupCompound(selected.Xpos);
+        if (posInfos.Count == 0 && AnalysisPosTags.Lookup(selected.Upos) is { } uposInfo)
+            posInfos = [uposInfo];
+        if (posInfos.Count > 0)
         {
-            Text = selected.Surface, FontSize = 20, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap
-        });
-        Inspector.Children.Add(new TextBlock
-        {
-            Text = $"原形 {selected.Lemma} · {PosLabel(selected.Upos)}" +
-                (selected.Xpos is { Length: > 0 } xpos ? $" · {xpos}" : ""),
-            FontSize = 11, Classes = { "analysisMuted" }, TextWrapping = TextWrapping.Wrap
-        });
+            AddSection("词性说明（POS ≠ 实体/术语确认）");
+            foreach (PosTagInfo info in posInfos)
+            {
+                var box = new StackPanel { Spacing = 3 };
+                box.Children.Add(new TextBlock
+                {
+                    Text = $"{info.Tag} · {info.ChineseName}（{info.EnglishName}）",
+                    FontWeight = FontWeight.SemiBold,
+                    FontSize = 12,
+                    TextWrapping = TextWrapping.Wrap
+                });
+                box.Children.Add(new TextBlock
+                {
+                    Text = info.Description,
+                    FontSize = 11.5,
+                    Classes = { "analysisMuted" },
+                    TextWrapping = TextWrapping.Wrap
+                });
+                if (!string.IsNullOrWhiteSpace(info.Examples))
+                    box.Children.Add(new TextBlock
+                    {
+                        Text = "例：" + info.Examples,
+                        FontSize = 11,
+                        Classes = { "analysisMuted" },
+                        TextWrapping = TextWrapping.Wrap
+                    });
+                if (!string.IsNullOrWhiteSpace(info.Caution))
+                    box.Children.Add(new Border
+                    {
+                        Background = App.Brush("AnalysisAmberFill"),
+                        BorderBrush = App.Brush("AnalysisAmber"),
+                        BorderThickness = new Thickness(1),
+                        CornerRadius = new CornerRadius(5),
+                        Padding = new Thickness(7, 4),
+                        Margin = new Thickness(0, 2, 0, 0),
+                        Child = new TextBlock
+                        {
+                            Text = info.Caution,
+                            FontSize = 11,
+                            Foreground = App.Brush("AnalysisAmber"),
+                            TextWrapping = TextWrapping.Wrap
+                        }
+                    });
+                AddCard(box);
+            }
+        }
+
+        // Project Terminology Section (strictly separate from POS!)
+        RenderInspectorTerminology(selected);
+
         if (Features(selected) is { Length: > 0 } features)
         {
             AddSection("词形特征");
@@ -1231,14 +1509,20 @@ public sealed partial class AnalysisWindow : Window
         AnalysisMorpheme[] morphemes = [.. document.Morphemes.Where(item => item.ParentTokenId == selected.Id)];
         if (morphemes.Length > 0)
         {
-            AddSection("词素");
+            AddSection("词素与词汇重组");
             foreach (AnalysisMorpheme morpheme in morphemes)
                 AddCard(new StackPanel
                 {
                     Spacing = 3,
                     Children =
                     {
-                        new TextBlock { Text = $"{morpheme.Form} · {morpheme.Kind}", FontWeight = FontWeight.SemiBold },
+                        new TextBlock
+                        {
+                            Text = $"{morpheme.Form} · {AnalysisPosTags.FormatTag(morpheme.Kind, posDisplayMode)}" +
+                                (string.IsNullOrWhiteSpace(morpheme.LexicalForm) ? "" : $" → {morpheme.LexicalForm}"),
+                            FontWeight = FontWeight.SemiBold,
+                            TextWrapping = TextWrapping.Wrap
+                        },
                         new TextBlock
                         {
                             Text = $"{MappingLabel(morpheme.Mapping)}" +
@@ -1729,6 +2013,94 @@ public sealed partial class AnalysisWindow : Window
         return "colorIndigo";
     }
 
+    private void RenderInspectorTerminology(AnalysisToken selected)
+    {
+        if (document is null || selected.Upos is "PUNCT" or "SYM")
+            return;
+        AddSection("作品术语（防剧透范围）");
+        int maxPage = Math.Max(0, sentencePage - 1);
+        TermConcept? matched = owner.FindTermMatch(selected.Lemma, maxPage)
+            ?? owner.FindTermMatch(selected.Surface, maxPage);
+        if (matched is not null)
+        {
+            var stack = new StackPanel { Spacing = 4 };
+            var pills = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 5, LineSpacing = 3 };
+            string statusColor = matched.Status switch
+            {
+                TermStatus.Locked => "colorIndigo",
+                TermStatus.Accepted => "colorGreen",
+                TermStatus.Rejected => "colorRose",
+                TermStatus.NeedsContext => "colorOrange",
+                _ => "colorAmber"
+            };
+            pills.Children.Add(TagLabel(TermDisplay.StatusLabel(matched.Status), statusColor));
+            pills.Children.Add(TagLabel(TermDisplay.KindLabel(matched.Kind), "colorBlue"));
+            stack.Children.Add(pills);
+            string? preferred = matched.PreferredTranslation(SelectedTargetLanguage.Code());
+            stack.Children.Add(new TextBlock
+            {
+                Text = string.IsNullOrWhiteSpace(preferred)
+                    ? $"{matched.PrimaryForm.Surface}（尚未设定项目译名）"
+                    : $"{matched.PrimaryForm.Surface} → {preferred}",
+                FontWeight = FontWeight.SemiBold,
+                FontSize = 12.5,
+                TextWrapping = TextWrapping.Wrap
+            });
+            stack.Children.Add(new TextBlock
+            {
+                Text = $"Concept ID: {matched.Id}" + (string.IsNullOrWhiteSpace(matched.Definition) ? "" : $" · {matched.Definition}"),
+                FontSize = 11,
+                Classes = { "analysisMuted" },
+                TextWrapping = TextWrapping.Wrap
+            });
+            var openBtn = new Button { Content = "在术语工作台审核 ↗", Classes = { "analysisAction" } };
+            openBtn.Click += (_, e) =>
+            {
+                openTerminology?.Invoke(SelectedLanguage, SelectedTargetLanguage.Code());
+                e.Handled = true;
+            };
+            stack.Children.Add(openBtn);
+            AddCard(stack);
+            return;
+        }
+
+        var actions = new StackPanel { Spacing = 4 };
+        actions.Children.Add(new TextBlock
+        {
+            Text = "当前可见范围内尚未收录此词。",
+            FontSize = 11.5,
+            Classes = { "analysisMuted" }
+        });
+        var addCandidate = new Button { Content = "＋ 加入作品术语候选队列（待审核）", Classes = { "analysisAction" } };
+        addCandidate.Click += (_, e) =>
+        {
+            string lemma = SelectedLanguage == AnalysisLanguage.Korean
+                ? TerminologyScanner.NormalizeKoreanSurface(selected.Lemma)
+                : selected.Lemma;
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            bool isPropn = selected.Upos == "PROPN" || (selected.Xpos?.Contains("NNP", StringComparison.OrdinalIgnoreCase) == true);
+            var concept = new TermConcept(
+                Id: "term-" + Guid.NewGuid().ToString("N")[..8],
+                Kind: isPropn ? TermKind.Person : TermKind.WorldConcept,
+                Status: TermStatus.Candidate,
+                PrimaryForm: new TermForm(SelectedLanguage.Code(), selected.Surface, lemma, selected.Xpos, selected.Upos),
+                Labels: [],
+                Occurrences: [new TermOccurrence(maxPage, sentenceId, document.SourceText, document.TargetText)],
+                Evidence: [new TermEvidence("User", "从语言分析检查器加入待审核候选队列")],
+                Reviews: [],
+                Rule: new GlossaryRule(),
+                Definition: "",
+                CreatedAt: now,
+                UpdatedAt: now);
+            owner.UpsertTerm(concept);
+            StatusText.Text = $"已将「{lemma}」加入术语候选队列（待审核）。";
+            RenderInspector();
+            e.Handled = true;
+        };
+        actions.Children.Add(addCandidate);
+        AddCard(actions);
+    }
+
     private static string AlignmentKind(string type) => type switch
     {
         AnalysisAlignmentType.Equivalent => "colorGreen",
@@ -1736,6 +2108,7 @@ public sealed partial class AnalysisWindow : Window
         AnalysisAlignmentType.Omission => "colorRose",
         AnalysisAlignmentType.Addition => "colorTeal",
         AnalysisAlignmentType.StructuralShift => "colorAmber",
+        AnalysisAlignmentType.PunctuationAdjustment => "colorGray",
         _ => "colorGray"
     };
 

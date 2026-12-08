@@ -140,11 +140,11 @@ public sealed partial class DocumentSession
         }
     }
 
-    public async Task<GitProjectHistory> OpenGitHistoryAsync(string remote, CancellationToken token)
+    public async Task<GitProjectHistory> OpenGitHistoryAsync(string remote, CancellationToken token, bool refreshRemote = true)
     {
         var (local, _, _) = CaptureGitState();
         GitProjectHeader header = await ReadGitHeader(token).ConfigureAwait(false);
-        return await GitProjectHistory.OpenAsync(remote, local, header, token).ConfigureAwait(false);
+        return await GitProjectHistory.OpenAsync(remote, local, header, token, refreshRemote).ConfigureAwait(false);
     }
 
     internal void ApplyGitImport(Dictionary<string, byte[]> files, GitProjectHeader header, GitSyncLink link)

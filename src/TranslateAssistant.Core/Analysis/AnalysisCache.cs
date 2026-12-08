@@ -84,10 +84,13 @@ public sealed class AnalysisCache
         string locks = request.LockedSenses is null ? "" : string.Join('\u001e',
             request.LockedSenses.OrderBy(pair => pair.Key, StringComparer.Ordinal)
                 .Select(pair => pair.Key + "\u001f" + pair.Value));
+        string terms = request.ProjectTerms is not { Count: > 0 } ? "" : string.Join('\u001e',
+            request.ProjectTerms.OrderBy(item => item.ConceptId, StringComparer.Ordinal)
+                .Select(item => $"{item.ConceptId}\u001f{item.SourceForm}\u001f{item.PreferredTranslation}\u001f{item.IsLocked}"));
         string material = string.Join('\u001e',
-            "ila-p1", modelName, promptVersion, dictionaryVersion, localNlpVersion ?? "none",
+            "ila-v2", modelName, promptVersion, dictionaryVersion, localNlpVersion ?? "none",
             request.Language.Code(), request.TargetLanguage,
-            request.SourceText, request.TargetText ?? "", locks, context);
+            request.SourceText, request.TargetText ?? "", locks, terms, context);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(material)));
     }
 }

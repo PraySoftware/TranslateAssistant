@@ -12,7 +12,6 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
-using Avalonia.VisualTree;
 using TranslateAssistant.Core.Assistant;
 using TranslateAssistant.Core.Projects;
 
@@ -30,10 +29,13 @@ public sealed partial class PiAgentWindow : Window
     private readonly Action<AgentProjectSnapshot, IReadOnlyList<AgentProjectEdit>> apply = null!;
     private readonly ConcurrentQueue<(CancellationTokenSource Job, AgentActivity Activity)> incoming = new();
     private readonly List<ProposalChoice> choices = [];
+    private readonly DispatcherTimer elapsedTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private AssistantConversation conversation = null!;
     private CancellationTokenSource? request;
+    private Stopwatch? activeClock;
     private AgentProjectSnapshot? baseline;
     private TurnCard? currentTurn;
+    private string reviewFilter = "all";
     private bool closed;
     private bool scrollQueued;
     private int drainPosted;
@@ -52,12 +54,19 @@ public sealed partial class PiAgentWindow : Window
         this.conversationChanged = conversationChanged;
         this.apply = apply;
         Title = $"Pi Agent · {owner.State.OriginalName}";
+        elapsedTimer.Tick += (_, _) =>
+        {
+            if (activeClock is { } clock && request is not null)
+                LiveTimer.Text = $"{(int)clock.Elapsed.TotalSeconds}s";
+        };
         foreach (AssistantTurn saved in conversation.Turns)
         {
             var turn = AddTurn(saved.Question, saved.Attachments);
-            turn.Answer.Children.Add(RenderAnswer(saved.Reply.Answer));
+            turn.SetFinalAnswer(saved.Reply.Answer);
+            turn.SetStatus("历史记录", Muted);
         }
         InitializeRunControls();
+        ScopePicker.SelectionChanged += (_, _) => UpdateComposer();
         Draft.TextChanged += (_, _) => UpdateComposer();
         AddHandler(KeyDownEvent, SendShortcut, RoutingStrategies.Tunnel);
         Activated += (_, _) => UpdateComposer();
@@ -76,6 +85,21 @@ public sealed partial class PiAgentWindow : Window
             return;
         Draft.Text = prompt;
         Draft.CaretIndex = prompt.Length;
+        Draft.Focus();
+    }
+
+    private void NewThreadClicked(object? sender, RoutedEventArgs e)
+    {
+        if (request is not null || choices.Count > 0)
+            return;
+        conversation = AssistantConversation.Start("", AssistantTask.Agent, "", "", "",
+            conversation.TargetLanguage, "Pi Agent", []);
+        ConversationTurns.Children.Clear();
+        currentTurn = null;
+        attachments.Clear();
+        attachmentNotice = null;
+        RenderAttachments();
+        UpdateComposer();
         Draft.Focus();
     }
 
@@ -112,6 +136,7 @@ public sealed partial class PiAgentWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         closed = true;
+        elapsedTimer.Stop();
         request?.Cancel();
         base.OnClosed(e);
     }
@@ -122,8 +147,13 @@ public sealed partial class PiAgentWindow : Window
             return;
         bool busy = request is not null;
         bool missingKey = string.IsNullOrWhiteSpace(apiKey());
-        string scope = $"第 {owner.State.CurrentPage + 1} 页 / 共 {owner.Document.PageCount} 页";
-        ProjectContext.Text = $"{owner.State.OriginalName}  ·  {scope}";
+        string pageInfo = $"第 {owner.State.CurrentPage + 1} 页 / 共 {owner.Document.PageCount} 页";
+        ProjectContext.Text = $"{owner.State.OriginalName}  ·  {pageInfo}";
+        string accessText = AccessPicker.SelectedItem as string ?? "审核后修改";
+        string scopeText = AccessPicker.SelectedIndex == (int)AgentAccess.Conversation
+            ? "不读取工程" : ScopePicker.SelectedItem as string ?? "当前页";
+        ScopeBadge.Text = $"{scopeText} · {accessText}";
+        NewThreadButton.IsEnabled = !busy && choices.Count == 0 && ConversationTurns.Children.Count > 0;
         RunControls.IsEnabled = !busy && !addingAttachments;
         ScopePicker.IsEnabled = AccessPicker.SelectedIndex != (int)AgentAccess.Conversation;
         bool imageConflict = ModelPicker.SelectedIndex == 1 && attachments.Any(item => item.Data is not null);
@@ -132,6 +162,7 @@ public sealed partial class PiAgentWindow : Window
         AttachmentChips.IsEnabled = !busy && !addingAttachments;
         SendHint.Text = Mac ? "⌘+Enter 发送" : "Ctrl+Enter 发送";
         SendHint.IsVisible = !busy;
+        LiveTimer.IsVisible = busy;
         Welcome.IsVisible = ConversationTurns.Children.Count == 0;
         ConversationTurns.IsVisible = !Welcome.IsVisible;
         Draft.IsEnabled = !busy;
@@ -142,7 +173,7 @@ public sealed partial class PiAgentWindow : Window
         StopButton.Content = StopButton.IsEnabled ? "停止" : "正在停止…";
         ComposerNotice.IsVisible = !busy && (missingKey || choices.Count > 0);
         ConfigureButton.IsVisible = missingKey && choices.Count == 0;
-        ComposerMessage.Text = choices.Count > 0 ? "本轮有待确认的修改，处理后可继续对话。" :
+        ComposerMessage.Text = choices.Count > 0 ? "本轮有待确认的修改，请在右侧审核面板应用或放弃后继续对话。" :
             "填写 DeepSeek API 密钥后即可发送任务。";
     }
 
@@ -158,10 +189,12 @@ public sealed partial class PiAgentWindow : Window
         AgentAttachment[] inputs = [.. attachments];
         string[] filenames = inputs.Select(item => item.Name).ToArray();
         var turn = currentTurn = AddTurn(prompt, filenames);
-        var clock = Stopwatch.StartNew();
+        var clock = activeClock = Stopwatch.StartNew();
+        LiveTimer.Text = "0s";
+        elapsedTimer.Start();
         Draft.Text = "";
         UpdateComposer();
-        turn.SetStatus("读取工程大纲…", Muted);
+        turn.SetStatus("读取工程快照…", Muted);
         QueueScroll();
         try
         {
@@ -170,7 +203,7 @@ public sealed partial class PiAgentWindow : Window
             job.Token.ThrowIfCancellationRequested();
             if (closed)
                 return;
-            turn.SetStatus($"第 {snapshot.CurrentPage} 页 · 等待回复", Muted);
+            turn.SetStatus(options.Access == AgentAccess.Conversation ? "等待回复…" : $"第 {snapshot.CurrentPage} 页 · 思考与调用工具…", Muted);
             var reply = await agent.AskAsync(snapshot, conversation, prompt, key, options, inputs, activity => Enqueue(job, activity), job.Token);
             DrainActivities();
             if (closed)
@@ -190,15 +223,14 @@ public sealed partial class PiAgentWindow : Window
             attachmentNotice = null;
             RenderAttachments();
             turn.Finish(clock.Elapsed);
-            turn.Answer.Children.Clear();
-            turn.Answer.Children.Add(RenderAnswer(reply.Answer));
+            turn.SetFinalAnswer(reply.Answer);
             if (reply.Edits.Count > 0)
             {
-                turn.SetStatus($"待确认 {reply.Edits.Count} 项", Accent);
+                turn.SetStatus($"待确认 {reply.Edits.Count} 项修改 · {Math.Max(1, (int)clock.Elapsed.TotalSeconds)}s", Accent);
                 ShowReview(snapshot, reply.Edits);
             }
             else
-                turn.SetStatus("已完成", Success);
+                turn.SetStatus($"已完成 · {Math.Max(1, (int)clock.Elapsed.TotalSeconds)}s", Success);
             conversationChanged();
             if (NearBottom)
                 QueueScroll();
@@ -215,6 +247,8 @@ public sealed partial class PiAgentWindow : Window
         }
         finally
         {
+            elapsedTimer.Stop();
+            activeClock = null;
             request = null;
             if (!closed)
             {
@@ -231,7 +265,17 @@ public sealed partial class PiAgentWindow : Window
         turn.Finish(elapsed, interrupted: true);
         turn.SetStatus(status, error is null ? Muted : Error);
         if (error is not null)
-            turn.Answer.Children.Add(new TextBlock { Text = error, TextWrapping = TextWrapping.Wrap, Foreground = Error });
+        {
+            turn.Answer.Children.Add(new Border
+            {
+                Background = App.Brush("ReaderErrorFill"),
+                BorderBrush = Error,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(10, 8),
+                Child = new SelectableTextBlock { Text = error, TextWrapping = TextWrapping.Wrap, Foreground = Error, FontSize = 12 }
+            });
+        }
         Draft.Text = prompt;
         Draft.CaretIndex = prompt.Length;
         if (NearBottom)
@@ -265,7 +309,7 @@ public sealed partial class PiAgentWindow : Window
         }
     }
 
-    private bool NearBottom => ConversationScroll.Extent.Height - ConversationScroll.Viewport.Height - ConversationScroll.Offset.Y < 80;
+    private bool NearBottom => ConversationScroll.Extent.Height - ConversationScroll.Viewport.Height - ConversationScroll.Offset.Y < 96;
 
     private void QueueScroll()
     {
@@ -282,16 +326,25 @@ public sealed partial class PiAgentWindow : Window
 
     private TurnCard AddTurn(string prompt, IReadOnlyList<string>? filenames = null)
     {
-        var turn = new TurnCard(this, filenames is { Count: > 0 }
-            ? prompt + "\n附件 · " + string.Join("、", filenames) : prompt);
+        var turn = new TurnCard(this, prompt, filenames);
         ConversationTurns.Children.Add(turn.Root);
         return turn;
+    }
+
+    private void SetReviewDrawerVisible(bool visible)
+    {
+        ReviewPanel.IsVisible = visible;
+        ReviewSplitter.IsVisible = visible;
+        WorkspaceGrid.ColumnDefinitions[1].Width = visible ? new GridLength(4) : new GridLength(0);
+        WorkspaceGrid.ColumnDefinitions[2].Width = visible ? new GridLength(368) : new GridLength(0);
     }
 
     private void ShowReview(AgentProjectSnapshot snapshot, IReadOnlyList<AgentProjectEdit> edits)
     {
         baseline = snapshot;
         choices.Clear();
+        reviewFilter = "all";
+        UpdateFilterButtons();
         Proposals.Children.Clear();
         var byId = snapshot.Sentences.ToDictionary(entry => entry.Id, StringComparer.Ordinal);
         foreach (AgentProjectEdit edit in edits)
@@ -303,63 +356,123 @@ public sealed partial class PiAgentWindow : Window
                 "translation" => ("译文", entry?.Translation),
                 _ => ("标签", entry is { Tags.Count: > 0 } ? string.Join("、", entry.Tags) : null)
             };
-            var check = new CheckBox { IsChecked = true, Content = entry is null ? kind : $"第 {entry.Page} 页 · {kind}",
-                FontWeight = FontWeight.SemiBold, Padding = new Thickness(3, 1), MinHeight = 27 };
+            var check = new CheckBox
+            {
+                IsChecked = true,
+                Content = entry is null ? kind : $"第 {entry.Page} 页 · {kind}",
+                FontWeight = FontWeight.SemiBold,
+                Padding = new Thickness(4, 1),
+                MinHeight = 26
+            };
             AutomationProperties.SetName(check, entry is null ? kind : $"{check.Content} · {entry.Original}");
-            var body = new StackPanel { Spacing = 5, Children = { check } };
+            var kindPill = new Border
+            {
+                Background = edit.Kind == "original" ? App.Brush("AnalysisOrangeFill")
+                    : edit.Kind == "translation" ? App.Brush("AnalysisBlueFill")
+                    : App.Brush("ReaderSelected"),
+                CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(6, 2),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock
+                {
+                    Text = kind,
+                    FontSize = 10,
+                    FontWeight = FontWeight.SemiBold,
+                    Foreground = edit.Kind == "original" ? App.Brush("AnalysisOrange")
+                        : edit.Kind == "translation" ? App.Brush("AnalysisBlue")
+                        : Accent
+                }
+            };
+            var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 6, Children = { check, kindPill } };
+            Grid.SetColumn(kindPill, 1);
+            var body = new StackPanel { Spacing = 6, Children = { header } };
             if (entry is not null && edit.Kind != "original")
-                body.Children.Add(new TextBlock { Text = entry.Original, TextWrapping = TextWrapping.Wrap, MaxLines = 3,
-                    TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Muted });
+            {
+                body.Children.Add(new TextBlock
+                {
+                    Text = entry.Original,
+                    TextWrapping = TextWrapping.Wrap,
+                    MaxLines = 3,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    Foreground = Muted,
+                    FontSize = 12
+                });
+            }
             if (!string.IsNullOrWhiteSpace(before))
-                body.Children.Add(ReviewValue("当前", before, proposed: false));
-            body.Children.Add(ReviewValue(edit.Kind == "tag" ? "新增" : "建议", edit.Text, proposed: true));
-            choices.Add(new(edit, check));
+                body.Children.Add(DiffBlock("− 当前", before, added: false));
+            body.Children.Add(DiffBlock(edit.Kind == "tag" ? "+ 新增标签" : "+ 建议修改", edit.Text, added: true));
+            var card = new Border { Classes = { "piProposal" }, Child = body };
+            choices.Add(new(edit, check, card));
             check.IsCheckedChanged += (_, _) =>
             {
                 ApplyError.IsVisible = false;
                 UpdateReviewSelection();
             };
-            Proposals.Children.Add(new Border { Classes = { "piProposal" }, Child = body });
+            Proposals.Children.Add(card);
         }
         ApplyError.IsVisible = false;
-        ReviewPanel.IsVisible = choices.Count > 0;
-        ReviewToggle.IsVisible = ReviewPanel.IsVisible;
+        SetReviewDrawerVisible(choices.Count > 0);
+        ReviewToggle.IsVisible = choices.Count > 0;
         ReviewToggleText.Text = $"待确认 {choices.Count}";
         UpdateReviewSelection();
     }
 
-    private Border ReviewValue(string label, string value, bool proposed)
+    private void ReviewFilterClicked(object? sender, RoutedEventArgs e)
     {
-        var labelBlock = new TextBlock { Text = label, FontSize = 11, FontWeight = FontWeight.SemiBold,
-            Foreground = proposed ? Accent : Muted };
+        if (sender is not Button { Tag: string filter })
+            return;
+        reviewFilter = filter;
+        UpdateFilterButtons();
+        foreach (ProposalChoice choice in choices)
+            choice.Card.IsVisible = reviewFilter == "all" || choice.Edit.Kind == reviewFilter;
+    }
+
+    private void UpdateFilterButtons()
+    {
+        FilterAll.Classes.Set("active", reviewFilter == "all");
+        FilterOriginal.Classes.Set("active", reviewFilter == "original");
+        FilterTranslation.Classes.Set("active", reviewFilter == "translation");
+        FilterTag.Classes.Set("active", reviewFilter == "tag");
+    }
+
+    private Border DiffBlock(string label, string value, bool added)
+    {
+        IBrush fg = added ? Success : Error;
+        IBrush bg = added ? App.Brush("ReaderSuccessFill") : App.Brush("ReaderErrorFill");
+        var labelBlock = new TextBlock { Text = label, FontSize = 10, FontWeight = FontWeight.SemiBold, Foreground = fg };
         return new Border
         {
-            Background = proposed ? App.Brush("ReaderSelected") : App.Brush("ReaderInset"),
-            CornerRadius = new CornerRadius(5), Padding = new Thickness(7, 5),
-            Child = new StackPanel { Spacing = 3, Children =
+            Background = bg,
+            BorderBrush = fg,
+            BorderThickness = new Thickness(2, 0, 0, 0),
+            CornerRadius = new CornerRadius(5),
+            Padding = new Thickness(8, 5),
+            Child = new StackPanel
             {
-                labelBlock, new SelectableTextBlock { Text = value, FontSize = 13, TextWrapping = TextWrapping.Wrap }
-            } }
+                Spacing = 2,
+                Children = { labelBlock, new SelectableTextBlock { Text = value, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, LineHeight = 19 } }
+            }
         };
     }
 
     private void ToggleReviewClicked(object? sender, RoutedEventArgs e)
     {
         if (choices.Count > 0)
-            ReviewPanel.IsVisible = !ReviewPanel.IsVisible;
+            SetReviewDrawerVisible(!ReviewPanel.IsVisible);
     }
 
     private void SelectAllClicked(object? sender, RoutedEventArgs e)
     {
-        bool select = choices.Any(choice => choice.Select.IsChecked != true);
-        foreach (ProposalChoice choice in choices)
+        var visible = choices.Where(choice => choice.Card.IsVisible).ToArray();
+        bool select = visible.Any(choice => choice.Select.IsChecked != true);
+        foreach (ProposalChoice choice in visible)
             choice.Select.IsChecked = select;
     }
 
     private void UpdateReviewSelection()
     {
         int count = choices.Count(choice => choice.Select.IsChecked == true);
-        SelectionSummary.Text = $"已选 {count} / {choices.Count} 项";
+        SelectionSummary.Text = $"{count} / {choices.Count}";
         SelectAllButton.Content = count == choices.Count ? "取消全选" : "全选";
         ApplyButton.Content = count > 0 ? $"应用所选 {count} 项" : "应用所选";
         ApplyButton.IsEnabled = count > 0;
@@ -392,9 +505,25 @@ public sealed partial class PiAgentWindow : Window
         choices.Clear();
         baseline = null;
         Proposals.Children.Clear();
-        ReviewPanel.IsVisible = ReviewToggle.IsVisible = false;
+        SetReviewDrawerVisible(false);
+        ReviewToggle.IsVisible = false;
         UpdateComposer();
         Draft.Focus();
+    }
+
+    private async Task CopyReplyAsync(string text, Button button)
+    {
+        if (Clipboard is not { } clipboard || string.IsNullOrEmpty(text))
+            return;
+        try
+        {
+            await clipboard.SetTextAsync(text);
+            button.Content = "已复制";
+            await Task.Delay(1400);
+            if (!closed)
+                button.Content = "复制";
+        }
+        catch { }
     }
 
     private IBrush Muted => App.Brush("ReaderMuted");
@@ -402,28 +531,94 @@ public sealed partial class PiAgentWindow : Window
     private IBrush Success => App.Brush("ReaderSuccess");
     private IBrush Error => App.Brush("ReaderError");
 
-    private sealed record ProposalChoice(AgentProjectEdit Edit, CheckBox Select);
+    private sealed record ProposalChoice(AgentProjectEdit Edit, CheckBox Select, Border Card);
 
     private static readonly Regex InlineFormat = new(@"\*\*([^*\r\n]+)\*\*|`([^`\r\n]+)`", RegexOptions.CultureInvariant);
+    private static readonly Regex NumberedList = new(@"^(\d+)\.\s+(.*)$", RegexOptions.CultureInvariant);
 
     private static Control RenderAnswer(string value)
     {
-        var answer = new StackPanel { Spacing = 5 };
+        var answer = new StackPanel { Spacing = 6 };
         var paragraph = new List<string>();
+        var codeBlock = new List<string>();
+        bool inCode = false;
+
         foreach (string line in value.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').Append(""))
         {
+            if (line.TrimStart().StartsWith("```", StringComparison.Ordinal))
+            {
+                FlushParagraph();
+                if (!inCode)
+                {
+                    inCode = true;
+                    codeBlock.Clear();
+                }
+                else
+                {
+                    inCode = false;
+                    answer.Children.Add(new Border
+                    {
+                        Background = App.Brush("ReaderInset"),
+                        BorderBrush = App.Brush("ReaderDivider"),
+                        BorderThickness = new Thickness(1),
+                        CornerRadius = new CornerRadius(8),
+                        Padding = new Thickness(11, 8),
+                        Child = new SelectableTextBlock
+                        {
+                            Text = string.Join("\n", codeBlock),
+                            FontFamily = new FontFamily("monospace, $Default"),
+                            FontSize = 12,
+                            TextWrapping = TextWrapping.Wrap,
+                            LineHeight = 19
+                        }
+                    });
+                    codeBlock.Clear();
+                }
+                continue;
+            }
+            if (inCode)
+            {
+                codeBlock.Add(line);
+                continue;
+            }
             if (line.StartsWith("### ", StringComparison.Ordinal) || line.StartsWith("## ", StringComparison.Ordinal) ||
                 line.StartsWith("# ", StringComparison.Ordinal))
             {
                 FlushParagraph();
                 answer.Children.Add(FormattedLine(line.TrimStart('#').TrimStart(), heading: true));
             }
+            else if (line.StartsWith("> ", StringComparison.Ordinal))
+            {
+                FlushParagraph();
+                answer.Children.Add(new Border
+                {
+                    BorderBrush = App.Brush("ReaderAccent"),
+                    BorderThickness = new Thickness(3, 0, 0, 0),
+                    Padding = new Thickness(10, 2, 0, 2),
+                    Child = FormattedLine(line[2..])
+                });
+            }
             else if (line.StartsWith("- ", StringComparison.Ordinal) || line.StartsWith("* ", StringComparison.Ordinal))
             {
                 FlushParagraph();
                 var detail = FormattedLine(line[2..]);
-                var list = new Grid { ColumnDefinitions = new ColumnDefinitions("15,*"),
-                    Children = { new TextBlock { Text = "•", VerticalAlignment = VerticalAlignment.Top }, detail } };
+                var list = new Grid
+                {
+                    ColumnDefinitions = new ColumnDefinitions("16,*"),
+                    Children = { new TextBlock { Text = "•", Foreground = App.Brush("ReaderMuted"), VerticalAlignment = VerticalAlignment.Top }, detail }
+                };
+                Grid.SetColumn(detail, 1);
+                answer.Children.Add(list);
+            }
+            else if (NumberedList.Match(line) is { Success: true } numbered)
+            {
+                FlushParagraph();
+                var detail = FormattedLine(numbered.Groups[2].Value);
+                var list = new Grid
+                {
+                    ColumnDefinitions = new ColumnDefinitions("22,*"),
+                    Children = { new TextBlock { Text = numbered.Groups[1].Value + ".", Foreground = App.Brush("ReaderMuted"), VerticalAlignment = VerticalAlignment.Top }, detail }
+                };
                 Grid.SetColumn(detail, 1);
                 answer.Children.Add(list);
             }
@@ -444,8 +639,13 @@ public sealed partial class PiAgentWindow : Window
 
         static SelectableTextBlock FormattedLine(string text, bool heading = false)
         {
-            var block = new SelectableTextBlock { TextWrapping = TextWrapping.Wrap, FontSize = heading ? 15 : 13,
-                FontWeight = heading ? FontWeight.SemiBold : FontWeight.Normal, LineHeight = 21 };
+            var block = new SelectableTextBlock
+            {
+                TextWrapping = TextWrapping.Wrap,
+                FontSize = heading ? 15 : 13.5,
+                FontWeight = heading ? FontWeight.SemiBold : FontWeight.Normal,
+                LineHeight = heading ? 22 : 21.5
+            };
             var inlines = new InlineCollection();
             int previous = 0;
             foreach (Match match in InlineFormat.Matches(text))
@@ -455,7 +655,7 @@ public sealed partial class PiAgentWindow : Window
                 if (match.Groups[1].Success)
                     inlines.Add(new Run(match.Groups[1].Value) { FontWeight = FontWeight.SemiBold });
                 else
-                    inlines.Add(new Run(match.Groups[2].Value) { FontFamily = new FontFamily("monospace") });
+                    inlines.Add(new Run(match.Groups[2].Value) { FontFamily = new FontFamily("monospace, $Default"), Foreground = App.Brush("ReaderAccent") });
                 previous = match.Index + match.Length;
             }
             if (previous < text.Length)
@@ -469,49 +669,138 @@ public sealed partial class PiAgentWindow : Window
     {
         private readonly PiAgentWindow window;
         private readonly TextBlock status = new() { FontSize = 11, VerticalAlignment = VerticalAlignment.Center, IsVisible = false };
-        private readonly StackPanel steps = new() { Spacing = 3 };
+        private readonly Button copyButton = new() { Content = "复制", Classes = { "quiet" }, FontSize = 11, Padding = new Thickness(7, 2), IsVisible = false };
+        private readonly StackPanel steps = new() { Spacing = 4 };
+        private readonly Border thinkingCard;
+        private readonly Button thinkingToggle;
+        private readonly TextBlock thinkingTitle = new() { Text = "思考过程", FontSize = 11.5, Foreground = App.Brush("ReaderMuted"), VerticalAlignment = VerticalAlignment.Center };
+        private readonly TextBlock thinkingArrow = new() { Text = "⌄", FontSize = 12, Foreground = App.Brush("ReaderMuted"), VerticalAlignment = VerticalAlignment.Center };
+        private readonly ScrollViewer thinkingBody;
+        private readonly SelectableTextBlock thinkingText = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = App.Brush("ReaderMuted"), LineHeight = 18 };
+        private readonly StringBuilder thinkingBuffer = new();
         private readonly Border activity;
         private readonly Button activityToggle;
         private readonly TextBlock activityTitle = new() { FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
-        private readonly TextBlock activityArrow = new() { Text = "⌃", FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
+        private readonly TextBlock activityArrow = new() { Text = "⌃", FontSize = 12, Foreground = App.Brush("ReaderMuted"), VerticalAlignment = VerticalAlignment.Center };
         private readonly ScrollViewer activityBody;
-        private readonly Dictionary<string, TextBlock> toolStates = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, (TextBlock State, TextBlock Detail, Stopwatch Clock)> toolStates = new(StringComparer.Ordinal);
         private readonly HashSet<string> finished = new(StringComparer.Ordinal);
         private readonly StringBuilder text = new();
-        private readonly SelectableTextBlock live = new() { TextWrapping = TextWrapping.Wrap, LineHeight = 21, IsVisible = false };
+        private readonly SelectableTextBlock live = new() { TextWrapping = TextWrapping.Wrap, FontSize = 13.5, LineHeight = 21.5, IsVisible = false };
+        private string? finalAnswerText;
 
-        public TurnCard(PiAgentWindow window, string prompt)
+        public TurnCard(PiAgentWindow window, string prompt, IReadOnlyList<string>? filenames)
         {
             this.window = window;
+            var promptStack = new StackPanel { Spacing = 6 };
+            promptStack.Children.Add(new SelectableTextBlock { Text = prompt, TextWrapping = TextWrapping.Wrap, LineHeight = 21 });
+            if (filenames is { Count: > 0 })
+            {
+                var chips = new WrapPanel();
+                foreach (string name in filenames)
+                {
+                    chips.Children.Add(new Border
+                    {
+                        Background = App.Brush("ReaderSurface"),
+                        BorderBrush = App.Brush("ReaderDivider"),
+                        BorderThickness = new Thickness(1),
+                        CornerRadius = new CornerRadius(6),
+                        Padding = new Thickness(6, 2),
+                        Margin = new Thickness(0, 0, 5, 3),
+                        Child = new TextBlock { Text = "📎 " + name, FontSize = 11, Foreground = App.Brush("ReaderMuted") }
+                    });
+                }
+                promptStack.Children.Add(chips);
+            }
             var bubble = new Border
             {
-                Background = App.Brush("ReaderSelected"), CornerRadius = new CornerRadius(11),
-                Padding = new Thickness(12, 9), HorizontalAlignment = HorizontalAlignment.Right, MaxWidth = 480,
-                Child = new SelectableTextBlock { Text = prompt, TextWrapping = TextWrapping.Wrap, LineHeight = 20 }
+                Background = App.Brush("ReaderSelected"),
+                BorderBrush = App.Brush("ReaderDivider"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(14, 14, 4, 14),
+                Padding = new Thickness(14, 10),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                MaxWidth = 560,
+                Child = promptStack
             };
-            var assistant = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9, Children =
+
+            copyButton.Click += async (_, _) =>
             {
-                new TextBlock { Text = "Pi Agent", FontSize = 13, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center },
-                status
-            } };
-            var toggleContent = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8,
-                Children = { activityTitle, activityArrow } };
+                if (finalAnswerText is { Length: > 0 } content)
+                    await window.CopyReplyAsync(content, copyButton);
+            };
+            var headerLeft = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 8,
+                Children =
+                {
+                    new TextBlock { Text = "Pi Agent", FontSize = 13, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center },
+                    status
+                }
+            };
+            var assistantHeader = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8, Children = { headerLeft, copyButton } };
+            Grid.SetColumn(copyButton, 1);
+
+            var thinkingHeader = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8, Children = { thinkingTitle, thinkingArrow } };
+            Grid.SetColumn(thinkingArrow, 1);
+            thinkingToggle = new Button
+            {
+                Content = thinkingHeader,
+                Classes = { "quiet" },
+                Padding = new Thickness(10, 6),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch
+            };
+            thinkingBody = new ScrollViewer
+            {
+                MaxHeight = 140,
+                IsVisible = false,
+                HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+                Padding = new Thickness(10, 0, 10, 8),
+                Content = thinkingText
+            };
+            thinkingCard = new Border
+            {
+                IsVisible = false,
+                CornerRadius = new CornerRadius(9),
+                ClipToBounds = true,
+                BorderThickness = new Thickness(1),
+                BorderBrush = App.Brush("ReaderDivider"),
+                Background = App.Brush("ReaderInset"),
+                Child = new StackPanel { Children = { thinkingToggle, thinkingBody } }
+            };
+            thinkingToggle.Click += (_, _) =>
+            {
+                thinkingBody.IsVisible = !thinkingBody.IsVisible;
+                thinkingArrow.Text = thinkingBody.IsVisible ? "⌃" : "⌄";
+            };
+
+            var toggleContent = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8, Children = { activityTitle, activityArrow } };
             Grid.SetColumn(activityArrow, 1);
             activityToggle = new Button
             {
-                Content = toggleContent, Classes = { "quiet" }, Padding = new Thickness(10, 7),
-                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch
+                Content = toggleContent,
+                Classes = { "quiet" },
+                Padding = new Thickness(10, 7),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch
             };
             activityBody = new ScrollViewer
             {
-                MaxHeight = 142, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
-                Padding = new Thickness(10, 0, 10, 7), Content = steps
+                MaxHeight = 180,
+                HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+                Padding = new Thickness(10, 0, 10, 8),
+                Content = steps
             };
             activity = new Border
             {
-                IsVisible = false, CornerRadius = new CornerRadius(7), ClipToBounds = true,
-                BorderThickness = new Thickness(1), BorderBrush = App.Brush("ReaderDivider"),
-                Background = App.Brush("ReaderInset"),
+                IsVisible = false,
+                CornerRadius = new CornerRadius(10),
+                ClipToBounds = true,
+                BorderThickness = new Thickness(1),
+                BorderBrush = App.Brush("ReaderDivider"),
+                Background = App.Brush("ReaderSurface"),
                 Child = new StackPanel { Children = { activityToggle, activityBody } }
             };
             activityToggle.Click += (_, _) =>
@@ -520,13 +809,14 @@ public sealed partial class PiAgentWindow : Window
                 activityArrow.Text = activityBody.IsVisible ? "⌃" : "⌄";
                 UpdateActivityAutomation();
             };
+
             Answer.Children.Add(live);
-            var reply = new StackPanel { Spacing = 7, Children = { assistant, activity, Answer } };
-            Root = new StackPanel { Spacing = 10, Children = { bubble, reply } };
+            var reply = new StackPanel { Spacing = 8, Children = { assistantHeader, thinkingCard, activity, Answer } };
+            Root = new StackPanel { Spacing = 12, Children = { bubble, reply } };
         }
 
         public StackPanel Root { get; }
-        public StackPanel Answer { get; } = new() { Spacing = 5 };
+        public StackPanel Answer { get; } = new() { Spacing = 6 };
 
         public void SetStatus(string value, IBrush brush)
         {
@@ -535,38 +825,82 @@ public sealed partial class PiAgentWindow : Window
             status.Text = value;
         }
 
+        public void SetFinalAnswer(string answer)
+        {
+            finalAnswerText = answer;
+            copyButton.IsVisible = !string.IsNullOrWhiteSpace(answer);
+            Answer.Children.Clear();
+            Answer.Children.Add(RenderAnswer(answer));
+        }
+
         public void Accept(AgentActivity update)
         {
             switch (update.Kind)
             {
                 case AgentActivityKind.ReplyStarted:
                     text.Clear();
-                    SetStatus("正在回复…", window.Muted);
+                    SetStatus("正在生成回复…", window.Muted);
+                    break;
+                case AgentActivityKind.ThinkingDelta:
+                    thinkingBuffer.Append(update.Text);
+                    thinkingCard.IsVisible = true;
+                    thinkingTitle.Text = $"思考过程 · {thinkingBuffer.Length} 字";
+                    SetStatus("正在思考…", window.Muted);
                     break;
                 case AgentActivityKind.ReplyDelta:
                     text.Append(update.Text);
                     break;
                 case AgentActivityKind.ToolStarted when update.ToolId is { } id && !toolStates.ContainsKey(id):
-                    var toolStatus = new TextBlock { Text = "进行中", Foreground = window.Accent, FontSize = 11,
-                        VerticalAlignment = VerticalAlignment.Center };
-                    string tool = ToolLabel(update.Tool, update.Page);
-                    var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8,
-                        Margin = new Thickness(0, 1), Children =
+                    var toolStatus = new TextBlock { Text = "运行中", Foreground = window.Accent, FontSize = 11, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+                    string toolLabel = ToolLabel(update.Tool, update.Page);
+                    var detailText = new TextBlock
+                    {
+                        Text = update.Detail ?? "",
+                        Foreground = window.Muted,
+                        FontSize = 11,
+                        TextTrimming = TextTrimming.CharacterEllipsis,
+                        IsVisible = !string.IsNullOrWhiteSpace(update.Detail)
+                    };
+                    var leftStack = new StackPanel
+                    {
+                        Spacing = 1,
+                        Children =
                         {
-                            new TextBlock { Text = tool, TextWrapping = TextWrapping.Wrap, FontSize = 12 },
-                            toolStatus
-                        } };
+                            new TextBlock { Text = "▸ " + toolLabel, TextWrapping = TextWrapping.Wrap, FontSize = 12, FontWeight = FontWeight.Medium },
+                            detailText
+                        }
+                    };
+                    var row = new Grid
+                    {
+                        ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+                        ColumnSpacing = 8,
+                        Margin = new Thickness(0, 2),
+                        Children = { leftStack, toolStatus }
+                    };
                     Grid.SetColumn(toolStatus, 1);
-                    toolStates.Add(id, toolStatus);
+                    toolStates.Add(id, (toolStatus, detailText, Stopwatch.StartNew()));
                     steps.Children.Add(row);
                     activity.IsVisible = true;
-                    SetStatus(tool, window.Accent);
+                    SetStatus(toolLabel, window.Accent);
                     UpdateActivityHeader();
                     break;
                 case AgentActivityKind.ToolFinished when update.ToolId is { } id &&
                     toolStates.TryGetValue(id, out var target) && finished.Add(id):
-                    target.Text = update.Failed ? "出错" : "完成";
-                    target.Foreground = update.Failed ? window.Error : window.Success;
+                    target.Clock.Stop();
+                    string ms = target.Clock.ElapsedMilliseconds < 1000
+                        ? $"{target.Clock.ElapsedMilliseconds}ms"
+                        : $"{target.Clock.Elapsed.TotalSeconds:F1}s";
+                    target.State.Text = update.Failed ? $"失败 · {ms}" : $"✓ · {ms}";
+                    target.State.Foreground = update.Failed ? window.Error : window.Success;
+                    if (!string.IsNullOrWhiteSpace(update.Detail))
+                    {
+                        target.Detail.Text = string.IsNullOrWhiteSpace(target.Detail.Text)
+                            ? update.Detail
+                            : $"{target.Detail.Text}  →  {update.Detail}";
+                        target.Detail.IsVisible = true;
+                        if (update.Failed)
+                            target.Detail.Foreground = window.Error;
+                    }
                     UpdateActivityHeader();
                     break;
             }
@@ -574,6 +908,8 @@ public sealed partial class PiAgentWindow : Window
 
         public void FlushText()
         {
+            if (thinkingBuffer.Length > 0)
+                thinkingText.Text = thinkingBuffer.ToString();
             live.IsVisible = text.Length > 0;
             live.Text = text.ToString();
         }
@@ -584,15 +920,20 @@ public sealed partial class PiAgentWindow : Window
             {
                 if (!finished.Contains(id))
                 {
-                    item.Text = interrupted ? "已中断" : "已结束";
-                    item.Foreground = window.Muted;
+                    item.Clock.Stop();
+                    item.State.Text = interrupted ? "已中断" : "已结束";
+                    item.State.Foreground = window.Muted;
                 }
             }
             if (activity.IsVisible)
-                SetActivityTitle($"本轮活动 · {toolStates.Count} 步 · {Math.Max(1, (int)elapsed.TotalSeconds)} 秒");
+            {
+                int failedCount = toolStates.Values.Count(item => item.State.Foreground == window.Error);
+                string suffix = failedCount > 0 ? $" · {failedCount} 项失败" : "";
+                SetActivityTitle($"已执行 {toolStates.Count} 项工具{suffix} · {Math.Max(1, (int)elapsed.TotalSeconds)}s");
+            }
         }
 
-        private void UpdateActivityHeader() => SetActivityTitle($"本轮活动 · {finished.Count}/{toolStates.Count} 步已结束");
+        private void UpdateActivityHeader() => SetActivityTitle($"工具执行 · {finished.Count}/{toolStates.Count} 步");
 
         private void SetActivityTitle(string title)
         {
@@ -605,12 +946,17 @@ public sealed partial class PiAgentWindow : Window
 
         private static string ToolLabel(string? tool, int? page) => tool switch
         {
+            "get_project_overview" => "查看工程概览",
             "list_sentences" when page is { } number => $"读取第 {number} 页大纲",
             "list_sentences" => "读取页面大纲",
+            "get_sentence" => "读取句子详情与上下文",
             "search_sentences" => "搜索工程",
-            "stage_original" => "起草原文校订",
-            "stage_translation" => "起草译文",
-            "stage_tag" => "添加建议标签",
+            "stage_original" => "暂存原文校订",
+            "stage_translation" => "暂存译文",
+            "stage_tag" => "暂存标签",
+            "stage_batch" => "批量暂存修改",
+            "list_staged_edits" => "查看已暂存修改",
+            "unstage_edit" => "撤回暂存修改",
             _ => "处理工程数据"
         };
     }

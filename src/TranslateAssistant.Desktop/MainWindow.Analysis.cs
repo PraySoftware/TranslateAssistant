@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using TranslateAssistant.Core.Analysis;
 using TranslateAssistant.Core.Assistant;
 using TranslateAssistant.Core.Dictionary;
@@ -11,7 +12,42 @@ namespace TranslateAssistant.Desktop;
 public sealed partial class MainWindow
 {
     private AnalysisWindow? analysisWindow;
+    private TerminologyWindow? terminologyWindow;
     private LexiconPackProvider? analysisDictionaries;
+
+    private void TerminologyClicked(object? sender, RoutedEventArgs e) => OpenTerminologyWorkbench();
+
+    internal void OpenTerminologyWorkbench(AnalysisLanguage? preferredSource = null, string? preferredTarget = null)
+    {
+        if (session is not { } owner || busyWithFile || closing)
+            return;
+        AnalysisLanguage sourceLang = preferredSource ?? (settings.KoreanOcr ? AnalysisLanguage.Korean : AnalysisLanguage.Chinese);
+        string targetCode = preferredTarget ?? TargetAnalysisLanguage().Code();
+        if (terminologyWindow is { IsVisible: true } existing)
+        {
+            existing.Activate();
+            return;
+        }
+        var window = new TerminologyWindow(owner, sourceLang, targetCode,
+            page => _ = GoTo(page),
+            SetControls);
+        terminologyWindow = window;
+        window.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(terminologyWindow, window))
+                terminologyWindow = null;
+        };
+        window.Show(this);
+        window.Activate();
+    }
+
+    private AnalysisLanguage TargetAnalysisLanguage() => (settings.AssistantTargetLanguage ?? "") switch
+    {
+        var value when value.Contains('日') => AnalysisLanguage.Japanese,
+        var value when value.Contains('英') => AnalysisLanguage.English,
+        var value when value.Contains('韩') => AnalysisLanguage.Korean,
+        _ => AnalysisLanguage.Chinese
+    };
 
     private void OpenLanguageAnalysis(SentenceOutlineEntry? entry = null)
     {
@@ -42,18 +78,13 @@ public sealed partial class MainWindow
         }
 
         AnalysisLanguage language = AnalysisLanguages.Detect(sentence.Original, settings.KoreanOcr);
-        AnalysisLanguage targetLanguage = (settings.AssistantTargetLanguage ?? "") switch
-        {
-            var value when value.Contains('日') => AnalysisLanguage.Japanese,
-            var value when value.Contains('英') => AnalysisLanguage.English,
-            var value when value.Contains('韩') => AnalysisLanguage.Korean,
-            _ => AnalysisLanguage.Chinese
-        };
+        AnalysisLanguage targetLanguage = TargetAnalysisLanguage();
         analysisDictionaries ??= new LexiconPackProvider(InstalledFiles.ResourceDirectory("dictionaries"));
         if (analysisWindow is { IsVisible: true } prior)
             prior.Close();
         var window = new AnalysisWindow(owner, entry.Id, language, targetLanguage, () => AssistantApiKey,
-            analysisDictionaries, query => _ = ShowDictionaryQuery(query), CreateCjkNlpSegmenter());
+            analysisDictionaries, query => _ = ShowDictionaryQuery(query), CreateCjkNlpSegmenter(),
+            (src, tgt) => OpenTerminologyWorkbench(src, tgt));
         analysisWindow = window;
         window.Closed += (_, _) =>
         {

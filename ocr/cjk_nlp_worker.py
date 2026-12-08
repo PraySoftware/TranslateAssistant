@@ -105,6 +105,8 @@ class Worker:
         self.zh = None
         self.ja = None
         self.ko = None
+        self._ko_user_words: tuple[str, ...] = ()
+        self._ko_score: float | None = None
 
     def version(self, language: str) -> str:
         try:
@@ -118,13 +120,14 @@ class Worker:
             pass
         return language
 
-    def tokenize(self, language: str, text: str) -> tuple[list[dict], list[dict], str]:
+    def tokenize(self, language: str, text: str, user_words: list[str] | None = None) -> tuple[list[dict], list[dict], str, float | None]:
         if language == "zh":
-            return self._zh(text), [], self.version("zh")
+            return self._zh(text), [], self.version("zh"), None
         if language == "ja":
-            return self._ja(text), [], self.version("ja")
+            return self._ja(text), [], self.version("ja"), None
         if language == "ko":
-            return self._ko(text), self._ko_morphemes, self.version("ko")
+            tokens = self._ko(text, user_words)
+            return tokens, self._ko_morphemes, self.version("ko"), self._ko_score
         raise ValueError("unsupported language")
 
     def _zh(self, text: str) -> list[dict]:
@@ -181,17 +184,46 @@ class Worker:
             })
         return tokens
 
-    def _ko(self, text: str) -> list[dict]:
-        if self.ko is None:
+    def _ko(self, text: str, user_words: list[str] | None = None) -> list[dict]:
+        normalized_words = tuple(sorted({w.strip() for w in (user_words or []) if isinstance(w, str) and w.strip()}))
+        if self.ko is None or normalized_words != self._ko_user_words:
             from kiwipiepy import Kiwi
-            self.ko = Kiwi()
-        raw = self.ko.tokenize(text)
+            kiwi = Kiwi()
+            for word in normalized_words:
+                try:
+                    kiwi.add_user_word(word, "NNP", 0.0)
+                except Exception:
+                    pass
+            self.ko = kiwi
+            self._ko_user_words = normalized_words
+
+        self._ko_score = None
+        analyzed = self.ko.analyze(text, top_n=1)
+        if analyzed:
+            raw, score = analyzed[0]
+            try:
+                self._ko_score = float(score)
+            except Exception:
+                self._ko_score = None
+        else:
+            raw = self.ko.tokenize(text)
+
+        punct_tags = {"SF", "SP", "SS", "SE", "SO", "SW"}
         groups: list[list] = []
         for item in raw:
-            if not groups or getattr(item, "word_position", None) != getattr(groups[-1][0], "word_position", None):
+            base = item.tag.split("-", 1)[0]
+            if base in punct_tags:
+                groups.append([item])
+                continue
+            if (
+                not groups
+                or groups[-1][0].tag.split("-", 1)[0] in punct_tags
+                or getattr(item, "word_position", None) != getattr(groups[-1][0], "word_position", None)
+            ):
                 groups.append([item])
             else:
                 groups[-1].append(item)
+
         tokens = []
         self._ko_morphemes = []
         for group in groups:
@@ -200,20 +232,38 @@ class Worker:
             if end <= start:
                 continue
             surface = text[start:end]
+            lemma = None
+            for idx in range(len(group) - 1):
+                left_base = group[idx].tag.split("-", 1)[0]
+                right_base = group[idx + 1].tag.split("-", 1)[0]
+                if left_base in ("NNG", "NNP", "XR") and right_base in ("XSV", "XSA"):
+                    combined = group[idx].form + group[idx + 1].form
+                    lemma = combined if combined.endswith("다") else combined + "다"
+                    break
             content = next((item for item in group
                             if not item.tag.startswith(("J", "E", "S"))), group[0])
             content_tag = content.tag.split("-", 1)[0]
-            lemma = content.form
-            if content_tag in ("VV", "VA", "VX", "VCP", "VCN", "XSV", "XSA") and not lemma.endswith("다"):
-                lemma += "다"
+            if lemma is None:
+                lemma = content.form
+                if content_tag in ("VV", "VA", "VX", "VCP", "VCN", "XSV", "XSA") and not lemma.endswith("다"):
+                    lemma += "다"
             morphemes = []
             for item in group:
+                m_start = item.start
+                m_end = item.start + item.len
+                slice_text = text[m_start:m_end] if m_end > m_start else ""
+                if m_end <= m_start:
+                    mapping = "abstract"
+                elif slice_text == item.form:
+                    mapping = "exact"
+                else:
+                    mapping = "shared"
                 morphemes.append({
                     "form": item.form,
                     "kind": item.tag,
-                    "mapping": "shared",
-                    "start": _utf16(text, item.start),
-                    "end": _utf16(text, item.start + item.len),
+                    "mapping": mapping,
+                    "start": _utf16(text, m_start),
+                    "end": _utf16(text, m_end),
                 })
             tokens.append({
                 "surface": surface,
@@ -244,11 +294,14 @@ def main() -> None:
             request_id = request.get("id")
             language = request.get("language", "")
             text = request.get("text", "")
+            user_words = request.get("userWords")
             if not isinstance(text, str) or not text:
                 raise ValueError("empty text")
-            tokens, morphemes, nlp_version = worker.tokenize(language, text)
+            tokens, morphemes, nlp_version, score = worker.tokenize(language, text, user_words)
             response = {"id": request_id, "ok": True, "version": nlp_version,
                         "tokens": tokens, "morphemes": morphemes}
+            if score is not None:
+                response["score"] = score
         except Exception as error:
             response = {"id": request_id, "ok": False, "error": f"{type(error).__name__}: {error}"}
         sys.stdout.write(json.dumps(response, ensure_ascii=False) + "\n")

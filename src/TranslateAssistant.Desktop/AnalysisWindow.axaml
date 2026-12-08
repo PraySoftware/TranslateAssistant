@@ -275,35 +275,60 @@
 
   <LayoutTransformControl Name="ScaleHost">
   <Grid RowDefinitions="Auto,*,Auto">
-    <Border Background="{DynamicResource ReaderSurface}" Padding="18,11" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1">
-      <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
+    <Border Background="{DynamicResource ReaderSurface}" Padding="16,10" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="7">
         <TextBlock Text="语言分析" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
-        <TextBlock Grid.Column="1" Text="P1 · 六视图" Foreground="{DynamicResource ReaderMuted}"
-                   FontSize="11" VerticalAlignment="Center" Margin="4,0,10,0" />
-        <ComboBox Grid.Column="2" Name="LanguageChoice" MinWidth="88" FontSize="12" Padding="7,4"
+        <TextBlock Grid.Column="1" Text="v2 · 四语工作台" Foreground="{DynamicResource ReaderMuted}"
+                   FontSize="11" VerticalAlignment="Center" Margin="3,0,8,0" />
+        <ComboBox Grid.Column="2" Name="LanguageChoice" MinWidth="82" FontSize="12" Padding="7,4"
                   CornerRadius="7" AutomationProperties.Name="源语言" SelectionChanged="LanguageChanged" />
         <TextBlock Grid.Column="3" Text="→" Foreground="{DynamicResource ReaderMuted}" VerticalAlignment="Center" />
-        <ComboBox Grid.Column="4" Name="TargetLanguageChoice" MinWidth="88" FontSize="12" Padding="7,4"
+        <ComboBox Grid.Column="4" Name="TargetLanguageChoice" MinWidth="82" FontSize="12" Padding="7,4"
                   CornerRadius="7" AutomationProperties.Name="目标语言" SelectionChanged="TargetLanguageChanged" />
         <TextBlock Grid.Column="5" Name="SentenceMeta" Foreground="{DynamicResource ReaderMuted}" FontSize="11"
-                   VerticalAlignment="Center" Margin="8,0" TextTrimming="CharacterEllipsis" />
-        <Button Grid.Column="6" Name="AnalyzeButton" Classes="primary" Content="开始分析" Click="AnalyzeClicked" />
-        <Button Grid.Column="7" Name="CancelButton" Classes="secondary" Content="停止" IsVisible="False"
+                   VerticalAlignment="Center" Margin="6,0" TextTrimming="CharacterEllipsis" />
+        <ComboBox Grid.Column="6" Name="PosDisplayChoice" MinWidth="88" FontSize="12" Padding="7,4"
+                  CornerRadius="7" AutomationProperties.Name="词性显示方式" ToolTip.Tip="切换词性标签显示方式（双语 / 中文 / 缩写）"
+                  SelectionChanged="PosDisplayChanged" />
+        <Button Grid.Column="7" Name="TerminologyButton" Classes="secondary" Content="术语工作台" FontSize="12"
+                Padding="9,6" Click="TerminologyClicked" />
+        <Button Grid.Column="8" Name="AnalyzeButton" Classes="primary" Content="开始分析" Click="AnalyzeClicked" />
+        <Button Grid.Column="9" Name="CancelButton" Classes="secondary" Content="停止" IsVisible="False"
                 Click="CancelClicked" />
-        <Button Grid.Column="8" Name="AlternativeButton" Classes="secondary" Content="生成备选树"
+        <Button Grid.Column="10" Name="AlternativeButton" Classes="secondary" Content="生成备选树"
                 IsVisible="False" Click="AlternativeClicked" />
       </Grid>
     </Border>
 
-    <Grid Grid.Row="1" ColumnDefinitions="300,*,330" ColumnSpacing="12" Margin="14,12">
+    <Grid Grid.Row="1" ColumnDefinitions="300,4,*,4,348" Margin="12,10">
       <Border Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}"
-              BorderThickness="1" CornerRadius="9" Padding="12">
-        <Grid RowDefinitions="Auto,*,Auto,Auto">
-          <TextBlock Text="原文" Classes="analysisSection" Margin="0,0,0,4" />
-          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <WrapPanel Name="SourceTokens" Orientation="Horizontal" />
-          </ScrollViewer>
-          <Border Grid.Row="2" Background="{DynamicResource ReaderInset}" CornerRadius="7" Padding="9,7"
+              BorderThickness="1" CornerRadius="10" Padding="12">
+        <Grid RowDefinitions="Auto,*,Auto,Auto,Auto">
+          <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,5">
+            <TextBlock Text="原文" Classes="analysisSection" Margin="0" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Name="LegendToggle" Classes="analysisAction" Content="图例"
+                    Click="LegendToggleClicked" ToolTip.Tip="显示或隐藏颜色图例" />
+          </Grid>
+          <Grid Grid.Row="1" RowDefinitions="Auto,*">
+            <Border Name="LegendCard" IsVisible="False" Background="{DynamicResource ReaderInset}"
+                    BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1" CornerRadius="7"
+                    Padding="8,6" Margin="0,0,0,8">
+              <StackPanel Spacing="4">
+                <TextBlock Text="颜色 = 词性（紫色底 = 选中；绿色边 = 已确认术语）" FontSize="10.5"
+                           Classes="analysisMuted" TextWrapping="Wrap" />
+                <WrapPanel Name="LegendTags" Orientation="Horizontal" ItemSpacing="4" LineSpacing="3" />
+              </StackPanel>
+            </Border>
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <WrapPanel Name="SourceTokens" Orientation="Horizontal" />
+            </ScrollViewer>
+          </Grid>
+          <Border Grid.Row="2" Name="OcrSuggestionCard" IsVisible="False" Background="{DynamicResource AnalysisAmberFill}"
+                  BorderBrush="{DynamicResource AnalysisAmber}" BorderThickness="1" CornerRadius="7"
+                  Padding="8,6" Margin="0,8,0,0">
+            <StackPanel Name="OcrSuggestionList" Spacing="4" />
+          </Border>
+          <Border Grid.Row="3" Background="{DynamicResource ReaderInset}" CornerRadius="7" Padding="9,7"
                   Margin="0,10,0,0">
             <StackPanel Spacing="4">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
@@ -321,7 +346,7 @@
               </ScrollViewer>
             </StackPanel>
           </Border>
-          <StackPanel Grid.Row="3" Spacing="4" Margin="0,8,0,0">
+          <StackPanel Grid.Row="4" Spacing="4" Margin="0,8,0,0">
             <Button Name="ContextToggle" Classes="analysisDisclosure" IsVisible="False"
                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                     Click="ContextToggleClicked" />
@@ -330,8 +355,10 @@
         </Grid>
       </Border>
 
-      <Border Grid.Column="1" Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}"
-              BorderThickness="1" CornerRadius="9" Padding="12">
+      <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
+
+      <Border Grid.Column="2" Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}"
+              BorderThickness="1" CornerRadius="10" Padding="12">
         <Grid RowDefinitions="Auto,*">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <TextBlock Name="ViewTitle" Text="分析画布" FontWeight="SemiBold" />
@@ -389,11 +416,19 @@
         </Grid>
       </Border>
 
-      <Border Grid.Column="2" Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}"
-              BorderThickness="1" CornerRadius="9" Padding="12">
-        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-          <StackPanel Name="Inspector" Spacing="6" />
-        </ScrollViewer>
+      <GridSplitter Grid.Column="3" ResizeDirection="Columns" Background="Transparent" />
+
+      <Border Grid.Column="4" Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}"
+              BorderThickness="1" CornerRadius="10" ClipToBounds="True">
+        <Grid RowDefinitions="Auto,*">
+          <Border Name="InspectorHeaderBorder" Background="{DynamicResource ReaderInset}"
+                  BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1" Padding="12,10">
+            <StackPanel Name="InspectorHeader" Spacing="2" />
+          </Border>
+          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Name="Inspector" Margin="12,10,12,12" Spacing="6" />
+          </ScrollViewer>
+        </Grid>
       </Border>
     </Grid>
 

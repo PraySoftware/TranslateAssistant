@@ -6,75 +6,75 @@
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
           <SolidColorBrush x:Key="ReaderSurface" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="ReaderAccent" Color="#6545B1" />
-          <SolidColorBrush x:Key="ReaderCta" Color="#6545B1" />
-          <SolidColorBrush x:Key="ReaderCtaHover" Color="#553897" />
-          <SolidColorBrush x:Key="ReaderCtaPressed" Color="#442B80" />
-          <SolidColorBrush x:Key="ReaderInk" Color="#292438" />
-          <SolidColorBrush x:Key="ReaderMuted" Color="#6E647E" />
-          <SolidColorBrush x:Key="ReaderDivider" Color="#E7E2EE" />
-          <SolidColorBrush x:Key="ReaderInputBorder" Color="#DAD2E5" />
-          <SolidColorBrush x:Key="ReaderHover" Color="#F5F1FA" />
-          <SolidColorBrush x:Key="ReaderSelected" Color="#F0EAF9" />
-          <SolidColorBrush x:Key="ReaderInset" Color="#F8F6FB" />
-          <SolidColorBrush x:Key="ReaderCanvas" Color="#F0EDF4" />
-          <SolidColorBrush x:Key="ReaderSecondaryInk" Color="#453A58" />
-          <SolidColorBrush x:Key="ReaderSuccess" Color="#267458" />
-          <SolidColorBrush x:Key="ReaderSuccessFill" Color="#E9F5F0" />
-          <SolidColorBrush x:Key="ReaderError" Color="#A62639" />
-          <SolidColorBrush x:Key="ReaderErrorFill" Color="#FCE2E7" />
-          <SolidColorBrush x:Key="AnalysisBlue" Color="#2F6FB2" />
-          <SolidColorBrush x:Key="AnalysisBlueFill" Color="#E8F1FB" />
-          <SolidColorBrush x:Key="AnalysisGreen" Color="#2C7A5A" />
-          <SolidColorBrush x:Key="AnalysisGreenFill" Color="#E7F4EE" />
-          <SolidColorBrush x:Key="AnalysisOrange" Color="#B35A1F" />
-          <SolidColorBrush x:Key="AnalysisOrangeFill" Color="#FBEEE4" />
-          <SolidColorBrush x:Key="AnalysisAmber" Color="#8A6500" />
-          <SolidColorBrush x:Key="AnalysisAmberFill" Color="#FBF3D9" />
-          <SolidColorBrush x:Key="AnalysisRose" Color="#B03A5B" />
-          <SolidColorBrush x:Key="AnalysisRoseFill" Color="#FBE8EE" />
-          <SolidColorBrush x:Key="AnalysisTeal" Color="#1F7A7A" />
-          <SolidColorBrush x:Key="AnalysisTealFill" Color="#E3F4F4" />
-          <SolidColorBrush x:Key="AnalysisIndigo" Color="#5145A8" />
-          <SolidColorBrush x:Key="AnalysisIndigoFill" Color="#ECEAF8" />
-          <SolidColorBrush x:Key="AnalysisGray" Color="#6E647E" />
-          <SolidColorBrush x:Key="AnalysisGrayFill" Color="#F0EDF4" />
+          <SolidColorBrush x:Key="ReaderAccent" Color="#2563EB" />
+          <SolidColorBrush x:Key="ReaderCta" Color="#2563EB" />
+          <SolidColorBrush x:Key="ReaderCtaHover" Color="#1D4ED8" />
+          <SolidColorBrush x:Key="ReaderCtaPressed" Color="#1E40AF" />
+          <SolidColorBrush x:Key="ReaderInk" Color="#181D26" />
+          <SolidColorBrush x:Key="ReaderMuted" Color="#647084" />
+          <SolidColorBrush x:Key="ReaderDivider" Color="#E2E7EE" />
+          <SolidColorBrush x:Key="ReaderInputBorder" Color="#CFD7E3" />
+          <SolidColorBrush x:Key="ReaderHover" Color="#F1F5F9" />
+          <SolidColorBrush x:Key="ReaderSelected" Color="#E8F0FE" />
+          <SolidColorBrush x:Key="ReaderInset" Color="#F7F8FA" />
+          <SolidColorBrush x:Key="ReaderCanvas" Color="#EEF1F5" />
+          <SolidColorBrush x:Key="ReaderSecondaryInk" Color="#3A4354" />
+          <SolidColorBrush x:Key="ReaderSuccess" Color="#1F7A54" />
+          <SolidColorBrush x:Key="ReaderSuccessFill" Color="#E6F5EE" />
+          <SolidColorBrush x:Key="ReaderError" Color="#C0263D" />
+          <SolidColorBrush x:Key="ReaderErrorFill" Color="#FDE8EB" />
+          <SolidColorBrush x:Key="AnalysisBlue" Color="#2563EB" />
+          <SolidColorBrush x:Key="AnalysisBlueFill" Color="#E8F0FE" />
+          <SolidColorBrush x:Key="AnalysisGreen" Color="#1F7A54" />
+          <SolidColorBrush x:Key="AnalysisGreenFill" Color="#E6F5EE" />
+          <SolidColorBrush x:Key="AnalysisOrange" Color="#C2591A" />
+          <SolidColorBrush x:Key="AnalysisOrangeFill" Color="#FEF0E6" />
+          <SolidColorBrush x:Key="AnalysisAmber" Color="#9A6700" />
+          <SolidColorBrush x:Key="AnalysisAmberFill" Color="#FDF5DB" />
+          <SolidColorBrush x:Key="AnalysisRose" Color="#BE3455" />
+          <SolidColorBrush x:Key="AnalysisRoseFill" Color="#FCE9EE" />
+          <SolidColorBrush x:Key="AnalysisTeal" Color="#0F766E" />
+          <SolidColorBrush x:Key="AnalysisTealFill" Color="#E4F5F3" />
+          <SolidColorBrush x:Key="AnalysisIndigo" Color="#3B5BDB" />
+          <SolidColorBrush x:Key="AnalysisIndigoFill" Color="#EBF0FF" />
+          <SolidColorBrush x:Key="AnalysisGray" Color="#647084" />
+          <SolidColorBrush x:Key="AnalysisGrayFill" Color="#EEF1F5" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
-          <SolidColorBrush x:Key="ReaderSurface" Color="#211D2A" />
-          <SolidColorBrush x:Key="ReaderAccent" Color="#C3A9FE" />
-          <SolidColorBrush x:Key="ReaderCta" Color="#7656BA" />
-          <SolidColorBrush x:Key="ReaderCtaHover" Color="#8263C6" />
-          <SolidColorBrush x:Key="ReaderCtaPressed" Color="#6D4DAF" />
-          <SolidColorBrush x:Key="ReaderInk" Color="#F1EBF9" />
-          <SolidColorBrush x:Key="ReaderMuted" Color="#BDB1CE" />
-          <SolidColorBrush x:Key="ReaderDivider" Color="#3D344B" />
-          <SolidColorBrush x:Key="ReaderInputBorder" Color="#534563" />
-          <SolidColorBrush x:Key="ReaderHover" Color="#30263D" />
-          <SolidColorBrush x:Key="ReaderSelected" Color="#3C2E55" />
-          <SolidColorBrush x:Key="ReaderInset" Color="#282232" />
-          <SolidColorBrush x:Key="ReaderCanvas" Color="#191520" />
-          <SolidColorBrush x:Key="ReaderSecondaryInk" Color="#DACEEC" />
-          <SolidColorBrush x:Key="ReaderSuccess" Color="#82D9B4" />
-          <SolidColorBrush x:Key="ReaderSuccessFill" Color="#243C34" />
-          <SolidColorBrush x:Key="ReaderError" Color="#FFACB4" />
-          <SolidColorBrush x:Key="ReaderErrorFill" Color="#58323F" />
-          <SolidColorBrush x:Key="AnalysisBlue" Color="#8CB8FF" />
-          <SolidColorBrush x:Key="AnalysisBlueFill" Color="#26354A" />
-          <SolidColorBrush x:Key="AnalysisGreen" Color="#86D8B2" />
-          <SolidColorBrush x:Key="AnalysisGreenFill" Color="#233C33" />
-          <SolidColorBrush x:Key="AnalysisOrange" Color="#F0B27A" />
-          <SolidColorBrush x:Key="AnalysisOrangeFill" Color="#4A3424" />
-          <SolidColorBrush x:Key="AnalysisAmber" Color="#E8C76A" />
-          <SolidColorBrush x:Key="AnalysisAmberFill" Color="#443A22" />
-          <SolidColorBrush x:Key="AnalysisRose" Color="#FFA8BE" />
-          <SolidColorBrush x:Key="AnalysisRoseFill" Color="#4A2A36" />
-          <SolidColorBrush x:Key="AnalysisTeal" Color="#78D6D2" />
-          <SolidColorBrush x:Key="AnalysisTealFill" Color="#1F3B3B" />
-          <SolidColorBrush x:Key="AnalysisIndigo" Color="#B8ADFF" />
-          <SolidColorBrush x:Key="AnalysisIndigoFill" Color="#332E4A" />
-          <SolidColorBrush x:Key="AnalysisGray" Color="#BDB1CE" />
-          <SolidColorBrush x:Key="AnalysisGrayFill" Color="#302A3A" />
+          <SolidColorBrush x:Key="ReaderSurface" Color="#171A20" />
+          <SolidColorBrush x:Key="ReaderAccent" Color="#60A5FA" />
+          <SolidColorBrush x:Key="ReaderCta" Color="#2563EB" />
+          <SolidColorBrush x:Key="ReaderCtaHover" Color="#3B82F6" />
+          <SolidColorBrush x:Key="ReaderCtaPressed" Color="#1D4ED8" />
+          <SolidColorBrush x:Key="ReaderInk" Color="#E9EEF5" />
+          <SolidColorBrush x:Key="ReaderMuted" Color="#8E9BAE" />
+          <SolidColorBrush x:Key="ReaderDivider" Color="#2A313D" />
+          <SolidColorBrush x:Key="ReaderInputBorder" Color="#3A4454" />
+          <SolidColorBrush x:Key="ReaderHover" Color="#222833" />
+          <SolidColorBrush x:Key="ReaderSelected" Color="#1D2D44" />
+          <SolidColorBrush x:Key="ReaderInset" Color="#1D2129" />
+          <SolidColorBrush x:Key="ReaderCanvas" Color="#111317" />
+          <SolidColorBrush x:Key="ReaderSecondaryInk" Color="#C5D0DF" />
+          <SolidColorBrush x:Key="ReaderSuccess" Color="#6EE7B7" />
+          <SolidColorBrush x:Key="ReaderSuccessFill" Color="#18332A" />
+          <SolidColorBrush x:Key="ReaderError" Color="#FDA4AF" />
+          <SolidColorBrush x:Key="ReaderErrorFill" Color="#3E2028" />
+          <SolidColorBrush x:Key="AnalysisBlue" Color="#7CC0FF" />
+          <SolidColorBrush x:Key="AnalysisBlueFill" Color="#1C2E45" />
+          <SolidColorBrush x:Key="AnalysisGreen" Color="#6EE7B7" />
+          <SolidColorBrush x:Key="AnalysisGreenFill" Color="#18332A" />
+          <SolidColorBrush x:Key="AnalysisOrange" Color="#FDBA74" />
+          <SolidColorBrush x:Key="AnalysisOrangeFill" Color="#3C291B" />
+          <SolidColorBrush x:Key="AnalysisAmber" Color="#FCD34D" />
+          <SolidColorBrush x:Key="AnalysisAmberFill" Color="#382F19" />
+          <SolidColorBrush x:Key="AnalysisRose" Color="#FDA4AF" />
+          <SolidColorBrush x:Key="AnalysisRoseFill" Color="#3D222B" />
+          <SolidColorBrush x:Key="AnalysisTeal" Color="#5EEAD4" />
+          <SolidColorBrush x:Key="AnalysisTealFill" Color="#163332" />
+          <SolidColorBrush x:Key="AnalysisIndigo" Color="#93B4FF" />
+          <SolidColorBrush x:Key="AnalysisIndigoFill" Color="#202D49" />
+          <SolidColorBrush x:Key="AnalysisGray" Color="#94A3B8" />
+          <SolidColorBrush x:Key="AnalysisGrayFill" Color="#252B36" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
     </ResourceDictionary>
@@ -82,8 +82,8 @@
   <Application.Styles>
     <FluentTheme>
       <FluentTheme.Palettes>
-        <ColorPaletteResources x:Key="Light" Accent="#6545B1" />
-        <ColorPaletteResources x:Key="Dark" Accent="#C3A9FE" />
+        <ColorPaletteResources x:Key="Light" Accent="#2563EB" />
+        <ColorPaletteResources x:Key="Dark" Accent="#60A5FA" />
       </FluentTheme.Palettes>
     </FluentTheme>
     <Style Selector="Button.primary">

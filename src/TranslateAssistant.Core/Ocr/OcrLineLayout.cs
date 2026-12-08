@@ -91,7 +91,11 @@ internal static class OcrLineLayout
         var boxes = fragments.Select(line => line.Region.Bounds).ToArray();
         PageRect union = PageRect.Between(new(boxes.Min(box => box.X), boxes.Min(box => box.Y)),
             new(boxes.Max(box => box.Right), boxes.Max(box => box.Bottom)));
-        return new OcrLine(text.ToString(), PageQuad.FromRect(union), fragments.Min(line => line.Score), [.. words], fragments[0].IsManual);
+        return new OcrLine(text.ToString(), PageQuad.FromRect(union), fragments.Min(line => line.Score), [.. words], fragments[0].IsManual)
+        {
+            Engine = fragments[0].Engine,
+            SelectionId = fragments[0].SelectionId
+        };
     }
 
     public static void AppendText(StringBuilder destination, string text)

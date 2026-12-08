@@ -64,6 +64,7 @@ public static class ProjectArchive
                     // OCR JSON compresses well even at Fastest; save latency matters more here.
                     await using Stream json = archive.CreateEntry(ProjectEntry, CompressionLevel.Fastest).Open();
                     bool versionTwo = state.GitSync is not null || state.GitPdfUrl is not null || state.SentenceLayouts is { Count: > 0 } ||
+                        state.Terminology is { Count: > 0 } ||
                         state.AssistantConversations?.Values.Any(chat => chat.Task is AssistantTask.Chat or AssistantTask.Agent) == true;
                     await JsonSerializer.SerializeAsync(json, new Manifest(versionTwo ? FormatVersion : 1, state), JsonOptions, token);
                 }

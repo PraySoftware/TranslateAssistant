@@ -245,6 +245,7 @@
             <MenuItem Header="工具">
               <MenuItem Name="PiAgentMenu" Header="Pi Agent" Click="OpenPiAgentClicked" />
               <MenuItem Name="AssistantHubButton" Header="AI 对话与历史" Click="AssistantHubClicked" />
+              <MenuItem Name="TerminologyMenu" Header="术语工作台" Click="TerminologyClicked" />
               <MenuItem Name="GitSyncButton" Header="Git 工作区" Click="GitSyncClicked" />
               <Separator />
               <MenuItem Header="OCR 日志" Click="OcrLogClicked" />
@@ -371,7 +372,7 @@
                       HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                       SizeChanged="PageScrollResized">
           <Border Padding="22">
-            <Border Background="{DynamicResource ReaderSurface}" BoxShadow="0 5 24 0 #242A1D42" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Border Background="{DynamicResource ReaderSurface}" BoxShadow="0 5 24 0 #240B1220" HorizontalAlignment="Center" VerticalAlignment="Center">
               <local:PageSurface Name="PageCanvas" Focusable="True" />
             </Border>
           </Border>
@@ -379,7 +380,7 @@
         <Canvas Name="HoverTranslationCanvas" IsHitTestVisible="False" ClipToBounds="True">
           <Border Name="HoverTranslationCard" IsVisible="False" MaxWidth="300" Background="{DynamicResource ReaderSurface}"
                   BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1" CornerRadius="9" Padding="10,8"
-                  BoxShadow="0 3 14 0 #302A1D42">
+                  BoxShadow="0 3 14 0 #300B1220">
             <TextBlock Name="HoverTranslationText" TextWrapping="Wrap" MaxLines="8" TextTrimming="CharacterEllipsis"
                        Foreground="{DynamicResource ReaderInk}" />
           </Border>
@@ -523,7 +524,7 @@
       <Canvas Grid.ColumnSpan="3" Name="DictionaryLayer" ZIndex="3" SizeChanged="DictionaryBoundsChanged">
         <Border Name="DictionaryPanel" IsVisible="False" Width="358" MaxHeight="392" SizeChanged="DictionaryBoundsChanged"
                 Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderInputBorder}" BorderThickness="1"
-                CornerRadius="12" BoxShadow="0 8 28 0 #35291C42">
+                CornerRadius="12" BoxShadow="0 8 28 0 #350B1220">
           <Grid RowDefinitions="Auto,Auto,Auto,*">
             <Border Background="{DynamicResource ReaderInset}" BorderBrush="{DynamicResource ReaderDivider}"
                     BorderThickness="0,0,0,1" CornerRadius="11,11,0,0">
@@ -588,7 +589,7 @@
   <Border Name="StartupPanel" Background="{DynamicResource ReaderCanvas}" Padding="32">
     <Border Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1" CornerRadius="14"
             Width="470" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center"
-            BoxShadow="0 6 28 0 #192A1D42">
+            BoxShadow="0 6 28 0 #190B1220">
       <StackPanel Spacing="14">
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="13">
           <Image Source="avares://TranslateAssistant.Desktop/Assets/AppIcon.png" Width="50" Height="50" />

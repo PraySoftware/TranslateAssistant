@@ -28,7 +28,11 @@ public sealed class CjkNlpSegmenter : ICjkNlpSegmenter, IDisposable
         this.diagnostics = diagnostics;
     }
 
-    public string Version => ExpectedVersion;
+    public IReadOnlyList<string> UserWords { get; set; } = [];
+
+    public string Version => UserWords.Count == 0
+        ? ExpectedVersion
+        : ExpectedVersion + "+ud:" + UserWords.Count;
 
     public async Task<CjkNlpResult?> SegmentAsync(AnalysisLanguage language, string text, bool target,
         IProgress<string>? progress, CancellationToken token)
@@ -51,7 +55,11 @@ public sealed class CjkNlpSegmenter : ICjkNlpSegmenter, IDisposable
             int id = Interlocked.Increment(ref requestId);
             string request = JsonSerializer.Serialize(new
             {
-                id, language = languageCode, text, target
+                id,
+                language = languageCode,
+                text,
+                target,
+                userWords = language == AnalysisLanguage.Korean && UserWords.Count > 0 ? UserWords : null
             });
             await input!.WriteLineAsync(request.AsMemory(), token).ConfigureAwait(false);
             await input.FlushAsync(token).ConfigureAwait(false);
@@ -113,7 +121,9 @@ public sealed class CjkNlpSegmenter : ICjkNlpSegmenter, IDisposable
             if (tokens.Count == 0)
                 return null;
             string version = String(root, "version") is { Length: > 0 } returned ? returned : Version;
-            return new CjkNlpResult([.. tokens], [.. morphemes], version);
+            double? score = root.TryGetProperty("score", out JsonElement scoreEl) && scoreEl.TryGetDouble(out double rawScore)
+                ? rawScore : null;
+            return new CjkNlpResult([.. tokens], [.. morphemes], version, score);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {

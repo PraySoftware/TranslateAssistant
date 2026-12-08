@@ -15,13 +15,13 @@ public enum PageTool { Browse, Select, Lookup, Text, Ink }
 
 public sealed class PageSurface : Control
 {
-    private static readonly IBrush Highlight = new SolidColorBrush(Color.FromArgb(67, 145, 109, 223));
-    private static readonly IBrush SelectionOutline = new SolidColorBrush(Color.Parse("#7959BD"));
-    private static readonly IBrush AssistantContextFill = new SolidColorBrush(Color.FromArgb(49, 31, 130, 106));
-    private static readonly IBrush AssistantContextOutline = new SolidColorBrush(Color.Parse("#267763"));
+    private static readonly IBrush Highlight = new SolidColorBrush(Color.FromArgb(62, 59, 130, 246));
+    private static readonly IBrush SelectionOutline = new SolidColorBrush(Color.Parse("#2563EB"));
+    private static readonly IBrush AssistantContextFill = new SolidColorBrush(Color.FromArgb(49, 15, 118, 110));
+    private static readonly IBrush AssistantContextOutline = new SolidColorBrush(Color.Parse("#0F766E"));
     private static readonly IBrush DifferenceFill = new SolidColorBrush(Color.FromArgb(53, 208, 45, 63));
     private static readonly IBrush DifferenceOutline = new SolidColorBrush(Color.Parse("#C62D45"));
-    private static readonly IBrush OcrBoundsOutline = new SolidColorBrush(Color.Parse("#7756B6"));
+    private static readonly IBrush OcrBoundsOutline = new SolidColorBrush(Color.Parse("#3B82F6"));
     private static readonly IBrush Ink = new SolidColorBrush(Color.Parse("#B63354"));
     private static readonly IBrush Note = new SolidColorBrush(Color.FromArgb(235, 255, 246, 193));
     private static readonly Cursor Crosshair = new(StandardCursorType.Cross);

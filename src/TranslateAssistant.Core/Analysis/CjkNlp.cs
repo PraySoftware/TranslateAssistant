@@ -9,4 +9,4 @@ public interface ICjkNlpSegmenter
         IProgress<string>? progress, CancellationToken token);
 }
 
-public sealed record CjkNlpResult(AnalysisToken[] Tokens, AnalysisMorpheme[] Morphemes, string Version);
+public sealed record CjkNlpResult(AnalysisToken[] Tokens, AnalysisMorpheme[] Morphemes, string Version, double? Score = null);

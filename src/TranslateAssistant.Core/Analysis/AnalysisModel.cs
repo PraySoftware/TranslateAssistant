@@ -47,8 +47,10 @@ public sealed record GroupProposal(string? Id, string? Kind, string[]? TokenIds,
 public sealed record LexicalUnitProposal(string? Id, string[]? TokenIds, string? Lemma, string? Type,
     string? ContextualMeaning, string[]? SelectedSenseIds, string? State, string? Rationale);
 
+public sealed record OcrSuggestionProposal(string? Original, string? Suggested, string? Reason);
+
 public sealed record DisambiguationStageResponse(TokenUpdate[]? Tokens, MorphemeProposal[]? Morphemes,
-    GroupProposal[]? Groups, LexicalUnitProposal[]? LexicalUnits);
+    GroupProposal[]? Groups, LexicalUnitProposal[]? LexicalUnits, OcrSuggestionProposal[]? OcrSuggestions = null);
 
 public sealed record ConstituentProposal(string? Id, string? Category, string? Function, string[]? TokenIds,
     string[]? ChildIds, string? Description);
@@ -76,7 +78,7 @@ public sealed record SemanticsStageResponse(FrameProposal[]? SemanticFrames, Sem
     RhetoricProposal[]? RhetoricalDevices);
 
 public sealed record AlignmentProposal(string? Id, string[]? SourceTokenIds, string[]? TargetTokenIds, string? Type,
-    string? Description);
+    string? Description, string? TermConceptId = null);
 
 public sealed record AlignmentStageResponse(AlignmentProposal[]? TranslationAlignments);
 
@@ -86,7 +88,7 @@ public sealed record SemanticsStageInput(AnalysisLanguage Language, string Sourc
 
 public sealed record AlignmentStageInput(AnalysisLanguage Language, AnalysisLanguage TargetLanguage,
     string SourceText, string TargetText, AnalysisToken[] Tokens, AnalysisToken[] TargetTokens,
-    AnalysisLexicalUnit[] LexicalUnits);
+    AnalysisLexicalUnit[] LexicalUnits, IReadOnlyList<AnalysisTermHint>? ProjectTerms = null);
 
 internal static class AnalysisFeatures
 {
@@ -223,7 +225,8 @@ public sealed class DeepSeekAnalysisModel : IAnalysisLanguageModel
             targetText = input.TargetText,
             tokens = input.Tokens,
             targetTokens = input.TargetTokens,
-            lexicalUnits = input.LexicalUnits
+            lexicalUnits = input.LexicalUnits,
+            projectTerms = input.ProjectTerms is { Count: > 0 } ? input.ProjectTerms : null
         }, token);
 
     private async Task<T> CompleteAsync<T>(string instructions, object input, CancellationToken token)

@@ -1,0 +1,259 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="TranslateAssistant.Desktop.TerminologyWindow"
+        Title="ILA / 术语管理" Width="1220" Height="780" MinWidth="920" MinHeight="560"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource ReaderCanvas}" Foreground="{DynamicResource ReaderInk}" FontSize="13">
+  <Window.Styles>
+    <Style Selector="TextBlock.termMeta">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderMuted}" />
+    </Style>
+    <Style Selector="TextBlock.termSection">
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderMuted}" />
+    </Style>
+    <Style Selector="Button.termNav">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="10,7" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderSecondaryInk}" />
+    </Style>
+    <Style Selector="Button.termNav:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource ReaderHover}" />
+    </Style>
+    <Style Selector="Button.termNav.active">
+      <Setter Property="Background" Value="{DynamicResource ReaderSelected}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderAccent}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderInk}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Border.termCard">
+      <Setter Property="Background" Value="{DynamicResource ReaderSurface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderDivider}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="12,10" />
+    </Style>
+    <Style Selector="Border.termCard.selected">
+      <Setter Property="Background" Value="{DynamicResource ReaderSelected}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderAccent}" />
+    </Style>
+    <Style Selector="Border.termPill">
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="8,3" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+  </Window.Styles>
+
+  <Grid RowDefinitions="Auto,*,Auto">
+    <!-- Top Header -->
+    <Border Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}"
+            BorderThickness="0,0,0,1" Padding="18,11">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+          <TextBlock Text="ILA / 术语管理" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <TextBlock Name="ProjectHeader" Classes="termMeta" VerticalAlignment="Center" />
+          <Border Background="{DynamicResource ReaderInset}" BorderBrush="{DynamicResource ReaderDivider}"
+                  BorderThickness="1" CornerRadius="7" Padding="9,4" VerticalAlignment="Center">
+            <TextBlock Name="LanguagePairBadge" FontSize="12" Foreground="{DynamicResource ReaderSecondaryInk}" />
+          </Border>
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Classes="secondary" Content="＋ 新建术语" Padding="10,6" FontSize="12" Click="NewTermClicked" />
+          <Button Classes="secondary" Content="导入 JSON" Padding="10,6" FontSize="12" Click="ImportClicked" />
+          <Button Classes="secondary" Content="导出 JSON" Padding="10,6" FontSize="12" Click="ExportClicked" />
+          <Button Name="ScanButton" Classes="primary" Content="扫描当前范围" Padding="13,6" FontSize="12" Click="ScanClicked" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- 3-Column Workbench -->
+    <Grid Grid.Row="1" ColumnDefinitions="232,4,*,4,356" Margin="12,10,12,8">
+      <!-- Left Rail: Status + Kind + Anti-Spoiler Scope -->
+      <Border Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}"
+              BorderThickness="1" CornerRadius="11" Padding="10,12">
+        <Grid RowDefinitions="*,Auto">
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="14">
+              <StackPanel Spacing="4">
+                <TextBlock Text="术语状态" Classes="termSection" Margin="6,0,0,4" />
+                <Button Name="StatusAllButton" Classes="termNav active" Tag="all" Click="StatusFilterClicked">
+                  <Grid ColumnDefinitions="*,Auto"><TextBlock Text="全部候选" /><TextBlock Grid.Column="1" Name="CountAll" Classes="termMeta" /></Grid>
+                </Button>
+                <Button Name="StatusCandidateButton" Classes="termNav" Tag="candidate" Click="StatusFilterClicked">
+                  <Grid ColumnDefinitions="*,Auto"><TextBlock Text="待审核" /><TextBlock Grid.Column="1" Name="CountCandidate" Classes="termMeta" /></Grid>
+                </Button>
+                <Button Name="StatusConfirmedButton" Classes="termNav" Tag="confirmed" Click="StatusFilterClicked">
+                  <Grid ColumnDefinitions="*,Auto"><TextBlock Text="已确认 / 锁定" /><TextBlock Grid.Column="1" Name="CountConfirmed" Classes="termMeta" /></Grid>
+                </Button>
+                <Button Name="StatusNeedsContextButton" Classes="termNav" Tag="needs_context" Click="StatusFilterClicked">
+                  <Grid ColumnDefinitions="*,Auto"><TextBlock Text="需上下文" /><TextBlock Grid.Column="1" Name="CountNeedsContext" Classes="termMeta" /></Grid>
+                </Button>
+                <Button Name="StatusRejectedButton" Classes="termNav" Tag="rejected" Click="StatusFilterClicked">
+                  <Grid ColumnDefinitions="*,Auto"><TextBlock Text="已排除" /><TextBlock Grid.Column="1" Name="CountRejected" Classes="termMeta" /></Grid>
+                </Button>
+              </StackPanel>
+
+              <StackPanel Spacing="4">
+                <TextBlock Text="概念类型" Classes="termSection" Margin="6,0,0,4" />
+                <Button Name="KindAllButton" Classes="termNav active" Tag="all" Click="KindFilterClicked" Content="全部类型" />
+                <Button Name="KindPersonButton" Classes="termNav" Tag="Person" Click="KindFilterClicked" Content="人物" />
+                <Button Name="KindPlaceOrgButton" Classes="termNav" Tag="PlaceOrg" Click="KindFilterClicked" Content="地点 / 组织" />
+                <Button Name="KindWorldButton" Classes="termNav" Tag="World" Click="KindFilterClicked" Content="世界观 / 种族 / 能力" />
+                <Button Name="KindExprButton" Classes="termNav" Tag="Expr" Click="KindFilterClicked" Content="称谓 / 物品 / 固定表达" />
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+
+          <!-- Anti-Spoiler Scope Card -->
+          <Border Grid.Row="1" Background="{DynamicResource ReaderInset}" BorderBrush="{DynamicResource ReaderDivider}"
+                  BorderThickness="1" CornerRadius="10" Padding="11,10" Margin="0,10,0,0">
+            <StackPanel Spacing="6">
+              <TextBlock Text="上下文范围" Classes="termSection" />
+              <TextBlock Name="SpoilerHeadline" Text="防剧透模式 · 当前页及之前" FontSize="12" FontWeight="SemiBold"
+                         Foreground="{DynamicResource ReaderSuccess}" TextWrapping="Wrap" />
+              <TextBlock Name="SpoilerDescription" Text="只展示当前页及之前出现的术语证据，避免暴露后续剧情。"
+                         Classes="termMeta" TextWrapping="Wrap" />
+              <CheckBox Name="SpoilerSafeToggle" IsChecked="True" Content="限制未来页内容" FontSize="12"
+                        IsCheckedChanged="SpoilerToggleChanged" />
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Border>
+
+      <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
+
+      <!-- Center: Candidate List -->
+      <Border Grid.Column="2" Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}"
+              BorderThickness="1" CornerRadius="11" Padding="14,12">
+        <Grid RowDefinitions="Auto,Auto,*">
+          <Grid ColumnDefinitions="*,240" ColumnSpacing="10" Margin="0,0,0,8">
+            <StackPanel Spacing="2">
+              <TextBlock Text="术语候选审核" FontSize="16" FontWeight="SemiBold" />
+              <TextBlock Text="从 NLP、词典、语料统计与分析结果中发现候选；未经人工确认不会自动进入正式术语库。"
+                         Classes="termMeta" TextWrapping="Wrap" />
+            </StackPanel>
+            <TextBox Grid.Column="1" Name="SearchBox" Classes="outlineInput" Watermark="搜索原文、译名或 lemma…"
+                     VerticalAlignment="Center" MinHeight="32" Padding="9,5" TextChanged="SearchChanged" />
+          </Grid>
+
+          <Grid Grid.Row="1" ColumnDefinitions="1.3*,1*,0.8*,Auto" Margin="12,2,12,6">
+            <TextBlock Text="源词 / lemma" Classes="termMeta" />
+            <TextBlock Grid.Column="1" Text="译名候选" Classes="termMeta" />
+            <TextBlock Grid.Column="2" Text="类型" Classes="termMeta" />
+            <TextBlock Grid.Column="3" Text="状态" Classes="termMeta" />
+          </Grid>
+
+          <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Name="CandidateList" Spacing="7" Margin="0,2,2,4" />
+          </ScrollViewer>
+          <TextBlock Grid.Row="2" Name="EmptyListHint" IsVisible="False" Margin="14,16" Classes="termMeta"
+                     Text="当前范围暂无术语候选。点击右上角「扫描当前范围」或「＋ 新建术语」，也可在语言分析窗口直接发现候选。"
+                     TextWrapping="Wrap" />
+        </Grid>
+      </Border>
+
+      <GridSplitter Grid.Column="3" ResizeDirection="Columns" Background="Transparent" />
+
+      <!-- Right Inspector -->
+      <Border Grid.Column="4" Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}"
+              BorderThickness="1" CornerRadius="11" ClipToBounds="True">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <!-- Pinned Header -->
+          <Border Padding="14,12" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1"
+                  Background="{DynamicResource ReaderInset}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <StackPanel Spacing="2">
+                <TextBlock Name="DetailTitle" Text="选择一个术语" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                <TextBlock Name="DetailSubhead" Classes="termMeta" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+              <Border Grid.Column="1" Name="DetailStatusPill" Classes="termPill" IsVisible="False">
+                <TextBlock Name="DetailStatusText" FontSize="11" FontWeight="SemiBold" />
+              </Border>
+            </Grid>
+          </Border>
+
+          <!-- Scrollable Details -->
+          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Name="DetailBody" Margin="14,12" Spacing="11" IsVisible="False">
+              <StackPanel Spacing="4">
+                <TextBlock Text="概念类型" Classes="termSection" />
+                <ComboBox Name="DetailKindPicker" HorizontalAlignment="Stretch" SelectionChanged="DetailFieldChanged" />
+              </StackPanel>
+
+              <StackPanel Spacing="4">
+                <TextBlock Text="项目偏好译名" Classes="termSection" />
+                <TextBox Name="DetailTranslation" Classes="outlineInput" Watermark="输入确认译名，例如：艾琳 / 光…"
+                         Padding="8,6" TextChanged="DetailFieldChanged" />
+              </StackPanel>
+
+              <StackPanel Spacing="4">
+                <TextBlock Text="源语别名 / 变体（逗号分隔）" Classes="termSection" />
+                <TextBox Name="DetailAliases" Classes="outlineInput" Watermark="例如：에린님, 艾琳大人"
+                         Padding="8,6" TextChanged="DetailFieldChanged" />
+              </StackPanel>
+
+              <StackPanel Spacing="4">
+                <TextBlock Text="定义 / 世界观说明" Classes="termSection" />
+                <TextBox Name="DetailDefinition" Classes="outlineInput" AcceptsReturn="True" TextWrapping="Wrap"
+                         MinHeight="56" MaxHeight="110" Padding="8,6" TextChanged="DetailFieldChanged" />
+              </StackPanel>
+
+              <CheckBox Name="DetailKiwiSync" Content="同步至 Kiwi 韩语用户词典（仅已确认/锁定生效）" FontSize="12"
+                        IsCheckedChanged="DetailFieldChanged" />
+
+              <StackPanel Spacing="5">
+                <TextBlock Text="原文证据与出现位置" Classes="termSection" />
+                <StackPanel Name="DetailOccurrences" Spacing="6" />
+              </StackPanel>
+
+              <StackPanel Spacing="5">
+                <TextBlock Text="证据来源" Classes="termSection" />
+                <StackPanel Name="DetailEvidence" Spacing="5" />
+              </StackPanel>
+
+              <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,4,0,0">
+                <Button Classes="secondary" Content="保存字段修改" FontSize="12" Padding="9,5" Click="SaveDetailClicked" />
+                <Button Classes="quiet" Content="合并到其他概念…" FontSize="12" Padding="8,5" Click="MergeConceptClicked" />
+                <Button Classes="quiet" Content="删除" FontSize="12" Padding="8,5" Foreground="{DynamicResource ReaderError}"
+                        Click="DeleteTermClicked" />
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+
+          <!-- Review Action Buttons -->
+          <Border Grid.Row="2" Name="DetailActions" Padding="12,10" Background="{DynamicResource ReaderInset}"
+                  BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,1,0,0" IsVisible="False">
+            <StackPanel Spacing="6">
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                <Button Classes="primary" Content="确认术语" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                        Click="AcceptClicked" />
+                <Button Grid.Column="1" Classes="secondary" Content="锁定译名" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                        Click="LockClicked" />
+              </Grid>
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                <Button Classes="secondary" Content="稍后再审" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                        Click="NeedsContextClicked" />
+                <Button Grid.Column="1" Classes="secondary" Content="排除为普通词" Foreground="{DynamicResource ReaderError}"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="RejectClicked" />
+              </Grid>
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- Footer Status -->
+    <Border Grid.Row="2" Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}"
+            BorderThickness="0,1,0,0" Padding="16,7">
+      <TextBlock Name="StatusBarText" Classes="termMeta" Text="已开启防剧透模式：术语候选与证据限定在当前阅读页及之前。" />
+    </Border>
+  </Grid>
+</Window>

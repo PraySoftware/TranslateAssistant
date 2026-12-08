@@ -4,6 +4,22 @@ public readonly record struct RasterArea(int PageWidth, int PageHeight, int X, i
 
 public sealed record PixelRaster(int Width, int Height, int Stride, byte[] Pixels)
 {
+    public PixelRaster PadWhite(int left, int top, int right, int bottom)
+    {
+        if (left <= 0 && top <= 0 && right <= 0 && bottom <= 0)
+            return this;
+        int paddedWidth = checked(Width + left + right);
+        int paddedHeight = checked(Height + top + bottom);
+        int paddedStride = checked(paddedWidth * 4);
+        byte[] padded = new byte[checked(paddedHeight * paddedStride)];
+        Array.Fill(padded, (byte)0xFF);
+        int copyBytes = checked(Width * 4);
+        int leftBytes = checked(left * 4);
+        for (int row = 0; row < Height; row++)
+            Buffer.BlockCopy(Pixels, row * Stride, padded, (row + top) * paddedStride + leftBytes, copyBytes);
+        return new PixelRaster(paddedWidth, paddedHeight, paddedStride, padded);
+    }
+
     public void WriteBmp(Stream destination)
     {
         const int headerSize = 54;

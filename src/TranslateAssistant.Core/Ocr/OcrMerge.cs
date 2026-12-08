@@ -35,8 +35,8 @@ public static class OcrMerge
         var bText = second.Line.Text.Trim();
         if (intersection.Area >= Math.Min(a.Area, b.Area) * .65)
         {
-            bool sameTileRegion = first.TileIndex >= 0 && second.TileIndex >= 0 && first.TileIndex != second.TileIndex &&
-                intersection.Area >= Math.Max(a.Area, b.Area) * .80;
+            bool differentTiles = first.TileIndex >= 0 && second.TileIndex >= 0 && first.TileIndex != second.TileIndex;
+            bool sameTileRegion = differentTiles && intersection.Area >= Math.Max(a.Area, b.Area) * .80;
             if (sameTileRegion || aText.Equals(bText, StringComparison.OrdinalIgnoreCase))
             {
                 if (first.NearTileEdge != second.NearTileEdge)
@@ -47,6 +47,9 @@ public static class OcrMerge
                 return second;
             if (second.NearTileEdge && aText.Contains(bText, StringComparison.OrdinalIgnoreCase))
                 return first;
+            // Across separate selection boxes or tiles, a smaller edge-clipped sliver subsumed by a full detection is noise.
+            if (differentTiles && intersection.Area >= Math.Min(a.Area, b.Area) * .80)
+                return a.Area >= b.Area ? first : second;
         }
 
         if (!first.NearTileEdge && !second.NearTileEdge)

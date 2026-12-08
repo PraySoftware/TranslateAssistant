@@ -100,7 +100,11 @@ public sealed class SentenceOutline
         foreach (var group in primary.GroupBy(line => line.SelectionId!.Value))
         {
             OcrEngine preferred = group.Any(line => line.Engine == OcrEngine.Paddle) ? OcrEngine.Paddle : OcrEngine.Surya;
-            OcrLine[] lines = [.. group.Where(line => line.Engine == preferred)];
+            OcrLine[] primaryGroup = [.. group.Where(line => line.Engine == preferred)];
+            OcrLine[] lines = preferred == OcrEngine.Paddle
+                ? [.. primaryGroup, .. group.Where(line => line.Engine == OcrEngine.Surya)
+                    .SelectMany(line => OcrComparison.UnmatchedFragments(line, primaryGroup.Select(item => item.Region.Bounds).ToArray()))]
+                : primaryGroup;
             OcrLine[] rows = [.. OcrLineLayout.JoinRowFragments(lines)];
             (string text, SentenceMap.LineSpan[] spans) = SentenceMap.BuildParagraph(rows);
             var fragment = new Fragment($"{page}:box:{group.Key:N}", text, complete: true, marginal: false,

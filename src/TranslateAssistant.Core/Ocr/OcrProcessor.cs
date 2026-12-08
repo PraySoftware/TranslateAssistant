@@ -8,9 +8,11 @@ public readonly record struct OcrTileProgress(int Current, int Total);
 public sealed class OcrProcessor(OcrWorker worker)
 {
     private const int TileSize = 2400;
+    private const int KoreanSelectionTileWidth = 1600;
     private const int MaxStripWidth = 5200;
     private const int Overlap = 384;
     private const int EdgeTolerance = 24;
+    private const int MinPaddedSelectionSide = 256;
 
     public async Task<OcrLine[]> RecognizeRegionsAsync(PdfDocument pdf, int page, IReadOnlyList<PageRect> regions,
         int dpi, CancellationToken token, bool korean = false, Action<int>? regionStarted = null)
@@ -39,13 +41,15 @@ public sealed class OcrProcessor(OcrWorker worker)
             return [];
         }
 
+        bool isSelection = region != PageRect.FullPage;
         DirectoryInfo directory = worker.Storage?.CreateTemporarySubdirectory("translate-assistant-ocr-")
             ?? Directory.CreateTempSubdirectory("translate-assistant-ocr-");
         string imagePath = Path.Combine(directory.FullName, "region.bmp");
         try
         {
             var lines = new List<TileLine>();
-            RasterArea[] tiles = [.. Tiles(size, region, dpi, preferFullWidth: korean)];
+            RasterArea[] tiles = [.. Tiles(size, region, dpi, preferFullWidth: korean && !isSelection,
+                maxTileWidth: korean && isSelection ? KoreanSelectionTileWidth : TileSize)];
             if (tiles.Length == 0)
                 return [];
             int left = tiles[0].X, top = tiles[0].Y;
@@ -54,6 +58,7 @@ public sealed class OcrProcessor(OcrWorker worker)
             for (int tileIndex = 0; tileIndex < tiles.Length; tileIndex++)
             {
                 RasterArea tile = tiles[tileIndex];
+                (int padX, int padY) = isSelection ? SelectionPadding(tile.Width, tile.Height) : (0, 0);
                 var render = Stopwatch.StartNew();
                 try
                 {
@@ -61,6 +66,8 @@ public sealed class OcrProcessor(OcrWorker worker)
                     {
                         token.ThrowIfCancellationRequested();
                         PixelRaster raster = pdf.Render(page, tile);
+                        if (padX > 0 || padY > 0)
+                            raster = raster.PadWhite(padX, padY, padX, padY);
                         using var file = File.Create(imagePath);
                         raster.WriteBmp(file);
                     }, token);
@@ -75,16 +82,16 @@ public sealed class OcrProcessor(OcrWorker worker)
                 var result = await worker.RecognizeAsync(imagePath, token, korean);
                 foreach (var line in result)
                 {
-                    if (string.IsNullOrWhiteSpace(line.Text) || !TryMap(line.Region, tile, out PageQuad polygon))
+                    if (string.IsNullOrWhiteSpace(line.Text) || !TryMap(line.Region, tile, padX, padY, out PageQuad polygon))
                         continue;
                     var words = new List<OcrWord>();
                     foreach (var word in line.Words)
                     {
-                        if (!string.IsNullOrWhiteSpace(word.Text) && TryMap(word.Region, tile, out PageQuad wordPolygon))
+                        if (!string.IsNullOrWhiteSpace(word.Text) && TryMap(word.Region, tile, padX, padY, out PageQuad wordPolygon))
                             words.Add(new OcrWord(word.Text, wordPolygon));
                     }
                     lines.Add(new TileLine(new OcrLine(line.Text, polygon, line.Score, [.. words]),
-                        NearInternalEdge(line.Region, tile, left, top, right, bottom), tileIndex));
+                        NearInternalEdge(line.Region, tile, padX, padY, left, top, right, bottom), tileIndex));
                 }
             }
             token.ThrowIfCancellationRequested();
@@ -97,6 +104,14 @@ public sealed class OcrProcessor(OcrWorker worker)
             try { directory.Delete(recursive: true); }
             catch (IOException) when (token.IsCancellationRequested) { }
         }
+    }
+
+    internal static (int PadX, int PadY) SelectionPadding(int width, int height)
+    {
+        // Tight selection crops clip DBNet/Surya edge heatmaps and cause Hangul jamo distortion or dropped lines.
+        int padX = Math.Max(Math.Clamp(width / 10, 64, 160), Math.Max(0, (MinPaddedSelectionSide - width + 1) / 2));
+        int padY = Math.Max(Math.Clamp(height / 4, 64, 160), Math.Max(0, (MinPaddedSelectionSide - height + 1) / 2));
+        return (padX, padY);
     }
 
     public static async Task<(string? PaddleFailure, string? SuryaFailure)> CompareDocumentAsync(IReadOnlyList<int> pages,
@@ -126,7 +141,8 @@ public sealed class OcrProcessor(OcrWorker worker)
         }
     }
 
-    public static IEnumerable<RasterArea> Tiles(PageSize size, PageRect region, int dpi, bool preferFullWidth = false)
+    public static IEnumerable<RasterArea> Tiles(PageSize size, PageRect region, int dpi, bool preferFullWidth = false,
+        int maxTileWidth = TileSize)
     {
         if (dpi is not (300 or 600))
             throw new ArgumentOutOfRangeException(nameof(dpi));
@@ -142,8 +158,10 @@ public sealed class OcrProcessor(OcrWorker worker)
         if (left >= right || top >= bottom)
             yield break;
         int regionWidth = right - left;
-        // The Korean recognizer uses line crops. Wide strips avoid cutting lines across columns at 600 DPI.
-        int tileWidth = preferFullWidth && regionWidth is > TileSize and <= MaxStripWidth ? regionWidth : TileSize;
+        // The Korean recognizer uses line crops. Wide strips avoid cutting lines across columns at 600 DPI on full pages,
+        // while boxed selections use narrower tiles so text_det_limit_side_len=1280 preserves Hangul stroke resolution.
+        int baseWidth = Math.Clamp(maxTileWidth, Overlap * 2, TileSize);
+        int tileWidth = preferFullWidth && regionWidth is > TileSize and <= MaxStripWidth ? regionWidth : baseWidth;
         int tileHeight = TileSize * TileSize / tileWidth;
         for (int y = top; y < bottom; y += tileHeight - Overlap)
         {
@@ -160,7 +178,7 @@ public sealed class OcrProcessor(OcrWorker worker)
         }
     }
 
-    private static bool TryMap(double[][] coordinates, RasterArea tile, out PageQuad polygon)
+    internal static bool TryMap(double[][] coordinates, RasterArea tile, int padX, int padY, out PageQuad polygon)
     {
         polygon = default;
         if (coordinates.Length != 4 || coordinates.Any(point => point.Length != 2 || point.Any(value => !double.IsFinite(value))))
@@ -169,13 +187,14 @@ public sealed class OcrProcessor(OcrWorker worker)
         return polygon.Bounds.Area > 0;
 
         PagePoint Map(double[] point) => new(
-            (tile.X + Math.Clamp(point[0], 0, tile.Width)) / tile.PageWidth,
-            (tile.Y + Math.Clamp(point[1], 0, tile.Height)) / tile.PageHeight);
+            (tile.X + Math.Clamp(point[0] - padX, 0, tile.Width)) / tile.PageWidth,
+            (tile.Y + Math.Clamp(point[1] - padY, 0, tile.Height)) / tile.PageHeight);
     }
 
-    private static bool NearInternalEdge(double[][] coordinates, RasterArea tile, int left, int top, int right, int bottom) =>
-        (tile.X > left && coordinates.Any(point => point[0] <= EdgeTolerance)) ||
-        (tile.X + tile.Width < right && coordinates.Any(point => point[0] >= tile.Width - EdgeTolerance)) ||
-        (tile.Y > top && coordinates.Any(point => point[1] <= EdgeTolerance)) ||
-        (tile.Y + tile.Height < bottom && coordinates.Any(point => point[1] >= tile.Height - EdgeTolerance));
+    private static bool NearInternalEdge(double[][] coordinates, RasterArea tile, int padX, int padY,
+        int left, int top, int right, int bottom) =>
+        (tile.X > left && coordinates.Any(point => point[0] - padX <= EdgeTolerance)) ||
+        (tile.X + tile.Width < right && coordinates.Any(point => point[0] - padX >= tile.Width - EdgeTolerance)) ||
+        (tile.Y > top && coordinates.Any(point => point[1] - padY <= EdgeTolerance)) ||
+        (tile.Y + tile.Height < bottom && coordinates.Any(point => point[1] - padY >= tile.Height - EdgeTolerance));
 }

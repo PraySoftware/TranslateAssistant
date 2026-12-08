@@ -17,9 +17,9 @@ public sealed record AgentRunOptions(string Model, string Effort, AgentAccess Ac
 {
     public bool SupportsImages => Model == "deepseek-flash";
 }
-public enum AgentActivityKind { ReplyStarted, ReplyDelta, ToolStarted, ToolFinished }
+public enum AgentActivityKind { ReplyStarted, ReplyDelta, ThinkingDelta, ToolStarted, ToolFinished }
 public sealed record AgentActivity(AgentActivityKind Kind, string? Text = null, string? ToolId = null,
-    string? Tool = null, int? Page = null, bool Failed = false);
+    string? Tool = null, int? Page = null, bool Failed = false, string? Detail = null);
 
 public sealed class PiProjectAgent
 {
@@ -124,13 +124,15 @@ public sealed class PiProjectAgent
         return type switch
         {
             "reply_started" => new(AgentActivityKind.ReplyStarted),
+            "thinking_delta" when ReadText(entry, "text") is { Length: > 0 } text => new(AgentActivityKind.ThinkingDelta, Text: text),
             "reply_delta" when ReadText(entry, "text") is { Length: > 0 } text => new(AgentActivityKind.ReplyDelta, Text: text),
             "tool_started" or "tool_finished" when ReadText(entry, "id") is { Length: > 0 } id =>
                 new(type == "tool_started" ? AgentActivityKind.ToolStarted : AgentActivityKind.ToolFinished,
                     ToolId: id, Tool: ReadText(entry, "tool"),
                     Page: entry.TryGetProperty("page", out var page) && page.ValueKind == JsonValueKind.Number &&
                         page.TryGetInt32(out int number) && number > 0 ? number : null,
-                    Failed: entry.TryGetProperty("failed", out var failed) && failed.ValueKind == JsonValueKind.True),
+                    Failed: entry.TryGetProperty("failed", out var failed) && failed.ValueKind == JsonValueKind.True,
+                    Detail: ReadText(entry, "detail")),
             _ => null
         };
 

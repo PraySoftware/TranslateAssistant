@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using TranslateAssistant.Core.Assistant;
 using TranslateAssistant.Core.Ocr;
+using TranslateAssistant.Core.Terminology;
 
 namespace TranslateAssistant.Core.Projects;
 
@@ -77,6 +78,8 @@ public sealed record ProjectState(string OriginalName, int CurrentPage, double Z
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<Guid, SentenceLayoutEdit>? SentenceLayouts { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, TermConcept>? Terminology { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public GitSyncLink? GitSync { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? GitPdfUrl { get; init; }
@@ -88,7 +91,8 @@ public sealed record ProjectState(string OriginalName, int CurrentPage, double Z
         Ocr = new(Ocr), Annotations = new(Annotations),
         SentenceEdits = SentenceEdits is null ? null : new(SentenceEdits),
         AssistantConversations = AssistantConversations is null ? null : new(AssistantConversations),
-        SentenceLayouts = SentenceLayouts is null ? null : new(SentenceLayouts)
+        SentenceLayouts = SentenceLayouts is null ? null : new(SentenceLayouts),
+        Terminology = Terminology is null ? null : new(Terminology, StringComparer.Ordinal)
     };
 
     public void Validate(int pageCount)

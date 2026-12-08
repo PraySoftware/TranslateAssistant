@@ -85,6 +85,8 @@ public sealed class AnalysisCoordinator(
             AnalysisTokenizationResult tokenization;
             AnalysisMorpheme[] localMorphemes = [];
             Dictionary<string, string>? localLemmas = null;
+            string? localNlpVersion = null;
+            double? localNlpScore = null;
             bool localSegmentation = false;
             if (cjkNlp is not null && request.Language is AnalysisLanguage.Chinese or AnalysisLanguage.Japanese
                 or AnalysisLanguage.Korean)
@@ -99,9 +101,13 @@ public sealed class AnalysisCoordinator(
                     if (local is { Tokens.Length: > 0 })
                     {
                         tokenization = new(local.Tokens, false, null);
-                        localMorphemes = local.Morphemes;
+                        localMorphemes = request.Language == AnalysisLanguage.Korean
+                            ? KoreanMorphologyRecombiner.AnnotateLexicalForms(local.Tokens, local.Morphemes)
+                            : local.Morphemes;
                         localLemmas = local.Tokens.ToDictionary(item => item.Id, item => item.Lemma,
                             StringComparer.Ordinal);
+                        localNlpVersion = local.Version;
+                        localNlpScore = local.Score;
                         localSegmentation = true;
                         diagnostics.Add(new("local_nlp", AnalysisDiagnosticSeverity.Info, [],
                             "本地 CJK 分词：" + local.Version + "。"));
@@ -170,6 +176,7 @@ public sealed class AnalysisCoordinator(
             AnalysisMorpheme[] morphemes = localMorphemes;
             AnalysisGroup[] groups = [];
             AnalysisLexicalUnit[] units = [];
+            AnalysisOcrSuggestion[] ocrSuggestions = [];
             if (tokens.Length > 0)
             {
                 try
@@ -178,12 +185,18 @@ public sealed class AnalysisCoordinator(
                     DisambiguationStageResponse result = await model.DisambiguateAsync(new(request.Language,
                         request.SourceText, request.ContextBefore, request.ContextAfter, "zh", tokens, candidates),
                         token).ConfigureAwait(false);
-                    (tokens, morphemes, groups, units) = ValidateDisambiguation(result, tokens, candidates);
+                    AnalysisMorpheme[] modelMorphemes;
+                    (tokens, modelMorphemes, groups, units) = ValidateDisambiguation(result, tokens, candidates);
                     if (localLemmas is not null)
                         tokens = [.. tokens.Select(item => localLemmas.TryGetValue(item.Id, out string? lemma)
                             ? item with { Lemma = lemma } : item)];
-                    if (morphemes.Length == 0)
-                        morphemes = localMorphemes;
+                    // Preserve authoritative local NLP morphemes (e.g. Kiwi) and only enrich meanings from LLM.
+                    morphemes = localMorphemes.Length > 0
+                        ? MergeMorphemeMeanings(localMorphemes, modelMorphemes)
+                        : modelMorphemes;
+                    if (request.Language == AnalysisLanguage.Korean && morphemes.Length > 0)
+                        morphemes = KoreanMorphologyRecombiner.AnnotateLexicalForms(tokens, morphemes);
+                    ocrSuggestions = NormalizeOcrSuggestions(result.OcrSuggestions, request.SourceText);
                     stages[AnalysisStage.Morphology] = tokenization.UsedFallback
                         ? AnalysisStageStatus.Partial : AnalysisStageStatus.Complete;
                 }
@@ -382,9 +395,9 @@ public sealed class AnalysisCoordinator(
                     {
                         progress?.Report(new(AnalysisStage.Alignment, "正在对齐原文与译文…"));
                         AlignmentStageResponse result = await model.AlignAsync(new(request.Language, targetLanguage,
-                            request.SourceText, request.TargetText, tokens, targetTokens, units), token)
+                            request.SourceText, request.TargetText, tokens, targetTokens, units, request.ProjectTerms), token)
                             .ConfigureAwait(false);
-                        var normalized = NormalizeAlignments(result.TranslationAlignments ?? [], tokens, targetTokens);
+                        var normalized = NormalizeAlignments(result.TranslationAlignments ?? [], tokens, targetTokens, request.ProjectTerms);
                         alignments = normalized.Alignments;
                         AnalysisValidator.ValidateAlignments(alignments, targetTokens, tokens);
                         if (normalized.Warnings.Count > 0)
@@ -425,12 +438,21 @@ public sealed class AnalysisCoordinator(
                 stages[AnalysisStage.Alignment] = AnalysisStageStatus.Skipped;
             }
 
+            AnalysisGrammarPattern[] grammarPatterns = request.Language == AnalysisLanguage.Korean
+                ? KoreanMorphologyRecombiner.ExtractPatterns(tokens, morphemes)
+                : [];
             var document = new AnalysisDocument("1.0", request.Language, request.TargetLanguage, request.SourceText,
                 request.TargetText, request.ContextBefore, request.ContextAfter, stages, dictionaryStatus, tokens,
                 targetTokens, morphemes, groups, units, candidates,
                 constituents, dependencies, semanticFrames, semanticRelations, rhetoricalDevices, alignments,
                 alternatives, [.. diagnostics], model.ModelName, model.PromptVersion, dictionaryVersion,
-                DateTimeOffset.UtcNow);
+                DateTimeOffset.UtcNow)
+            {
+                GrammarPatterns = grammarPatterns,
+                OcrSuggestions = ocrSuggestions,
+                LocalNlpVersion = localNlpVersion,
+                LocalNlpScore = localNlpScore
+            };
             AnalysisValidator.ValidateDocument(document);
             bool retryable = diagnostics.Any(item => item.Code is
                 "dictionary_failed" or "disambiguation_failed" or "disambiguation_rejected" or
@@ -521,9 +543,9 @@ public sealed class AnalysisCoordinator(
                     progress?.Report(new(AnalysisStage.Alignment, "译文有变化，只重新对齐…"));
                     AlignmentStageResponse result = await model.AlignAsync(new(request.Language, targetLanguage,
                         request.SourceText, request.TargetText, previous.Tokens, targetTokens,
-                        previous.LexicalUnits), token).ConfigureAwait(false);
+                        previous.LexicalUnits, request.ProjectTerms), token).ConfigureAwait(false);
                     var normalized = NormalizeAlignments(result.TranslationAlignments ?? [], previous.Tokens,
-                        targetTokens);
+                        targetTokens, request.ProjectTerms);
                     alignments = normalized.Alignments;
                     AnalysisValidator.ValidateAlignments(alignments, targetTokens, previous.Tokens);
                     if (normalized.Warnings.Count > 0)
@@ -564,7 +586,13 @@ public sealed class AnalysisCoordinator(
             previous.LexicalUnits, previous.DictionaryCandidates, previous.Constituents, previous.Dependencies,
             previous.SemanticFrames, previous.SemanticRelations, previous.RhetoricalDevices, alignments,
             previous.Alternatives, [.. diagnostics], model.ModelName, model.PromptVersion,
-            previous.DictionaryVersion, DateTimeOffset.UtcNow);
+            previous.DictionaryVersion, DateTimeOffset.UtcNow)
+        {
+            GrammarPatterns = previous.GrammarPatterns,
+            OcrSuggestions = previous.OcrSuggestions,
+            LocalNlpVersion = previous.LocalNlpVersion,
+            LocalNlpScore = previous.LocalNlpScore
+        };
         AnalysisValidator.ValidateDocument(document);
         bool retryable = diagnostics.Any(item => item.Code is "alignment_failed" or "alignment_rejected");
         if (!retryable)
@@ -724,10 +752,11 @@ public sealed class AnalysisCoordinator(
 
     private static (AnalysisAlignment[] Alignments, IReadOnlyList<string> Warnings) NormalizeAlignments(
         IEnumerable<AlignmentProposal> proposals, IReadOnlyList<AnalysisToken> source,
-        IReadOnlyList<AnalysisToken> target)
+        IReadOnlyList<AnalysisToken> target, IReadOnlyList<AnalysisTermHint>? projectTerms = null)
     {
-        var sourceIds = source.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
-        var targetIds = target.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+        var sourceById = source.ToDictionary(item => item.Id, StringComparer.Ordinal);
+        var targetById = target.ToDictionary(item => item.Id, StringComparer.Ordinal);
+        var termsById = (projectTerms ?? []).ToDictionary(item => item.ConceptId, StringComparer.Ordinal);
         var ids = new HashSet<string>(StringComparer.Ordinal);
         var alignments = new List<AnalysisAlignment>();
         var warnings = new List<string>();
@@ -735,9 +764,9 @@ public sealed class AnalysisCoordinator(
         {
             string id = proposal.Id ?? "";
             string[] sourceTokens = [.. (proposal.SourceTokenIds ?? [])
-                .Where(sourceIds.Contains).Distinct(StringComparer.Ordinal)];
+                .Where(sourceById.ContainsKey).Distinct(StringComparer.Ordinal)];
             string[] targetTokens = [.. (proposal.TargetTokenIds ?? [])
-                .Where(targetIds.Contains).Distinct(StringComparer.Ordinal)];
+                .Where(targetById.ContainsKey).Distinct(StringComparer.Ordinal)];
             if (string.IsNullOrWhiteSpace(id) || !ids.Add(id) || (sourceTokens.Length == 0 && targetTokens.Length == 0))
             {
                 warnings.Add("忽略了对齐，它没有可定位的原文或译文词块。");
@@ -747,9 +776,86 @@ public sealed class AnalysisCoordinator(
                 ? proposal.Type! : AnalysisAlignmentType.Uncertain;
             if (proposal.Type != type)
                 warnings.Add($"对齐类型「{proposal.Type}」无法识别，已标为不确定。");
-            alignments.Add(new AnalysisAlignment(id, sourceTokens, targetTokens, type, proposal.Description ?? ""));
+
+            // Punctuation additions/omissions must not be misclassified as semantic additions or omissions.
+            bool allSourcePunct = sourceTokens.Length > 0 && sourceTokens.All(tid => IsPunctuationToken(sourceById[tid]));
+            bool allTargetPunct = targetTokens.Length > 0 && targetTokens.All(tid => IsPunctuationToken(targetById[tid]));
+            if ((sourceTokens.Length == 0 && allTargetPunct) || (targetTokens.Length == 0 && allSourcePunct) ||
+                (allSourcePunct && allTargetPunct && type is AnalysisAlignmentType.Addition or AnalysisAlignmentType.Omission))
+            {
+                type = AnalysisAlignmentType.PunctuationAdjustment;
+            }
+
+            string? termConceptId = null;
+            string? termLabel = null;
+            if (!string.IsNullOrWhiteSpace(proposal.TermConceptId) &&
+                termsById.TryGetValue(proposal.TermConceptId, out AnalysisTermHint? hint))
+            {
+                termConceptId = hint.ConceptId;
+                termLabel = string.IsNullOrWhiteSpace(hint.PreferredTranslation)
+                    ? hint.SourceForm : $"{hint.SourceForm} → {hint.PreferredTranslation}";
+            }
+            else if (projectTerms is { Count: > 0 } && sourceTokens.Length > 0)
+            {
+                string joinedSource = string.Concat(sourceTokens.Select(tid => sourceById[tid].Surface));
+                AnalysisTermHint? matched = projectTerms.FirstOrDefault(term =>
+                    sourceTokens.Any(tid => string.Equals(sourceById[tid].Lemma, term.SourceForm, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(sourceById[tid].Surface, term.SourceForm, StringComparison.OrdinalIgnoreCase)) ||
+                    joinedSource.Contains(term.SourceForm, StringComparison.OrdinalIgnoreCase));
+                if (matched is not null)
+                {
+                    termConceptId = matched.ConceptId;
+                    termLabel = string.IsNullOrWhiteSpace(matched.PreferredTranslation)
+                        ? matched.SourceForm : $"{matched.SourceForm} → {matched.PreferredTranslation}";
+                }
+            }
+
+            alignments.Add(new AnalysisAlignment(id, sourceTokens, targetTokens, type, proposal.Description ?? "")
+            {
+                TermConceptId = termConceptId,
+                TermLabel = termLabel
+            });
         }
         return ([.. alignments], warnings);
+
+        static bool IsPunctuationToken(AnalysisToken token) =>
+            token.Upos == "PUNCT" || token.Surface.All(ch => char.IsPunctuation(ch) || char.IsWhiteSpace(ch));
+    }
+
+    private static AnalysisMorpheme[] MergeMorphemeMeanings(AnalysisMorpheme[] local, AnalysisMorpheme[] model)
+    {
+        if (model.Length == 0)
+            return local;
+        var modelByParent = model.ToLookup(m => m.ParentTokenId, StringComparer.Ordinal);
+        return
+        [
+            .. local.Select(item =>
+            {
+                if (!string.IsNullOrWhiteSpace(item.Meaning))
+                    return item;
+                AnalysisMorpheme? match = modelByParent[item.ParentTokenId].FirstOrDefault(other =>
+                    string.Equals(other.Form, item.Form, StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(other.Meaning));
+                return match is null ? item : item with { Meaning = match.Meaning };
+            })
+        ];
+    }
+
+    private static AnalysisOcrSuggestion[] NormalizeOcrSuggestions(OcrSuggestionProposal[]? proposals, string sourceText)
+    {
+        if (proposals is not { Length: > 0 })
+            return [];
+        var result = new List<AnalysisOcrSuggestion>();
+        foreach (OcrSuggestionProposal proposal in proposals)
+        {
+            string original = (proposal.Original ?? "").Trim();
+            string suggested = (proposal.Suggested ?? "").Trim();
+            if (original.Length == 0 || suggested.Length == 0 ||
+                string.Equals(original, suggested, StringComparison.Ordinal) ||
+                !sourceText.Contains(original, StringComparison.Ordinal))
+                continue;
+            result.Add(new AnalysisOcrSuggestion(original, suggested, (proposal.Reason ?? "疑似 OCR 断词或字符异常").Trim(), "AI"));
+        }
+        return [.. result];
     }
 
     private static AnalysisAlternative[] NormalizeAlternatives(IEnumerable<AlternativeProposal> proposals,

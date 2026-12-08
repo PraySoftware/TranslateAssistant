@@ -122,7 +122,7 @@ internal sealed partial class GitProjectSync(string remote, string branch)
     internal static partial Regex BranchPattern();
     [GeneratedRegex(@"^[0-9a-f]{40}(?:[0-9a-f]{24})?$")]
     internal static partial Regex CommitPattern();
-    [GeneratedRegex(@"^(?:project\.json|ocr/[0-9]{8}\.json|sentences/[0-9a-f]{64}\.json|(?:notes|ink|layout|chats)/[0-9a-f]{32}\.json)$")]
+    [GeneratedRegex(@"^(?:project\.json|ocr/[0-9]{8}\.json|(?:sentences|terms)/[0-9a-f]{64}\.json|(?:notes|ink|layout|chats)/[0-9a-f]{32}\.json)$")]
     internal static partial Regex ProjectPathPattern();
     [GeneratedRegex(@"^[a-zA-Z0-9_-]+@[a-zA-Z0-9.-]+:[a-zA-Z0-9._/~+-]+$")]
     private static partial Regex SshPattern();

@@ -947,7 +947,7 @@ public sealed partial class MainWindow : Window
         OpenFileButton.IsEnabled = ImportGitMenu.IsEnabled = !busyWithFile && !closing && !IsSaving;
         SettingsButton.IsEnabled = !busyWithFile && !closing && !IsSaving;
         GitSyncButton.IsEnabled = editable && !hasJob && !IsSaving;
-        AssistantHubButton.IsEnabled = PiAgentMenu.IsEnabled = editable;
+        AssistantHubButton.IsEnabled = PiAgentMenu.IsEnabled = TerminologyMenu.IsEnabled = editable;
         ReaderLayersButton.IsEnabled = !busyWithFile && !closing;
         OcrLayerMenu.IsEnabled = TranslationLayerMenu.IsEnabled = editable;
         SaveButton.IsEnabled = SaveAsButton.IsEnabled = editable && !IsSaving;

@@ -2,7 +2,7 @@ namespace TranslateAssistant.Core.Analysis;
 
 public static class AnalysisPrompts
 {
-    public const string Version = "ila-p1-4";
+    public const string Version = "ila-v2-1";
 
     public const string System = """
         你是辅助专业译者的四语语言分析器，支持中文（zh）、日文（ja）、英文（en）、韩文（ko）。
@@ -34,13 +34,16 @@ public static class AnalysisPrompts
         {"tokens":[{"id":"t0","lemma":"原形","upos":"NOUN","xpos":null,"features":{}}],
          "morphemes":[{"id":"m1","parentTokenId":"t0","form":"词素","kind":"类型","mapping":"exact|shared|abstract|unknown","meaning":"解释"}],
          "groups":[{"id":"g1","kind":"语节|文节|短语","tokenIds":["t0"],"label":"标签"}],
-         "lexicalUnits":[{"id":"l1","tokenIds":["t0"],"lemma":"词元","type":"word|phrase|construction","contextualMeaning":"语境义","selectedSenseIds":["1:0"],"state":"matched|inferred|ambiguous|unresolved","rationale":"依据"}]}
+         "lexicalUnits":[{"id":"l1","tokenIds":["t0"],"lemma":"词元","type":"word|phrase|construction","contextualMeaning":"语境义","selectedSenseIds":["1:0"],"state":"matched|inferred|ambiguous|unresolved","rationale":"依据"}],
+         "ocrSuggestions":[{"original":"原文片段","suggested":"建议修正","reason":"原因"}]}
         要求：
         - 只能使用输入中存在的 token ID 和 senseId；selectedSenseIds 必须来自本次 dictionaryCandidates 的 senseId 字段。
         - tokens 的 id 和 span 由前一步给定；可以修正 lemma/upos/xpos/features，但不要新增、删除或移动词块边界。
+        - 韩语如遇到 `진정/NNG + 하/XSV` 或 `말/NNG + 하/XSV`，词汇层 lemma 应重组为 `진정하다`、`말하다`。
         - 先看上下文，再选义项，不要默认第一义项；词典未命中或候选不足时用 inferred/unresolved，selectedSenseIds 留空。
         - 词典匹配时 state=matched；没有实际命中时禁止使用 matched。
         - morpheme 的 mapping=exact 表示 form 是父词块表面的连续子串；shared/abstract 用于活用、音变、语尾等无法一一对应的情况。
+        - 如发现明显 OCR 错字或断空格异常（如 `에린이겨 우` → `에린이 겨우`），在 ocrSuggestions 提出非破坏性建议；不要直接改写原句。无异常时 ocrSuggestions 返回空数组。
         - 不要改写词典原文释义；contextualMeaning 和 rationale 用解释语言。
         - 可以返回空数组；不要输出没有原文依据的成分。
         """;
@@ -60,12 +63,14 @@ public static class AnalysisPrompts
         - 语义角色必须同时有形态、助词或句法证据；只有语义猜测时降低置信度，不要强行分配角色。
         """;
     public const string Alignment = """
-        阶段：原文与译文对齐。
+        阶段：原文与译文对齐（术语感知）。
         输出 JSON：
-        {"translationAlignments":[{"id":"a1","sourceTokenIds":["t0","t1"],"targetTokenIds":["u0"],"type":"equivalent|explicitation|omission|addition|structural_shift|uncertain","description":""}]}
+        {"translationAlignments":[{"id":"a1","sourceTokenIds":["t0","t1"],"targetTokenIds":["u0"],"type":"equivalent|explicitation|omission|addition|structural_shift|punctuation_adjustment|uncertain","termConceptId":null,"description":""}]}
         要求：
-        - 只引用输入中存在的 source token ID 和 target token ID；允许多对多、语序调整、显化/省略/增译。
-        - 省译时 targetTokenIds 可以为空，增译时 sourceTokenIds 可以为空；不能两者都空。
+        - 只引用输入中存在的 source token ID 和 target token ID；允许多对多、语序调整、显化/省略/增译/结构调整/标点调整。
+        - 标点变化（如中文增加逗号、引号、句号或全半角转换）必须标为 punctuation_adjustment，禁止误判为 addition（增译）。
+        - 若某对齐命中输入中已确认/锁定的项目术语（projectTerms），可在 termConceptId 填写对应的 conceptId；未确认术语仅可参考，不得强制约束。
+        - 省译时 targetTokenIds 可以为空，增译或标点调整时 sourceTokenIds 可以为空；不能两者都空。
         - 不逐词对应不是错误；不要修改原文或译文，只描述对齐和风险。
         - 无法可靠对齐时用 uncertain 或返回空数组。
         """;

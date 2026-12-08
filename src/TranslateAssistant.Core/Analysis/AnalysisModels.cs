@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace TranslateAssistant.Core.Analysis;
 
 public static class AnalysisStage
@@ -94,12 +96,29 @@ public sealed record AnalysisToken(string Id, string Surface, AnalysisSpan Span,
     string? Xpos, Dictionary<string, string> Features);
 
 public sealed record AnalysisMorpheme(string Id, string ParentTokenId, string Form, string Kind, string Mapping,
-    AnalysisSpan? Span, string Meaning);
+    AnalysisSpan? Span, string Meaning)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LexicalForm { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? RawScore { get; init; }
+}
 
 public sealed record AnalysisGroup(string Id, string Kind, string[] TokenIds, string Label);
 
+public sealed record AnalysisGrammarPattern(string Id, string Pattern, string Category, string[] TokenIds,
+    string[] MorphemeIds, string Description);
+
+public sealed record AnalysisOcrSuggestion(string Original, string Suggested, string Reason, string EvidenceSource = "AI");
+
 public sealed record AnalysisLexicalUnit(string Id, string[] TokenIds, string Lemma, string Type,
-    string ContextualMeaning, string[] SelectedSenseIds, string State, string Rationale);
+    string ContextualMeaning, string[] SelectedSenseIds, string State, string Rationale)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TermConceptId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? EvidenceSource { get; init; }
+}
 
 public sealed record AnalysisDictionaryCandidate(string Id, string[] TokenIds, string ProviderId,
     string DictionaryVersion, string EntryId, string SenseId, string Lemma, string? Pos, string Reading, string Gloss,
@@ -122,7 +141,13 @@ public sealed record AnalysisRhetoricalDevice(string Id, string Type, string[] E
     string TranslationImpact);
 
 public sealed record AnalysisAlignment(string Id, string[] SourceTokenIds, string[] TargetTokenIds, string Type,
-    string Description);
+    string Description)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TermConceptId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TermLabel { get; init; }
+}
 
 public sealed record AnalysisAlternative(string Id, string[] EvidenceTokenIds, string Description,
     string TranslationImpact);
@@ -137,11 +162,12 @@ public static class AnalysisAlignmentType
     public const string Omission = "omission";
     public const string Addition = "addition";
     public const string StructuralShift = "structural_shift";
+    public const string PunctuationAdjustment = "punctuation_adjustment";
     public const string Uncertain = "uncertain";
 
     public static readonly IReadOnlySet<string> Values = new HashSet<string>(StringComparer.Ordinal)
     {
-        Equivalent, Explicitation, Omission, Addition, StructuralShift, Uncertain
+        Equivalent, Explicitation, Omission, Addition, StructuralShift, PunctuationAdjustment, Uncertain
     };
 }
 
@@ -174,7 +200,18 @@ public sealed record AnalysisDocument(
     string Model,
     string PromptVersion,
     string DictionaryVersion,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt)
+{
+    public AnalysisGrammarPattern[] GrammarPatterns { get; init; } = [];
+    public AnalysisOcrSuggestion[] OcrSuggestions { get; init; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LocalNlpVersion { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? LocalNlpScore { get; init; }
+}
+
+public sealed record AnalysisTermHint(string ConceptId, string SourceForm, string? PreferredTranslation,
+    string Category, bool IsLocked);
 
 public sealed record AnalysisRequest(
     string SentenceId,
@@ -185,7 +222,11 @@ public sealed record AnalysisRequest(
     string[] ContextBefore,
     string[] ContextAfter,
     IReadOnlyDictionary<string, string>? LockedSenses = null,
-    AnalysisDocument? PreviousDocument = null);
+    AnalysisDocument? PreviousDocument = null)
+{
+    public IReadOnlyList<AnalysisTermHint> ProjectTerms { get; init; } = [];
+    public IReadOnlyList<string> KiwiUserWords { get; init; } = [];
+}
 
 public sealed record AnalysisOutcome(AnalysisDocument Document, bool FromCache);
 

@@ -1,7 +1,8 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:l="using:TranslateAssistant.Desktop.Localization"
         x:Class="TranslateAssistant.Desktop.AssistantWindow"
-        Title="DeepSeek 辅助" Width="640" Height="670" MinWidth="440" MinHeight="440"
+        Title="{l:Tr 'DeepSeek 辅助'}" Width="640" Height="670" MinWidth="440" MinHeight="440"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Background="{DynamicResource ReaderCanvas}" Foreground="{DynamicResource ReaderInk}" FontSize="13">
   <Window.Styles>
@@ -28,7 +29,7 @@
         <TextBlock Name="Heading" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
         <ComboBox Grid.Column="1" Name="History" MinWidth="180" MaxWidth="230" MaxDropDownHeight="220"
                   FontSize="12" Padding="8,4" CornerRadius="7" Background="{DynamicResource ReaderSurface}"
-                  BorderBrush="{DynamicResource ReaderInputBorder}" AutomationProperties.Name="选择历史对话"
+                  BorderBrush="{DynamicResource ReaderInputBorder}" AutomationProperties.Name="{l:Tr '选择历史对话'}"
                   SelectionChanged="HistoryChanged" />
       </Grid>
     </Border>
@@ -36,9 +37,9 @@
       <StackPanel Spacing="6">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
           <TextBlock Name="SourceLabel" FontSize="11" Foreground="{DynamicResource ReaderMuted}" VerticalAlignment="Center" />
-          <CheckBox Grid.Column="1" Name="GlossaryToggle" Content="使用项目术语表" FontSize="11.5" MinHeight="24"
+          <CheckBox Grid.Column="1" Name="GlossaryToggle" Content="{l:Tr '使用项目术语表'}" FontSize="11.5" MinHeight="24"
                     IsCheckedChanged="GlossaryToggleChanged"
-                    ToolTip.Tip="将已确认/锁定的项目术语发送给 DeepSeek 以保持译名一致" />
+                    ToolTip.Tip="{l:Tr '将已确认/锁定的项目术语发送给 DeepSeek 以保持译名一致'}" />
         </Grid>
         <ScrollViewer MaxHeight="90" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <SelectableTextBlock Name="SourceText" TextWrapping="Wrap" />
@@ -64,19 +65,19 @@
       <StackPanel Spacing="8">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
           <TextBlock Name="Status" Foreground="{DynamicResource ReaderMuted}" TextWrapping="Wrap" VerticalAlignment="Center" />
-          <Button Grid.Column="1" Name="CancelRequest" Classes="quiet" Content="停止" IsVisible="False" Click="CancelRequestClicked" Padding="7,4" />
+          <Button Grid.Column="1" Name="CancelRequest" Classes="quiet" Content="{l:Tr '停止'}" IsVisible="False" Click="CancelRequestClicked" Padding="7,4" />
         </Grid>
         <ProgressBar Name="RequestProgress" Height="3" IsIndeterminate="True" IsVisible="False" Foreground="{DynamicResource ReaderAccent}" />
         <Grid Name="Composer" ColumnDefinitions="*,Auto" ColumnSpacing="8">
-          <TextBox Name="Question" Classes="outlineInput" Watermark="输入追问" AcceptsReturn="True" TextWrapping="Wrap"
-                   MinHeight="42" MaxHeight="104" MaxLength="8000" AutomationProperties.Name="输入给 DeepSeek 的问题" />
-          <Button Grid.Column="1" Name="Send" Classes="primary" Content="发送" IsEnabled="False" Click="SendClicked" VerticalAlignment="Center" />
+          <TextBox Name="Question" Classes="outlineInput" Watermark="{l:Tr '输入追问'}" AcceptsReturn="True" TextWrapping="Wrap"
+                   MinHeight="42" MaxHeight="104" MaxLength="8000" AutomationProperties.Name="{l:Tr '输入给 DeepSeek 的问题'}" />
+          <Button Grid.Column="1" Name="Send" Classes="primary" Content="{l:Tr '发送'}" IsEnabled="False" Click="SendClicked" VerticalAlignment="Center" />
         </Grid>
       </StackPanel>
     </Border>
     <Border Grid.Row="4" Classes="shortcutStatusBar">
       <Grid ColumnDefinitions="*,Auto">
-        <TextBlock Text="AI 对话仅保留在当前会话中，不随工程文件保存" FontSize="11" Foreground="{DynamicResource ReaderMuted}" VerticalAlignment="Center" />
+        <TextBlock Text="{l:Tr 'AI 对话仅保留在当前会话中，不随工程文件保存'}" FontSize="11" Foreground="{DynamicResource ReaderMuted}" VerticalAlignment="Center" />
         <StackPanel Grid.Column="1" Name="AssistantShortcutHints" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" />
       </Grid>
     </Border>

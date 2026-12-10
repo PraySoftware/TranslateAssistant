@@ -34,13 +34,13 @@ public sealed partial class ApplicationLogWindow : Window
         {
             entries = await Task.Run(log.Read);
             string? oldCategory = CategoryFilter.SelectedItem as string;
-            string[] categories = ["全部分类", .. entries.Select(entry => entry.Category).Distinct().Order(StringComparer.CurrentCulture)];
+            string[] categories = [Ui.Text("全部分类"), .. entries.Select(entry => Ui.Text(entry.Category)).Distinct().Order(StringComparer.CurrentCulture)];
             CategoryFilter.ItemsSource = categories;
             CategoryFilter.SelectedIndex = Math.Max(0, Array.IndexOf(categories, oldCategory));
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            StatusLine.Text = $"读取应用日志失败。{error.Message}";
+            StatusLine.Text = Ui.Format($"读取应用日志失败。{error.Message}");
             return;
         }
         finally
@@ -64,12 +64,12 @@ public sealed partial class ApplicationLogWindow : Window
         string search = SearchBox.Text?.Trim() ?? "";
         var selected = (Entries.SelectedItem as ApplicationLogRow)?.Entry;
         ApplicationLogRow[] rows = [.. entries.Reverse()
-            .Where(entry => (level < 0 || (int)entry.Level == level) && (category is null || entry.Category == category))
+            .Where(entry => (level < 0 || (int)entry.Level == level) && (category is null || Ui.Text(entry.Category) == category))
             .Select(entry => new ApplicationLogRow(entry))
             .Where(row => search.Length == 0 || row.Description.Contains(search, StringComparison.OrdinalIgnoreCase))];
         Entries.ItemsSource = rows;
         Entries.SelectedItem = rows.FirstOrDefault(row => row.Entry == selected) ?? rows.FirstOrDefault();
-        StatusLine.Text = entries.Count == 0 ? "暂无应用日志。" : $"显示 {rows.Length} 条，共 {entries.Count} 条";
+        StatusLine.Text = entries.Count == 0 ? Ui.Text("暂无应用日志。") : Ui.Format($"显示 {rows.Length} 条，共 {entries.Count} 条");
     }
 
     private void EntryChanged(object? sender, SelectionChangedEventArgs e) =>
@@ -84,7 +84,7 @@ public sealed partial class ApplicationLogWindow : Window
         {
             using IStorageFile? file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                Title = "导出全部应用日志",
+                Title = Ui.Text("导出全部应用日志"),
                 SuggestedFileName = $"TranslateAssistant-{DateTime.Now:yyyyMMdd-HHmmss}.jsonl",
                 DefaultExtension = "jsonl",
                 FileTypeChoices = [new FilePickerFileType("JSON Lines") { Patterns = ["*.jsonl"] }],
@@ -93,7 +93,7 @@ public sealed partial class ApplicationLogWindow : Window
             if (file is null)
                 return;
             var snapshot = await Task.Run(log.Read);
-            string path = file.TryGetLocalPath() ?? throw new IOException("请选择本机磁盘上的日志保存位置。");
+            string path = file.TryGetLocalPath() ?? throw new IOException(Ui.Text("请选择本机磁盘上的日志保存位置。"));
             string temporary = Path.Combine(Path.GetDirectoryName(path)!, $".translate-assistant-log-{Guid.NewGuid():N}.tmp");
             try
             {
@@ -104,11 +104,11 @@ public sealed partial class ApplicationLogWindow : Window
             {
                 File.Delete(temporary);
             }
-            StatusLine.Text = $"已导出 {snapshot.Count} 条日志。";
+            StatusLine.Text = Ui.Format($"已导出 {snapshot.Count} 条日志。");
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            StatusLine.Text = $"导出应用日志失败。{error.Message}";
+            StatusLine.Text = Ui.Format($"导出应用日志失败。{error.Message}");
         }
         finally
         {
@@ -120,16 +120,16 @@ public sealed partial class ApplicationLogWindow : Window
 public sealed record ApplicationLogRow(ApplicationLogEntry Entry)
 {
     public string Time => Entry.Timestamp.ToLocalTime().ToString("MM-dd HH:mm:ss.fff");
-    public string LevelLabel => Entry.Level switch { LogLevel.Error => "错误", LogLevel.Warning => "警告", _ => "信息" };
-    public string Category => Entry.Category;
-    public string Action => Entry.Action;
-    public string Result => Entry.Result;
+    public string LevelLabel => Entry.Level switch { LogLevel.Error => Ui.Text("错误"), LogLevel.Warning => Ui.Text("警告"), _ => Ui.Text("信息") };
+    public string Category => Ui.Text(Entry.Category);
+    public string Action => Ui.Text(Entry.Action);
+    public string Result => Ui.Text(Entry.Result);
     public string Description => string.Join("\n", new string?[]
     {
         $"{Entry.Timestamp.ToLocalTime():yyyy-MM-dd HH:mm:ss.fff zzz} · {LevelLabel} · {Category} · {Action} · {Result}",
-        $"会话 {Entry.Session}",
-        Entry.OperationId is { } id ? $"追踪编号 {id}" : null,
-        Entry.ElapsedMilliseconds is { } elapsed ? $"用时 {elapsed} ms" : null,
+        Ui.Format($"会话 {Entry.Session}"),
+        Entry.OperationId is { } id ? Ui.Format($"追踪编号 {id}") : null,
+        Entry.ElapsedMilliseconds is { } elapsed ? Ui.Format($"用时 {elapsed} ms") : null,
         Entry.Detail,
         Entry.Error
     }.Where(line => !string.IsNullOrWhiteSpace(line)));

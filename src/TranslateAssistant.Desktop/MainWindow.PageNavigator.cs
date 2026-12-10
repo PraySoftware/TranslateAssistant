@@ -174,7 +174,7 @@ public sealed partial class MainWindow
                 catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException)
                 {
                     if (ReferenceEquals(image.DataContext, item))
-                        ToolTip.SetTip(image, "无法生成缩略图，仍可打开该页");
+                        ToolTip.SetTip(image, Ui.Text("无法生成缩略图，仍可打开该页"));
                 }
             }
         }
@@ -198,17 +198,17 @@ public sealed partial class MainWindow
         private PageReviewSummary? summary;
 
         public int Page { get; } = page;
-        public string Title => $"第 {Page + 1} 页";
-        public string Correction => summary is { } value ? $"待修正 {value.NeedsCorrection}" : "正在统计…";
+        public string Title => Ui.Format($"第 {Page + 1} 页");
+        public string Correction => summary is { } value ? Ui.Format($"待修正 {value.NeedsCorrection}") : Ui.Text("正在统计…");
         public bool HasCorrections => summary?.NeedsCorrection > 0;
-        public string Confirmation => summary is { } value ? $"待确认 {value.NeedsConfirmation}" : "";
+        public string Confirmation => summary is { } value ? Ui.Format($"待确认 {value.NeedsConfirmation}") : "";
         public string Translation => summary switch
         {
-            { Recognized: true } value => $"未翻译 {value.Untranslated}",
-            { } => "未做 OCR",
+            { Recognized: true } value => Ui.Format($"未翻译 {value.Untranslated}"),
+            { } => Ui.Text("未做 OCR"),
             _ => ""
         };
-        public string Annotations => summary is { } value ? $"笔记 {value.Notes} · 批注 {value.InkAnnotations}" : "";
+        public string Annotations => summary is { } value ? Ui.Format($"笔记 {value.Notes} · 批注 {value.InkAnnotations}") : "";
 
         public event PropertyChangedEventHandler? PropertyChanged;
 

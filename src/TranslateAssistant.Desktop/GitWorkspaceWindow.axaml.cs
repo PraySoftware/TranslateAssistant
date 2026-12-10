@@ -15,9 +15,9 @@ public sealed record GitFileRow(string Path, string Status, string Label)
 {
     public string StatusLabel => Status switch
     {
-        "A" => "新增",
-        "D" => "删除",
-        "M" => "修改",
+        "A" => Ui.Text("新增"),
+        "D" => Ui.Text("删除"),
+        "M" => Ui.Text("修改"),
         _ => Status
     };
 
@@ -42,14 +42,14 @@ public sealed record GitFileRow(string Path, string Status, string Label)
         string shortId = stem.Length >= 8 ? stem[..8] : stem;
         string label = folder switch
         {
-            "ocr" when int.TryParse(stem, out int page) => $"第 {page} 页 · OCR",
-            "sentences" => $"句子校订 / 译文 · {shortId}",
-            "notes" => $"文本批注 · {shortId}",
-            "ink" => $"画笔批注 · {shortId}",
-            "layout" => $"句子重组 · {shortId}",
-            "chats" => $"AI 对话 · {shortId}",
-            "terms" => $"作品术语 · {shortId}",
-            _ => "工程清单"
+            "ocr" when int.TryParse(stem, out int page) => Ui.Format($"第 {page} 页 · OCR"),
+            "sentences" => Ui.Format($"句子校订 / 译文 · {shortId}"),
+            "notes" => Ui.Format($"文本批注 · {shortId}"),
+            "ink" => Ui.Format($"画笔批注 · {shortId}"),
+            "layout" => Ui.Format($"句子重组 · {shortId}"),
+            "chats" => Ui.Format($"AI 对话 · {shortId}"),
+            "terms" => Ui.Format($"作品术语 · {shortId}"),
+            _ => Ui.Text("工程清单")
         };
         return new(item.Path, item.Status, label);
     }
@@ -82,9 +82,9 @@ public sealed partial class GitWorkspaceWindow : Window
         string cmd = OperatingSystem.IsMacOS() ? "⌘" : "Ctrl";
         BlenderShortcutBar.Populate(GitShortcutHints,
         [
-            new($"{cmd}+Enter", "提交本地改动"),
-            new("", "点击提交/文件预览 Diff", BlenderHintKind.MouseLeft),
-            new("Esc", "关闭")
+            new($"{cmd}+Enter", Ui.Text("提交本地改动")),
+            new("", Ui.Text("点击提交/文件预览 Diff"), BlenderHintKind.MouseLeft),
+            new("Esc", Ui.Text("关闭"))
         ]);
         this.sync = sync;
         this.edit = edit;
@@ -92,8 +92,8 @@ public sealed partial class GitWorkspaceWindow : Window
         Remote.Text = owner.State.GitSync?.Remote;
         Branch.Text = owner.State.GitSync?.Branch ?? "translateassistant";
         localScope = owner.ProjectPath is not null;
-        GitStatus.Text = localScope ? "正在加载本地仓库…" : "填写远程地址后可从本地缓存或远程获取提交历史。";
-        RenderDiff("选择一项改动查看差异。");
+        GitStatus.Text = localScope ? Ui.Text("正在加载本地仓库…") : Ui.Text("填写远程地址后可从本地缓存或远程获取提交历史。");
+        RenderDiff(Ui.Text("选择一项改动查看差异。"));
         Message.TextChanged += (_, _) => UpdateControls();
         Remote.TextChanged += (_, _) => UpdateControls();
         Branch.TextChanged += (_, _) => UpdateControls();
@@ -154,13 +154,13 @@ public sealed partial class GitWorkspaceWindow : Window
         Fetch.IsVisible = Pull.IsVisible = Push.IsVisible = RemoteFields.IsVisible = !localScope;
         Fetch.IsEnabled = Pull.IsEnabled = Push.IsEnabled = !active && valid;
         Message.IsEnabled = Remote.IsEnabled = Branch.IsEnabled = PdfLinkButton.IsEnabled = !active;
-        CommitBoxTitle.Text = localScope ? "提交说明" : "同步提交说明";
+        CommitBoxTitle.Text = localScope ? Ui.Text("提交说明") : Ui.Text("同步提交说明");
         CommitLocal.IsEnabled = !active && hasLocal && Note.Length > 0;
 
-        BranchesLabel.Text = localScope ? "本地分支" : "远程分支";
+        BranchesLabel.Text = localScope ? Ui.Text("本地分支") : Ui.Text("远程分支");
         CurrentBranchLabel.Text = localScope
-            ? (hasLocal ? $"分支 · {local!.Branch}" : "未保存工程")
-            : (string.IsNullOrEmpty(BranchName) ? "远程未配置" : $"远程 · {BranchName}");
+            ? (hasLocal ? Ui.Format($"分支 · {local!.Branch}") : Ui.Text("未保存工程"))
+            : (string.IsNullOrEmpty(BranchName) ? Ui.Text("远程未配置") : Ui.Format($"远程 · {BranchName}"));
         NewBranch.IsVisible = localScope;
         NewBranch.IsEnabled = !active && hasLocal && Branches.Items.Count > 0;
         SwitchBranch.IsEnabled = MergeBranch.IsEnabled = !active && browsesAnotherBranch && hasCommit;
@@ -182,11 +182,11 @@ public sealed partial class GitWorkspaceWindow : Window
         }
         CacheBadge.IsVisible = true;
         if (localScope)
-            CacheBadgeText.Text = "本地直读";
+            CacheBadgeText.Text = Ui.Text("本地直读");
         else if (history.UsedCache)
-            CacheBadgeText.Text = history.LastFetchedAt is { } at ? $"本地缓存 · {at:MM-dd HH:mm}" : "本地缓存";
+            CacheBadgeText.Text = history.LastFetchedAt is { } at ? Ui.Format($"本地缓存 · {at:MM-dd HH:mm}") : Ui.Text("本地缓存");
         else
-            CacheBadgeText.Text = history.LastFetchedAt is { } at ? $"已同步 · {at:HH:mm}" : "已获取最新";
+            CacheBadgeText.Text = history.LastFetchedAt is { } at ? Ui.Format($"已同步 · {at:HH:mm}") : Ui.Text("已获取最新");
     }
 
     private async void LocalScopeClicked(object? sender, RoutedEventArgs e)
@@ -209,7 +209,7 @@ public sealed partial class GitWorkspaceWindow : Window
         if (RemoteAddress.Length > 0 && BranchName.Length > 0)
             await LoadRemoteCachedAsync();
         else
-            GitStatus.Text = "填写远程地址和分支后，点击「获取远程」同步历史（后续打开会自动使用本地缓存）。";
+            GitStatus.Text = Ui.Text("填写远程地址和分支后，点击「获取远程」同步历史（后续打开会自动使用本地缓存）。");
     }
 
     private async void RefreshLocalClicked(object? sender, RoutedEventArgs e) => await RefreshLocalView();
@@ -218,20 +218,20 @@ public sealed partial class GitWorkspaceWindow : Window
     {
         if (owner.ProjectPath is null)
         {
-            GitStatus.Text = "先保存 .taproj 工程，即可使用本地 Git 版本管理。";
+            GitStatus.Text = Ui.Text("先保存 .taproj 工程，即可使用本地 Git 版本管理。");
             return;
         }
         await RefreshLocalAsync(token);
         int localCount = view?.LocalChanges.Count ?? 0;
-        GitStatus.Text = $"本地仓库就绪 · 分支 {local!.Branch} · {view?.Commits.Count ?? 0} 条提交 · {localCount} 项未提交改动";
-    }, "正在读取本地仓库…");
+        GitStatus.Text = Ui.Format($"本地仓库就绪 · 分支 {local!.Branch} · {view?.Commits.Count ?? 0} 条提交 · {localCount} 项未提交改动");
+    }, Ui.Text("正在读取本地仓库…"));
 
     private Task LoadRemoteCachedAsync() => WithOperation(async token =>
     {
         await RefreshAsync(RemoteAddress, BranchName, token, refreshRemote: false);
-        string source = history?.UsedCache == true ? "已从本地缓存秒开" : "已获取远程历史";
-        GitStatus.Text = $"{source} · {Branches.ItemCount} 个分支 · {view?.Commits.Count ?? 0} 条提交";
-    }, "正在加载远程缓存…");
+        string source = history?.UsedCache == true ? Ui.Text("已从本地缓存秒开") : Ui.Text("已获取远程历史");
+        GitStatus.Text = Ui.Format($"{source} · {Branches.ItemCount} 个分支 · {view?.Commits.Count ?? 0} 条提交");
+    }, Ui.Text("正在加载远程缓存…"));
 
     private async Task RefreshLocalAsync(CancellationToken token)
     {
@@ -249,11 +249,11 @@ public sealed partial class GitWorkspaceWindow : Window
         displayedRemote = displayedBranch = null;
         Branches.ItemsSource = null;
         Commits.ItemsSource = null;
-        CommitCountLabel.Text = "0 条";
+        CommitCountLabel.Text = Ui.Text("0 条");
         LocalChangesBadge.Text = "0";
-        LocalChangesSubtext.Text = "查看当前工作区差异";
+        LocalChangesSubtext.Text = Ui.Text("查看当前工作区差异");
         LogEmpty.IsVisible = true;
-        LogEmpty.Text = localScope ? "填写提交说明后即可提交当前工程。" : "点击「获取远程」后查看分支与提交历史。";
+        LogEmpty.Text = localScope ? Ui.Text("填写提交说明后即可提交当前工程。") : Ui.Text("点击「获取远程」后查看分支与提交历史。");
         ShowChanges([], null);
         changingSelection = false;
     }
@@ -275,10 +275,10 @@ public sealed partial class GitWorkspaceWindow : Window
 
     private async void NewBranchClicked(object? sender, RoutedEventArgs e)
     {
-        var input = new TextBox { Watermark = "分支名", MaxLength = 150 };
-        var cancel = new Button { Content = "取消", Classes = { "secondary" } };
-        var create = new Button { Content = "创建", Classes = { "primary" } };
-        var dialog = MainWindow.MakeDialog($"从 {local?.Branch} 新建分支", input, cancel, create);
+        var input = new TextBox { Watermark = Ui.Text("分支名"), MaxLength = 150 };
+        var cancel = new Button { Content = Ui.Text("取消"), Classes = { "secondary" } };
+        var create = new Button { Content = Ui.Text("创建"), Classes = { "primary" } };
+        var dialog = MainWindow.MakeDialog(Ui.Format($"从 {local?.Branch} 新建分支"), input, cancel, create);
         cancel.Click += (_, _) => dialog.Close();
         create.Click += (_, _) => dialog.Close(input.Text?.Trim());
         if (await dialog.ShowDialog<string?>(this) is { Length: > 0 } name)
@@ -289,11 +289,11 @@ public sealed partial class GitWorkspaceWindow : Window
     {
         if (selectedCommit is not { } commit)
             return;
-        var cancel = new Button { Content = "取消", Classes = { "secondary" } };
-        var restore = new Button { Content = "恢复并提交", Classes = { "primary" } };
-        var dialog = MainWindow.MakeDialog("恢复工程版本", new TextBlock
+        var cancel = new Button { Content = Ui.Text("取消"), Classes = { "secondary" } };
+        var restore = new Button { Content = Ui.Text("恢复并提交"), Classes = { "primary" } };
+        var dialog = MainWindow.MakeDialog(Ui.Text("恢复工程版本"), new TextBlock
         {
-            Text = $"恢复到 {commit.Id[..9]} · {commit.Subject}。当前改动和已有提交会保留在历史中。",
+            Text = Ui.Format($"恢复到 {commit.Id[..9]} · {commit.Subject}。当前改动和已有提交会保留在历史中。"),
             TextWrapping = TextWrapping.Wrap
         }, cancel, restore);
         cancel.Click += (_, _) => dialog.Close(false);
@@ -310,13 +310,13 @@ public sealed partial class GitWorkspaceWindow : Window
             Spacing = 8,
             Children =
             {
-                new TextBlock { Text = "链接会写入 Git 工程清单，仓库读者都能看到。清空即可移除链接。", TextWrapping = TextWrapping.Wrap },
+                new TextBlock { Text = Ui.Text("链接会写入 Git 工程清单，仓库读者都能看到。清空即可移除链接。"), TextWrapping = TextWrapping.Wrap },
                 input
             }
         };
-        var cancel = new Button { Content = "取消", Classes = { "secondary" } };
-        var save = new Button { Content = "应用", Classes = { "primary" } };
-        var dialog = MainWindow.MakeDialog("PDF 下载链接", form, cancel, save);
+        var cancel = new Button { Content = Ui.Text("取消"), Classes = { "secondary" } };
+        var save = new Button { Content = Ui.Text("应用"), Classes = { "primary" } };
+        var dialog = MainWindow.MakeDialog(Ui.Text("PDF 下载链接"), form, cancel, save);
         cancel.Click += (_, _) => dialog.Close();
         save.Click += (_, _) => dialog.Close(input.Text ?? "");
         if (await dialog.ShowDialog<string?>(this) is not { } url)
@@ -328,8 +328,8 @@ public sealed partial class GitWorkspaceWindow : Window
                 await RefreshLocalAsync(token);
             else if (ViewingCurrentBranch)
                 await RefreshAsync(RemoteAddress, BranchName, token, refreshRemote: false);
-            GitStatus.Text = "PDF 链接已更新。提交后可随工程同步。";
-        }, "正在更新 PDF 链接…");
+            GitStatus.Text = Ui.Text("PDF 链接已更新。提交后可随工程同步。");
+        }, Ui.Text("正在更新 PDF 链接…"));
     }
 
     private Task EditAsync(GitLocalAction action, string value) => WithOperation(async token =>
@@ -341,13 +341,13 @@ public sealed partial class GitWorkspaceWindow : Window
             Message.Text = "";
         GitStatus.Text = result;
         await RefreshLocalAsync(token);
-    }, "正在处理本地 Git 操作…", action.ToString());
+    }, Ui.Text("正在处理本地 Git 操作…"), action.ToString());
 
     private async void FetchClicked(object? sender, RoutedEventArgs e) => await WithOperation(async token =>
     {
         await RefreshAsync(RemoteAddress, BranchName, token, refreshRemote: true);
-        GitStatus.Text = $"已增量获取远程 · {Branches.ItemCount} 个分支 · {view?.Commits.Count ?? 0} 条提交";
-    }, "正在增量获取远程分支与提交…", "获取远程历史");
+        GitStatus.Text = Ui.Format($"已增量获取远程 · {Branches.ItemCount} 个分支 · {view?.Commits.Count ?? 0} 条提交");
+    }, Ui.Text("正在增量获取远程分支与提交…"), Ui.Text("获取远程历史"));
 
     private async void BranchSelected(object? sender, SelectionChangedEventArgs e)
     {
@@ -361,8 +361,8 @@ public sealed partial class GitWorkspaceWindow : Window
             if (closed)
                 return;
             ShowBranch(branch, found);
-            GitStatus.Text = $"已切换视图至 {branch} · {found.Commits.Count} 条提交";
-        }, $"正在读取 {branch}…");
+            GitStatus.Text = Ui.Format($"已切换视图至 {branch} · {found.Commits.Count} 条提交");
+        }, Ui.Format($"正在读取 {branch}…"));
     }
 
     private async void CommitSelected(object? sender, SelectionChangedEventArgs e)
@@ -378,7 +378,7 @@ public sealed partial class GitWorkspaceWindow : Window
                 ShowChanges(changes, commit);
                 CommitMessage.Text = message.TrimEnd();
             }
-        }, "正在读取提交详情…");
+        }, Ui.Text("正在读取提交详情…"));
     }
 
     private void CommitSearchChanged(object? sender, TextChangedEventArgs e) => ApplyCommitFilter();
@@ -395,7 +395,7 @@ public sealed partial class GitWorkspaceWindow : Window
                 item.Refs.Contains(query, StringComparison.OrdinalIgnoreCase))];
         changingSelection = true;
         Commits.ItemsSource = filtered;
-        CommitCountLabel.Text = query.Length == 0 ? $"{allCommits.Count} 条" : $"{filtered.Count}/{allCommits.Count} 条";
+        CommitCountLabel.Text = query.Length == 0 ? Ui.Format($"{allCommits.Count} 条") : Ui.Format($"{filtered.Count}/{allCommits.Count} 条");
         changingSelection = false;
     }
 
@@ -419,8 +419,8 @@ public sealed partial class GitWorkspaceWindow : Window
         {
             string diff = await active.ReadDiffAsync(commit, file.Path, token);
             if (!closed)
-                RenderDiff(string.IsNullOrEmpty(diff) ? "这项改动没有可预览的文本差异。" : diff);
-        }, "正在读取文件差异…");
+                RenderDiff(string.IsNullOrEmpty(diff) ? Ui.Text("这项改动没有可预览的文本差异。") : diff);
+        }, Ui.Text("正在读取文件差异…"));
     }
 
     private async void PullClicked(object? sender, RoutedEventArgs e) => await SyncAsync(false);
@@ -431,7 +431,7 @@ public sealed partial class GitWorkspaceWindow : Window
     {
         string remote = RemoteAddress;
         string branch = BranchName;
-        string status = await sync(remote, branch, push, Note.Length == 0 ? "保存同步前的工程改动" : Note, token);
+        string status = await sync(remote, branch, push, Note.Length == 0 ? Ui.Text("保存同步前的工程改动") : Note, token);
         if (closed)
             return;
         try
@@ -444,9 +444,9 @@ public sealed partial class GitWorkspaceWindow : Window
         catch (Exception error) when (error is IOException or InvalidOperationException or InvalidDataException)
         {
             App.Log.Write("Git", "刷新同步历史", "失败", $"工程 {owner.DiagnosticId}", LogLevel.Warning, error);
-            GitStatus.Text = $"{status} 历史刷新失败。{error.Message}";
+            GitStatus.Text = Ui.Format($"{status} 历史刷新失败。{error.Message}");
         }
-    }, push ? "正在合并本地与远程改动并推送…" : "正在拉取并合并远程工程…", push ? "合并并推送" : "拉取并合并");
+    }, push ? Ui.Text("正在合并本地与远程改动并推送…") : Ui.Text("正在拉取并合并远程工程…"), push ? Ui.Text("合并并推送") : Ui.Text("拉取并合并"));
 
     private async Task RefreshAsync(string remote, string branch, CancellationToken token, bool refreshRemote)
     {
@@ -479,9 +479,9 @@ public sealed partial class GitWorkspaceWindow : Window
         view = found;
         allCommits = found.Commits;
         LocalChangesBadge.Text = found.LocalChanges.Count.ToString(CultureInfo.InvariantCulture);
-        LocalChangesSubtext.Text = found.LocalChanges.Count == 0 ? "工作区干净，暂无未提交改动" : $"共 {found.LocalChanges.Count} 项改动待提交";
+        LocalChangesSubtext.Text = found.LocalChanges.Count == 0 ? Ui.Text("工作区干净，暂无未提交改动") : Ui.Format($"共 {found.LocalChanges.Count} 项改动待提交");
         LogEmpty.IsVisible = found.Commits.Count == 0;
-        LogEmpty.Text = localScope ? "暂无提交记录。在左下角填写说明即可创建首次提交。" : "此分支还没有提交。首次推送会创建分支。";
+        LogEmpty.Text = localScope ? Ui.Text("暂无提交记录。在左下角填写说明即可创建首次提交。") : Ui.Text("此分支还没有提交。首次推送会创建分支。");
         changingSelection = false;
         ApplyCommitFilter();
         ShowChanges(found.LocalChanges, null);
@@ -494,15 +494,15 @@ public sealed partial class GitWorkspaceWindow : Window
         selectedCommit = commit;
         CommitMessagePanel.IsVisible = commit is not null;
         CommitMessage.Text = null;
-        ChangeHeading.Text = commit is null ? "当前未提交改动" : $"提交 {commit.Id[..9]}";
+        ChangeHeading.Text = commit is null ? Ui.Text("当前未提交改动") : Ui.Format($"提交 {commit.Id[..9]}");
         ChangeSummary.Text = commit is null
-            ? $"{changes.Count} 个文件"
-            : $"{commit.Author} · {commit.Time:yyyy-MM-dd HH:mm} · {changes.Count} 个文件";
+            ? Ui.Format($"{changes.Count} 个文件")
+            : Ui.Format($"{commit.Author} · {commit.Time:yyyy-MM-dd HH:mm} · {changes.Count} 个文件");
         ToolTip.SetTip(ChangeSummary, ChangeSummary.Text);
         GitFileRow[] rows = changes.Select(GitFileRow.From).ToArray();
         Files.ItemsSource = rows;
         Files.SelectedItem = null;
-        RenderDiff(changes.Count > 0 ? "点击上方任一文件以查看行级差异。" : "当前没有改动文件。");
+        RenderDiff(changes.Count > 0 ? Ui.Text("点击上方任一文件以查看行级差异。") : Ui.Text("当前没有改动文件。"));
         changingSelection = prior;
     }
 
@@ -516,7 +516,7 @@ public sealed partial class GitWorkspaceWindow : Window
         {
             if (displayed++ > 1600)
             {
-                DiffLines.Children.Add(new TextBlock { Text = "… 仅显示前 1600 行 …", Foreground = App.Brush("ReaderMuted"), FontSize = 11 });
+                DiffLines.Children.Add(new TextBlock { Text = Ui.Text("… 仅显示前 1600 行 …"), Foreground = App.Brush("ReaderMuted"), FontSize = 11 });
                 break;
             }
             if (line.StartsWith("diff --git ", StringComparison.Ordinal) || line.StartsWith("index ", StringComparison.Ordinal) ||
@@ -590,7 +590,7 @@ public sealed partial class GitWorkspaceWindow : Window
         catch (OperationCanceledException)
         {
             if (!closed)
-                GitStatus.Text = "操作已停止或超时。";
+                GitStatus.Text = Ui.Text("操作已停止或超时。");
         }
         catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException or
             ArgumentException or JsonException or UnauthorizedAccessException)

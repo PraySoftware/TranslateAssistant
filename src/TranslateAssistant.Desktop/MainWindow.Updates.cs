@@ -31,9 +31,9 @@ public sealed partial class MainWindow
             if (closing || !info.IsUpdateAvailable)
                 return;
             discoveredUpdate = info;
-            UpdateBadgeButton.Content = $"↑ 新版本 {info.TagName}";
+            UpdateBadgeButton.Content = Ui.Format($"↑ 新版本 {info.TagName}");
             UpdateBadgeButton.IsVisible = true;
-            ToolTip.SetTip(UpdateBadgeButton, $"发现新版本 {info.TagName}（当前 v{info.CurrentVersion.ToString(3)}），点击查看并下载");
+            ToolTip.SetTip(UpdateBadgeButton, Ui.Format($"发现新版本 {info.TagName}（当前 v{info.CurrentVersion.ToString(3)}），点击查看并下载"));
         }
         catch (Exception error)
         {
@@ -56,7 +56,7 @@ public sealed partial class MainWindow
             Background = App.Brush("ReaderInset"),
             CornerRadius = new CornerRadius(999),
             Padding = new Thickness(10, 4),
-            Child = new TextBlock { Text = $"当前版本 v{currentVersion.ToString(3)}", FontSize = 12, Foreground = App.Brush("ReaderSecondaryInk") }
+            Child = new TextBlock { Text = Ui.Format($"当前版本 v{currentVersion.ToString(3)}"), FontSize = 12, Foreground = App.Brush("ReaderSecondaryInk") }
         };
         var latestPill = new Border
         {
@@ -72,7 +72,7 @@ public sealed partial class MainWindow
 
         var statusLabel = new TextBlock
         {
-            Text = "正在从 GitHub 检查最新版本…",
+            Text = Ui.Text("正在从 GitHub 检查最新版本…"),
             TextWrapping = TextWrapping.Wrap,
             Foreground = App.Brush("ReaderSecondaryInk")
         };
@@ -111,11 +111,11 @@ public sealed partial class MainWindow
             Children = { versionRow, statusLabel, progress, notesCard }
         };
 
-        var openGitHub = new Button { Content = "在 GitHub 查看", Classes = { "quiet" }, IsVisible = false };
-        var downloadButton = new Button { Content = AppUpdateService.CanApplyInPlace() ? "下载并安装更新" : "下载安装包", Classes = { "primary" }, IsVisible = false };
-        var closeButton = new Button { Content = "关闭", Classes = { "secondary" }, IsDefault = true };
+        var openGitHub = new Button { Content = Ui.Text("在 GitHub 查看"), Classes = { "quiet" }, IsVisible = false };
+        var downloadButton = new Button { Content = AppUpdateService.CanApplyInPlace() ? Ui.Text("下载并安装更新") : Ui.Text("下载安装包"), Classes = { "primary" }, IsVisible = false };
+        var closeButton = new Button { Content = Ui.Text("关闭"), Classes = { "secondary" }, IsDefault = true };
 
-        Window dialog = MakeDialog("检查更新", body, openGitHub, downloadButton, closeButton);
+        Window dialog = MakeDialog(Ui.Text("检查更新"), body, openGitHub, downloadButton, closeButton);
         dialog.Width = 540;
 
         using var cts = new CancellationTokenSource();
@@ -149,7 +149,7 @@ public sealed partial class MainWindow
                     catch (Exception error)
                     {
                         install.Fail(error);
-                        statusLabel.Text = "启动更新失败：" + error.Message;
+                        statusLabel.Text = Ui.Text("启动更新失败：") + error.Message;
                     }
                 }
                 else
@@ -163,7 +163,7 @@ public sealed partial class MainWindow
             progress.IsVisible = true;
             progress.IsIndeterminate = false;
             progress.Value = 0;
-            statusLabel.Text = $"正在下载 {activeInfo.AssetName}…";
+            statusLabel.Text = Ui.Format($"正在下载 {activeInfo.AssetName}…");
             using var trace = App.Log.Begin("更新", "下载", $"版本 {activeInfo.LatestVersion}");
             try
             {
@@ -171,25 +171,25 @@ public sealed partial class MainWindow
                 {
                     progress.Value = fraction;
                     statusLabel.Text = fraction < 0.99
-                        ? $"正在下载 {activeInfo.AssetName}… {fraction:P0}"
-                        : "正在校验 SHA-256 完整性…";
+                        ? Ui.Format($"正在下载 {activeInfo.AssetName}… {fraction:P0}")
+                        : Ui.Text("正在校验 SHA-256 完整性…");
                 });
                 DownloadedUpdate result = await updateService.DownloadAndVerifyAsync(activeInfo, reporter, cts.Token);
                 downloadedZip = result.ZipPath;
                 trace.Complete($"SHA-256 已校验 {result.ChecksumVerified}");
                 progress.IsVisible = false;
-                string verifyText = result.ChecksumVerified ? "（SHA-256 校验通过）" : "";
+                string verifyText = result.ChecksumVerified ? Ui.Text("（SHA-256 校验通过）") : "";
 
                 if (AppUpdateService.CanApplyInPlace())
                 {
-                    statusLabel.Text = $"下载完成{verifyText}，点击下方按钮将关闭当前程序、自动覆盖更新并重启。";
-                    downloadButton.Content = "立即安装并重启";
+                    statusLabel.Text = Ui.Format($"下载完成{verifyText}，点击下方按钮将关闭当前程序、自动覆盖更新并重启。");
+                    downloadButton.Content = Ui.Text("立即安装并重启");
                     downloadButton.IsEnabled = true;
                 }
                 else
                 {
-                    statusLabel.Text = $"已下载到本机{verifyText}：{result.ZipPath}";
-                    downloadButton.Content = "打开下载目录";
+                    statusLabel.Text = Ui.Format($"已下载到本机{verifyText}：{result.ZipPath}");
+                    downloadButton.Content = Ui.Text("打开下载目录");
                     downloadButton.IsEnabled = true;
                 }
             }
@@ -198,7 +198,7 @@ public sealed partial class MainWindow
             {
                 progress.IsVisible = false;
                 trace.Fail(error);
-                statusLabel.Text = "下载更新失败：" + error.Message;
+                statusLabel.Text = Ui.Text("下载更新失败：") + error.Message;
                 downloadButton.IsEnabled = true;
             }
         };
@@ -217,11 +217,11 @@ public sealed partial class MainWindow
                 if (activeInfo.IsUpdateAvailable)
                 {
                     discoveredUpdate = activeInfo;
-                    UpdateBadgeButton.Content = $"↑ 新版本 {activeInfo.TagName}";
+                    UpdateBadgeButton.Content = Ui.Format($"↑ 新版本 {activeInfo.TagName}");
                     UpdateBadgeButton.IsVisible = true;
-                    latestText.Text = $"最新版本 {activeInfo.TagName}";
+                    latestText.Text = Ui.Format($"最新版本 {activeInfo.TagName}");
                     string sizeText = activeInfo.AssetSizeBytes is { } bytes ? $"（{bytes / (1024.0 * 1024.0):F1} MB）" : "";
-                    statusLabel.Text = $"发现新版本 {activeInfo.ReleaseName}{sizeText}。";
+                    statusLabel.Text = Ui.Format($"发现新版本 {activeInfo.ReleaseName}{sizeText}。");
                     if (!string.IsNullOrWhiteSpace(activeInfo.ReleaseNotes))
                     {
                         notesText.Text = activeInfo.ReleaseNotes;
@@ -233,8 +233,8 @@ public sealed partial class MainWindow
                 {
                     latestPill.Background = App.Brush("ReaderSuccessFill");
                     latestText.Foreground = App.Brush("ReaderSuccess");
-                    latestText.Text = $"已是最新 {activeInfo.TagName}";
-                    statusLabel.Text = "当前已经是最新版本，无需更新。";
+                    latestText.Text = Ui.Format($"已是最新 {activeInfo.TagName}");
+                    statusLabel.Text = Ui.Text("当前已经是最新版本，无需更新。");
                     UpdateBadgeButton.IsVisible = false;
                 }
             }

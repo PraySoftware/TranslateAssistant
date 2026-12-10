@@ -1,7 +1,8 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:l="using:TranslateAssistant.Desktop.Localization"
         x:Class="TranslateAssistant.Desktop.SettingsWindow"
-        Title="设置" Width="510" Height="660" MinWidth="380" MinHeight="340"
+        Title="{l:Tr '设置'}" Width="510" Height="660" MinWidth="380" MinHeight="340"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Background="{DynamicResource ReaderCanvas}" Foreground="{DynamicResource ReaderInk}" FontSize="13">
   <Window.Styles>
@@ -13,6 +14,14 @@
     <Style Selector="CheckBox">
       <Setter Property="MinHeight" Value="32" />
       <Setter Property="Foreground" Value="{DynamicResource ReaderInk}" />
+      <Setter Property="ContentTemplate">
+        <DataTemplate>
+          <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+        </DataTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="TextBlock">
+      <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="ComboBox">
       <Setter Property="Width" Value="126" />
@@ -30,95 +39,102 @@
 
   <Grid RowDefinitions="Auto,*,Auto">
     <Border Padding="24,16" Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1">
-      <TextBlock Text="偏好设置" FontSize="20" FontWeight="SemiBold" />
+      <TextBlock Text="{l:Tr '偏好设置'}" FontSize="20" FontWeight="SemiBold" />
     </Border>
     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel Margin="24,16,24,18" Spacing="15">
         <StackPanel Spacing="6">
-          <TextBlock Text="文字识别" Classes="section" />
+          <TextBlock Text="{l:Tr '文字识别'}" Classes="section" />
           <Grid RowDefinitions="Auto,Auto,Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="7" ColumnSpacing="12">
-            <TextBlock Text="整页识别默认分辨率" VerticalAlignment="Center" />
-            <ComboBox Grid.Column="1" Name="PageDpi" AutomationProperties.Name="整页识别默认分辨率" />
-            <TextBlock Grid.Row="1" Text="框选识别默认分辨率" VerticalAlignment="Center" />
-            <ComboBox Grid.Row="1" Grid.Column="1" Name="SelectionDpi" AutomationProperties.Name="框选识别默认分辨率" />
-            <CheckBox Grid.Row="2" Grid.ColumnSpan="2" Name="Compare" Content="默认使用 Surya 比对识别结果" />
+            <TextBlock Text="{l:Tr '整页识别默认分辨率'}" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" Name="PageDpi" AutomationProperties.Name="{l:Tr '整页识别默认分辨率'}" />
+            <TextBlock Grid.Row="1" Text="{l:Tr '框选识别默认分辨率'}" VerticalAlignment="Center" />
+            <ComboBox Grid.Row="1" Grid.Column="1" Name="SelectionDpi" AutomationProperties.Name="{l:Tr '框选识别默认分辨率'}" />
+            <CheckBox Grid.Row="2" Grid.ColumnSpan="2" Name="Compare" Content="{l:Tr '默认使用 Surya 比对识别结果'}" />
             <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Name="KoreanComparisonNotice" IsVisible="False"
-                       VerticalAlignment="Center" Text="韩文模式使用 PP-OCRv5 韩文模型与 Surya 交叉比对" TextWrapping="Wrap" />
-            <TextBlock Grid.Row="3" Text="OCR 识别语言" VerticalAlignment="Center" />
-            <ComboBox Grid.Row="3" Grid.Column="1" Name="OcrLanguage" AutomationProperties.Name="OCR 识别语言" />
+                       VerticalAlignment="Center" Text="{l:Tr '韩文模式使用 PP-OCRv5 韩文模型与 Surya 交叉比对'}" TextWrapping="Wrap" />
+            <TextBlock Grid.Row="3" Text="{l:Tr 'OCR 识别语言'}" VerticalAlignment="Center" />
+            <ComboBox Grid.Row="3" Grid.Column="1" Name="OcrLanguage" AutomationProperties.Name="{l:Tr 'OCR 识别语言'}" />
           </Grid>
           <Border Name="ProjectRow" Background="{DynamicResource ReaderInset}" Margin="-8,2,-8,0" Padding="8,8" CornerRadius="8">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <TextBlock Text="当前文档整页分辨率" FontWeight="Medium" VerticalAlignment="Center" />
-              <ComboBox Grid.Column="1" Name="ProjectDpi" AutomationProperties.Name="当前文档整页分辨率" />
+              <TextBlock Text="{l:Tr '当前文档整页分辨率'}" FontWeight="Medium" VerticalAlignment="Center" />
+              <ComboBox Grid.Column="1" Name="ProjectDpi" AutomationProperties.Name="{l:Tr '当前文档整页分辨率'}" />
             </Grid>
           </Border>
         </StackPanel>
 
         <Border Height="1" Background="{DynamicResource ReaderDivider}" />
         <StackPanel Spacing="6">
-          <TextBlock Text="OCR 运行环境" Classes="section" />
-          <CheckBox Name="Accelerate" Content="启用 GPU 加速（重启后生效）" />
+          <TextBlock Text="{l:Tr 'OCR 运行环境'}" Classes="section" />
+          <CheckBox Name="Accelerate" Content="{l:Tr '启用 GPU 加速（重启后生效）'}" />
           <TextBlock Name="CurrentOcrDevice" Foreground="{DynamicResource ReaderMuted}" TextWrapping="Wrap" />
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <StackPanel Spacing="2" VerticalAlignment="Center">
-              <TextBlock Text="模型与 Python 存储位置" />
+              <TextBlock Text="{l:Tr '模型与 Python 存储位置'}" />
               <TextBlock Name="OcrStoragePath" Foreground="{DynamicResource ReaderMuted}" TextTrimming="CharacterEllipsis" />
             </StackPanel>
-            <Button Grid.Column="1" Classes="secondary" Content="选择目录" Click="ChooseOcrStorageClicked" />
+            <Button Grid.Column="1" Classes="secondary" Content="{l:Tr '选择目录'}" Click="ChooseOcrStorageClicked" />
           </Grid>
         </StackPanel>
 
         <Border Height="1" Background="{DynamicResource ReaderDivider}" />
         <StackPanel Spacing="6">
-          <TextBlock Text="词典" Classes="section" />
+          <TextBlock Text="{l:Tr '词典'}" Classes="section" />
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-            <TextBlock Text="默认查词语言" VerticalAlignment="Center" />
-            <ComboBox Grid.Column="1" Name="Language" AutomationProperties.Name="默认查词语言" />
+            <TextBlock Text="{l:Tr '默认查词语言'}" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" Name="Language" AutomationProperties.Name="{l:Tr '默认查词语言'}" />
           </Grid>
         </StackPanel>
 
         <Border Height="1" Background="{DynamicResource ReaderDivider}" />
         <StackPanel Spacing="6">
-          <TextBlock Text="DeepSeek 辅助" Classes="section" />
+          <TextBlock Text="{l:Tr 'DeepSeek 辅助'}" Classes="section" />
           <TextBlock Text="DeepSeek-V4.1-Flash" Foreground="{DynamicResource ReaderMuted}" />
-          <TextBox Name="DeepSeekKey" Classes="outlineInput" Watermark="API 密钥" PasswordChar="●" MaxLength="512" AutomationProperties.Name="DeepSeek API 密钥" />
+          <TextBox Name="DeepSeekKey" Classes="outlineInput" Watermark="{l:Tr 'API 密钥'}" PasswordChar="●" MaxLength="512" AutomationProperties.Name="{l:Tr 'DeepSeek API 密钥'}" />
           <TextBlock Name="CredentialStatus"
                      Foreground="{DynamicResource ReaderMuted}" TextWrapping="Wrap" />
-          <TextBlock Text="目标语言" />
-          <TextBox Name="AssistantTarget" Classes="outlineInput" MaxLength="80" AutomationProperties.Name="辅助翻译目标语言" />
+          <TextBlock Text="{l:Tr '目标语言'}" />
+          <TextBox Name="AssistantTarget" Classes="outlineInput" MaxLength="80" AutomationProperties.Name="{l:Tr '辅助翻译目标语言'}" />
           <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
-            <TextBlock Text="辅助判断思考强度" VerticalAlignment="Center" />
-            <ComboBox Grid.Column="1" Name="AssistantReviewThinking" MinWidth="138" AutomationProperties.Name="辅助判断思考强度" />
-            <TextBlock Grid.Row="1" Text="辅助翻译思考强度" VerticalAlignment="Center" />
-            <ComboBox Grid.Row="1" Grid.Column="1" Name="AssistantTranslationThinking" MinWidth="138" AutomationProperties.Name="辅助翻译思考强度" />
+            <TextBlock Text="{l:Tr '辅助判断思考强度'}" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" Name="AssistantReviewThinking" MinWidth="138" AutomationProperties.Name="{l:Tr '辅助判断思考强度'}" />
+            <TextBlock Grid.Row="1" Text="{l:Tr '辅助翻译思考强度'}" VerticalAlignment="Center" />
+            <ComboBox Grid.Row="1" Grid.Column="1" Name="AssistantTranslationThinking" MinWidth="138" AutomationProperties.Name="{l:Tr '辅助翻译思考强度'}" />
           </Grid>
-          <TextBlock Text="判断系统提示词" />
-          <TextBox Name="AssistantReviewPrompt" Classes="outlineInput" Watermark="留空恢复默认"
-                   AcceptsReturn="True" TextWrapping="Wrap" MaxLength="4000" MaxHeight="100" AutomationProperties.Name="判断系统提示词" />
-          <TextBlock Text="翻译系统提示词" />
-          <TextBox Name="AssistantTranslationPrompt" Classes="outlineInput" Watermark="留空恢复默认"
-                   AcceptsReturn="True" TextWrapping="Wrap" MaxLength="4000" MaxHeight="100" AutomationProperties.Name="翻译系统提示词" />
-          <CheckBox Name="UseGlossaryInTranslation" Content="辅助翻译、AI 对话与 Pi Agent 默认使用项目术语表" />
-          <CheckBox Name="UseGlossaryInAnalysis" Content="语言分析默认使用项目术语表与 Kiwi 用户词典" />
+          <TextBlock Text="{l:Tr '判断系统提示词'}" />
+          <TextBox Name="AssistantReviewPrompt" Classes="outlineInput" Watermark="{l:Tr '留空恢复默认'}"
+                   AcceptsReturn="True" TextWrapping="Wrap" MaxLength="4000" MaxHeight="100" AutomationProperties.Name="{l:Tr '判断系统提示词'}" />
+          <TextBlock Text="{l:Tr '翻译系统提示词'}" />
+          <TextBox Name="AssistantTranslationPrompt" Classes="outlineInput" Watermark="{l:Tr '留空恢复默认'}"
+                   AcceptsReturn="True" TextWrapping="Wrap" MaxLength="4000" MaxHeight="100" AutomationProperties.Name="{l:Tr '翻译系统提示词'}" />
+          <CheckBox Name="UseGlossaryInTranslation" Content="{l:Tr '辅助翻译、AI 对话与 Pi Agent 默认使用项目术语表'}" />
+          <CheckBox Name="UseGlossaryInAnalysis" Content="{l:Tr '语言分析默认使用项目术语表与 Kiwi 用户词典'}" />
         </StackPanel>
 
         <Border Height="1" Background="{DynamicResource ReaderDivider}" />
         <StackPanel Spacing="3">
-          <TextBlock Text="外观与阅读" Classes="section" />
+          <TextBlock Text="{l:Tr '外观与阅读'}" Classes="section" />
           <Grid ColumnDefinitions="*,Auto" Margin="0,3,0,5">
-            <TextBlock Text="应用主题" VerticalAlignment="Center" />
-            <ComboBox Grid.Column="1" Name="Appearance" MinWidth="138" AutomationProperties.Name="应用主题" />
+            <StackPanel Spacing="2">
+              <TextBlock Text="{l:Tr '界面语言'}" />
+              <TextBlock Text="{l:Tr '重启后应用界面语言。'}" Foreground="{DynamicResource ReaderMuted}" />
+            </StackPanel>
+            <ComboBox Grid.Column="1" Name="UiLanguage" MinWidth="138" AutomationProperties.Name="{l:Tr '界面语言'}" />
           </Grid>
-          <CheckBox Name="FitPage" Content="新打开的 PDF 自动适合窗口" ToolTip.Tip="关闭后以 100% 显示新 PDF" />
-          <CheckBox Name="ShowInspector" Content="打开文档时显示右侧面板" />
-          <CheckBox Name="ShowOcrBounds" Content="默认显示 OCR 边界框" />
-          <CheckBox Name="ShowHoverTranslation" Content="默认随鼠标显示已确认译文" />
-          <CheckBox Name="CheckUpdatesOnStartup" Content="启动时自动检查 GitHub 新版本" />
+          <Grid ColumnDefinitions="*,Auto" Margin="0,3,0,5">
+            <TextBlock Text="{l:Tr '应用主题'}" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" Name="Appearance" MinWidth="138" AutomationProperties.Name="{l:Tr '应用主题'}" />
+          </Grid>
+          <CheckBox Name="FitPage" Content="{l:Tr '新打开的 PDF 自动适合窗口'}" ToolTip.Tip="{l:Tr '关闭后以 100% 显示新 PDF'}" />
+          <CheckBox Name="ShowInspector" Content="{l:Tr '打开文档时显示右侧面板'}" />
+          <CheckBox Name="ShowOcrBounds" Content="{l:Tr '默认显示 OCR 边界框'}" />
+          <CheckBox Name="ShowHoverTranslation" Content="{l:Tr '默认随鼠标显示已确认译文'}" />
+          <CheckBox Name="CheckUpdatesOnStartup" Content="{l:Tr '启动时自动检查 GitHub 新版本'}" />
         </StackPanel>
         <Border Height="1" Background="{DynamicResource ReaderDivider}" />
         <StackPanel Spacing="6">
-          <TextBlock Text="快捷键" Classes="section" />
+          <TextBlock Text="{l:Tr '快捷键'}" Classes="section" />
           <StackPanel Name="ShortcutEditor" Spacing="4" />
           <TextBlock Name="ShortcutError" Foreground="{DynamicResource ReaderError}" TextWrapping="Wrap" />
         </StackPanel>
@@ -126,9 +142,9 @@
     </ScrollViewer>
     <Border Grid.Row="2" Padding="18,12,24,12" Background="{DynamicResource ReaderInset}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,1,0,0">
       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-        <Button Content="恢复默认设置" Classes="quiet" HorizontalAlignment="Left" Click="RestoreClicked" />
-        <Button Grid.Column="1" Content="取消" MinWidth="66" HorizontalContentAlignment="Center" Classes="secondary" Click="CancelClicked" />
-        <Button Grid.Column="2" Content="保存" MinWidth="72" HorizontalContentAlignment="Center" Classes="primary" Click="SaveClicked" />
+        <Button Content="{l:Tr '恢复默认设置'}" Classes="quiet" HorizontalAlignment="Left" Click="RestoreClicked" />
+        <Button Grid.Column="1" Content="{l:Tr '取消'}" MinWidth="66" HorizontalContentAlignment="Center" Classes="secondary" Click="CancelClicked" />
+        <Button Grid.Column="2" Content="{l:Tr '保存'}" MinWidth="72" HorizontalContentAlignment="Center" Classes="primary" Click="SaveClicked" />
       </Grid>
     </Border>
   </Grid>

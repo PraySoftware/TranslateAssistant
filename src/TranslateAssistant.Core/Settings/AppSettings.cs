@@ -5,6 +5,7 @@ using TranslateAssistant.Core.Dictionary;
 namespace TranslateAssistant.Core.Settings;
 
 public enum AppAppearance { System, Light, Dark }
+public enum InterfaceLanguage { Chinese, Japanese, Korean, English, System }
 
 public sealed record AppSettings
 {
@@ -19,6 +20,7 @@ public sealed record AppSettings
     public bool UseDefaultOcrStorage { get; init; }
     public DictionaryLanguage DictionaryLanguage { get; init; } = DictionaryLanguage.Auto;
     public AppAppearance Appearance { get; init; }
+    public InterfaceLanguage UiLanguage { get; init; }
     public bool FitPageOnOpen { get; init; } = true;
     public bool ShowInspectorOnOpen { get; init; } = true;
     public bool ShowOcrBounds { get; init; }

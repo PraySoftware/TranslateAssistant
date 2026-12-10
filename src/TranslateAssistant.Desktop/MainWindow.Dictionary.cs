@@ -54,7 +54,7 @@ public sealed partial class MainWindow
         };
         await LookupDictionary(async (language, token) =>
         {
-            SetDictionaryStatus("正在读取选区文字…", busy: true);
+            SetDictionaryStatus(Ui.Text("正在读取选区文字…"), busy: true);
             string text = await Task.Run(() => owner.Document.GetTextInRegion(page, area), token);
             if (DictionaryLookup.DetectLanguages(text).Count > 0)
                 return text;
@@ -69,7 +69,7 @@ public sealed partial class MainWindow
                     return cached;
             }
 
-            SetDictionaryStatus("正在识别选区…", busy: true);
+            SetDictionaryStatus(Ui.Text("正在识别选区…"), busy: true);
             // Leave room for surrounding strokes, then keep only words overlapping the original selection.
             PageRect crop = new PageRect(area.X - .004, area.Y - .005, area.Width + .008, area.Height + .010)
                 .Intersect(PageRect.FullPage);
@@ -125,14 +125,14 @@ public sealed partial class MainWindow
             if (query.Length == 0)
             {
                 trace.Complete("未取得文字");
-                SetDictionaryStatus("没有读到选区文字，可以手动输入单词。");
+                SetDictionaryStatus(Ui.Text("没有读到选区文字，可以手动输入单词。"));
                 DictionaryQuery.Focus();
                 return;
             }
             if (query.Length > DictionaryQuery.MaxLength)
             {
                 trace.Warn("选区文字超过查词长度上限");
-                SetDictionaryStatus("选区文字太长，请缩小选区或输入要查的短语。");
+                SetDictionaryStatus(Ui.Text("选区文字太长，请缩小选区或输入要查的短语。"));
                 return;
             }
 
@@ -142,12 +142,12 @@ public sealed partial class MainWindow
             if (languages.Count == 0)
             {
                 trace.Complete("未匹配词典语言");
-                SetDictionaryStatus("请输入中文、日文、韩文或英文单词。");
+                SetDictionaryStatus(Ui.Text("请输入中文、日文、韩文或英文单词。"));
                 return;
             }
 
             loadingDictionaryLanguages = languages;
-            SetDictionaryStatus("正在查词…", busy: true);
+            SetDictionaryStatus(Ui.Text("正在查词…"), busy: true);
             var packs = await Task.WhenAll(languages.Select(language => ReadDictionaryPack(language, request.Token)));
             request.Token.ThrowIfCancellationRequested();
             var databases = packs.Where(pack => pack.Path is not null).ToDictionary(pack => pack.Language, pack => pack.Path!);
@@ -162,8 +162,8 @@ public sealed partial class MainWindow
             else
                 trace.Complete($"命中 {entries.Count} 条");
             string? status = failed.Length > 0
-                ? $"{string.Join("、", failed.Select(pack => DictionaryLanguageLabel(pack.Language)))}词库准备失败。点击「查找」重试。"
-                : entries.Count == 0 ? "未找到词条。可修改选中的文字或切换查词语言。" : null;
+                ? Ui.Format($"{string.Join("、", failed.Select(pack => DictionaryLanguageLabel(pack.Language)))}词库准备失败。点击「查找」重试。")
+                : entries.Count == 0 ? Ui.Text("未找到词条。可修改选中的文字或切换查词语言。") : null;
             SetDictionaryStatus(status, details: failed.Length > 0 ? string.Join(Environment.NewLine, failed.Select(pack => pack.Error)) : null);
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
@@ -171,7 +171,7 @@ public sealed partial class MainWindow
         {
             trace.Fail(error);
             if (!request.IsCancellationRequested)
-                SetDictionaryStatus("查词失败。点击「查找」重试。", details: error.Message);
+                SetDictionaryStatus(Ui.Text("查词失败。点击「查找」重试。"), details: error.Message);
         }
         finally
         {
@@ -221,15 +221,15 @@ public sealed partial class MainWindow
         if (!string.IsNullOrWhiteSpace(entry.Reading) && !entry.Reading.Equals(entry.Headword, StringComparison.Ordinal))
             meta.Add(entry.Reading);
         if (entry.IsAlternateForm)
-            meta.Add("词形匹配");
+            meta.Add(Ui.Text("词形匹配"));
 
         string meaningLabel = entry.MeaningLanguage switch
         {
-            "zh" => "中文释义",
-            "ja" => "日文释义",
-            "ko" => "韩文释义",
-            "en" => "英文释义",
-            _ => "释义"
+            "zh" => Ui.Text("中文释义"),
+            "ja" => Ui.Text("日文释义"),
+            "ko" => Ui.Text("韩文释义"),
+            "en" => Ui.Text("英文释义"),
+            _ => Ui.Text("释义")
         };
         string source = string.IsNullOrWhiteSpace(entry.License) ? entry.Source : $"{entry.Source} · {entry.License}";
         return new Border
@@ -252,11 +252,11 @@ public sealed partial class MainWindow
 
     private static string DictionaryLanguageLabel(DictionaryLanguage language) => language switch
     {
-        DictionaryLanguage.Chinese => "中文",
-        DictionaryLanguage.Japanese => "日文",
-        DictionaryLanguage.Korean => "韩文",
-        DictionaryLanguage.English => "英文",
-        _ => "自动"
+        DictionaryLanguage.Chinese => Ui.Text("中文"),
+        DictionaryLanguage.Japanese => Ui.Text("日文"),
+        DictionaryLanguage.Korean => Ui.Text("韩文"),
+        DictionaryLanguage.English => Ui.Text("英文"),
+        _ => Ui.Text("自动")
     };
 
     private async void DictionarySearchClicked(object? sender, RoutedEventArgs e) => await LookupTypedDictionaryQuery();

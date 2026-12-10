@@ -6,7 +6,7 @@ namespace TranslateAssistant.Desktop;
 
 public sealed partial class MainWindow
 {
-    private static readonly FilePickerFileType TranslationFileType = new("纯文本 (TXT)") { Patterns = ["*.txt"] };
+    private static readonly FilePickerFileType TranslationFileType = new(Ui.Text("纯文本 (TXT)")) { Patterns = ["*.txt"] };
 
     private void SetTranslationControls() =>
         ExportTranslationButton.IsEnabled = !busyWithFile && !closing && session?.HasConfirmedTranslations == true;
@@ -27,14 +27,14 @@ public sealed partial class MainWindow
             if (translations.Length == 0)
             {
                 trace.Complete("没有已确认译文");
-                StatusText.Text = "没有可导出的已确认译文。";
+                StatusText.Text = Ui.Text("没有可导出的已确认译文。");
                 return;
             }
 
             using IStorageFile? file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                Title = "导出已确认译文",
-                SuggestedFileName = $"{Path.GetFileNameWithoutExtension(document.State.OriginalName)}-译文",
+                Title = Ui.Text("导出已确认译文"),
+                SuggestedFileName = Ui.Format($"{Path.GetFileNameWithoutExtension(document.State.OriginalName)}-译文"),
                 DefaultExtension = "txt",
                 FileTypeChoices = [TranslationFileType],
                 ShowOverwritePrompt = true
@@ -42,9 +42,9 @@ public sealed partial class MainWindow
             if (file is null)
                 return;
 
-            string path = file.TryGetLocalPath() ?? throw new IOException("请选择本机磁盘上的译文保存位置。");
+            string path = file.TryGetLocalPath() ?? throw new IOException(Ui.Text("请选择本机磁盘上的译文保存位置。"));
             if (!Path.GetExtension(path).Equals(".txt", StringComparison.OrdinalIgnoreCase))
-                throw new IOException("译文文件需使用 .txt 扩展名。");
+                throw new IOException(Ui.Text("译文文件需使用 .txt 扩展名。"));
             string temporary = Path.Combine(Path.GetDirectoryName(path)!, $".translate-assistant-{Guid.NewGuid():N}.tmp");
             try
             {
@@ -58,13 +58,13 @@ public sealed partial class MainWindow
             }
 
             trace.Complete($"{translations.Length} 字节");
-            StatusText.Text = $"已导出 {Path.GetFileName(path)}";
+            StatusText.Text = Ui.Format($"已导出 {Path.GetFileName(path)}");
         }
         catch (OperationCanceledException) when (document.Lifetime.IsCancellationRequested) { }
         catch (Exception error)
         {
             trace.Fail(error);
-            StatusText.Text = $"译文导出失败。{error.Message}";
+            StatusText.Text = Ui.Format($"译文导出失败。{error.Message}");
         }
         finally
         {

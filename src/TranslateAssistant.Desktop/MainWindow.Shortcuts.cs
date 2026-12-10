@@ -84,16 +84,16 @@ public sealed partial class MainWindow
             ReaderChord chord = Chord(action);
             return chord.IsBound ? new KeyGesture(chord.Key, chord.Modifiers) : null;
         }
-        ToolTip.SetTip(BrowseMode, $"浏览 · {Chord(ShortcutAction.Browse).Label}");
-        ToolTip.SetTip(SelectMode, $"框选 OCR · {Chord(ShortcutAction.Select).Label}");
-        ToolTip.SetTip(DictionaryMode, $"框选查词 · {Chord(ShortcutAction.Lookup).Label}");
-        ToolTip.SetTip(TextMode, $"文本批注 · {Chord(ShortcutAction.Text).Label}");
-        ToolTip.SetTip(InkMode, $"画笔 · {Chord(ShortcutAction.Ink).Label}");
-        ToolTip.SetTip(PageNavigatorToggle, $"页面导航 · {Chord(ShortcutAction.Pages).Label}");
-        ToolTip.SetTip(ShortcutHelpButton, $"查看全部快捷键 · {Chord(ShortcutAction.Help).Label}");
-        ToolTip.SetTip(ZoomInButton, Chord(ShortcutAction.ZoomIn).IsBound ? $"放大 · {Chord(ShortcutAction.ZoomIn).Label}" : "放大");
-        ToolTip.SetTip(ZoomOutButton, Chord(ShortcutAction.ZoomOut).IsBound ? $"缩小 · {Chord(ShortcutAction.ZoomOut).Label}" : "缩小");
-        ToolTip.SetTip(FitButton, Chord(ShortcutAction.FitPage).IsBound ? $"适合窗口 · {Chord(ShortcutAction.FitPage).Label}" : "适合窗口");
+        ToolTip.SetTip(BrowseMode, Ui.Format($"浏览 · {Chord(ShortcutAction.Browse).Label}"));
+        ToolTip.SetTip(SelectMode, Ui.Format($"框选 OCR · {Chord(ShortcutAction.Select).Label}"));
+        ToolTip.SetTip(DictionaryMode, Ui.Format($"框选查词 · {Chord(ShortcutAction.Lookup).Label}"));
+        ToolTip.SetTip(TextMode, Ui.Format($"文本批注 · {Chord(ShortcutAction.Text).Label}"));
+        ToolTip.SetTip(InkMode, Ui.Format($"画笔 · {Chord(ShortcutAction.Ink).Label}"));
+        ToolTip.SetTip(PageNavigatorToggle, Ui.Format($"页面导航 · {Chord(ShortcutAction.Pages).Label}"));
+        ToolTip.SetTip(ShortcutHelpButton, Ui.Format($"查看全部快捷键 · {Chord(ShortcutAction.Help).Label}"));
+        ToolTip.SetTip(ZoomInButton, Chord(ShortcutAction.ZoomIn).IsBound ? Ui.Format($"放大 · {Chord(ShortcutAction.ZoomIn).Label}") : Ui.Text("放大"));
+        ToolTip.SetTip(ZoomOutButton, Chord(ShortcutAction.ZoomOut).IsBound ? Ui.Format($"缩小 · {Chord(ShortcutAction.ZoomOut).Label}") : Ui.Text("缩小"));
+        ToolTip.SetTip(FitButton, Chord(ShortcutAction.FitPage).IsBound ? Ui.Format($"适合窗口 · {Chord(ShortcutAction.FitPage).Label}") : Ui.Text("适合窗口"));
         ShortcutHelpKey.Text = Chord(ShortcutAction.Help).Label;
     }
 
@@ -112,7 +112,7 @@ public sealed partial class MainWindow
     private void RefreshShortcutHints()
     {
         (string mode, IEnumerable<BlenderHint> raw) = CurrentShortcutBarState();
-        BlenderHint[] next = [.. raw.Where(hint => hint.Kind != BlenderHintKind.Key || hint.Keys != "未设置")];
+        BlenderHint[] next = [.. raw.Where(hint => hint.Kind != BlenderHintKind.Key || hint.Keys != Ui.Text("未设置"))];
         ShortcutHelpButton.IsEnabled = !busyWithFile && !closing;
         if (mode == visibleShortcutMode && next.SequenceEqual(visibleShortcuts))
             return;
@@ -130,76 +130,76 @@ public sealed partial class MainWindow
         if (busyWithFile || closing)
             return ("", []);
         if (session is null)
-            return ("未打开文档", [OpenShortcut, SettingsShortcut]);
+            return (Ui.Text("未打开文档"), [OpenShortcut, SettingsShortcut]);
 
         bool cmdHeld = HasCommandModifier(heldModifiers);
         bool shiftHeld = (heldModifiers & KeyModifiers.Shift) != 0 && !cmdHeld;
 
         if (DictionaryPanel.IsVisible)
         {
-            var close = new BlenderHint("Esc", "关闭词典");
+            var close = new BlenderHint("Esc", Ui.Text("关闭词典"));
             if (DictionaryQuery.IsKeyboardFocusWithin)
-                return ("查词", [new("Enter", "查找"), close]);
-            return ("词典", [new("", "拖拽标题移动", BlenderHintKind.MouseLeft), close]);
+                return (Ui.Text("查词"), [new("Enter", Ui.Text("查找")), close]);
+            return (Ui.Text("词典"), [new("", Ui.Text("拖拽标题移动"), BlenderHintKind.MouseLeft), close]);
         }
 
         if (PageNumber.IsKeyboardFocusWithin)
-            return ("跳页", [new("Enter", "跳转页码"), new("Esc", "取消")]);
+            return (Ui.Text("跳页"), [new("Enter", Ui.Text("跳转页码")), new("Esc", Ui.Text("取消"))]);
 
         if (IsEditingTag)
-            return ("标签", [new("Enter", "添加标签"), SaveShortcut]);
+            return (Ui.Text("标签"), [new("Enter", Ui.Text("添加标签")), SaveShortcut]);
 
         if (IsEditingSentence)
         {
             if (cmdHeld)
             {
-                return ($"{CommandKeyLabel} 编辑", [
-                    ConfirmShortcut(FocusedConfirmation?.Content?.ToString() ?? "确认修改", lit: true),
+                return (Ui.Format($"{CommandKeyLabel} 编辑"), [
+                    ConfirmShortcut(FocusedConfirmation?.Content?.ToString() ?? Ui.Text("确认修改"), lit: true),
                     Hint(ShortcutAction.Save, lit: true),
-                    new(CommandKeyLabel, "缩放画面", BlenderHintKind.MouseWheel, Lit: true)
+                    new(CommandKeyLabel, Ui.Text("缩放画面"), BlenderHintKind.MouseWheel, Lit: true)
                 ]);
             }
             var hints = new List<BlenderHint>();
             if (FocusedConfirmation is { IsEnabled: true } button)
-                hints.Add(ConfirmShortcut(button.Content?.ToString() ?? "确认修改"));
-            hints.Add(new("Enter", "换行"));
-            hints.Add(Hint(ShortcutAction.AssistReview, "辅助判断"));
-            hints.Add(Hint(ShortcutAction.AssistTranslation, "辅助翻译"));
-            return ("编辑句子", hints);
+                hints.Add(ConfirmShortcut(button.Content?.ToString() ?? Ui.Text("确认修改")));
+            hints.Add(new("Enter", Ui.Text("换行")));
+            hints.Add(Hint(ShortcutAction.AssistReview, Ui.Text("辅助判断")));
+            hints.Add(Hint(ShortcutAction.AssistTranslation, Ui.Text("辅助翻译")));
+            return (Ui.Text("编辑句子"), hints);
         }
 
         if (runningOcr is not null)
-            return ("识别中", [new("Esc", "停止识别"), .. NavigationHints()]);
+            return (Ui.Text("识别中"), [new("Esc", Ui.Text("停止识别")), .. NavigationHints()]);
 
         if (mergeSentenceIds.Count >= 2)
-            return ($"已多选 {mergeSentenceIds.Count} 句", [
-                new("", "右键直接合并", BlenderHintKind.MouseRight),
-                new("Enter", "合并所选"),
-                new(CommandKeyLabel, "增减句子", BlenderHintKind.MouseLeft, Lit: cmdHeld),
-                new("Esc", "清空多选")
+            return (Ui.Format($"已多选 {mergeSentenceIds.Count} 句"), [
+                new("", Ui.Text("右键直接合并"), BlenderHintKind.MouseRight),
+                new("Enter", Ui.Text("合并所选")),
+                new(CommandKeyLabel, Ui.Text("增减句子"), BlenderHintKind.MouseLeft, Lit: cmdHeld),
+                new("Esc", Ui.Text("清空多选"))
             ]);
 
         if (selectingSentenceMerge)
-            return ("选择待合并句", [new("", "点选/拖框选句（支持非相邻）", BlenderHintKind.MouseLeft), new("Enter", "确认合并"), new("Esc", "取消")]);
+            return (Ui.Text("选择待合并句"), [new("", Ui.Text("点选/拖框选句（支持非相邻）"), BlenderHintKind.MouseLeft), new("Enter", Ui.Text("确认合并")), new("Esc", Ui.Text("取消"))]);
 
         if (selectingAssistantContext)
-            return ("选上下文", [new("", "点选参考句", BlenderHintKind.MouseLeft), new("Esc", "完成选择")]);
+            return (Ui.Text("选上下文"), [new("", Ui.Text("点选参考句"), BlenderHintKind.MouseLeft), new("Esc", Ui.Text("完成选择"))]);
 
         // Live Blender-style modifier overlay: holding Ctrl / ⌘ or Shift immediately reveals matching chords.
         if (cmdHeld)
         {
             var cmdHints = new List<BlenderHint>
             {
-                new(CommandKeyLabel, "多选句子", BlenderHintKind.MouseLeft, Lit: true),
-                new(CommandKeyLabel, "缩放", BlenderHintKind.MouseWheel, Lit: true),
+                new(CommandKeyLabel, Ui.Text("多选句子"), BlenderHintKind.MouseLeft, Lit: true),
+                new(CommandKeyLabel, Ui.Text("缩放"), BlenderHintKind.MouseWheel, Lit: true),
                 Hint(ShortcutAction.Save, lit: true),
                 Hint(ShortcutAction.Open, lit: true),
-                Hint(ShortcutAction.Assistant, "AI 助手", lit: true),
+                Hint(ShortcutAction.Assistant, Ui.Text("AI 助手"), lit: true),
                 Hint(ShortcutAction.Sync, "Git", lit: true)
             };
             if (PageCanvas.OcrSelections.Count > 0 || session.CanUndoRegionOcr(CurrentPage))
-                cmdHints.Insert(1, Hint(ShortcutAction.UndoRegion, "撤回选区", lit: true));
-            return ($"{CommandKeyLabel} 快捷键", cmdHints);
+                cmdHints.Insert(1, Hint(ShortcutAction.UndoRegion, Ui.Text("撤回选区"), lit: true));
+            return (Ui.Format($"{CommandKeyLabel} 快捷键"), cmdHints);
         }
 
         if (shiftHeld)
@@ -207,51 +207,51 @@ public sealed partial class MainWindow
             var shiftHints = new List<BlenderHint>();
             if (selectedSentenceId is not null)
             {
-                shiftHints.Add(Hint(ShortcutAction.Merge, "合并句子", lit: true));
-                shiftHints.Add(Hint(ShortcutAction.CopyOriginal, "复制原文", lit: true));
+                shiftHints.Add(Hint(ShortcutAction.Merge, Ui.Text("合并句子"), lit: true));
+                shiftHints.Add(Hint(ShortcutAction.CopyOriginal, Ui.Text("复制原文"), lit: true));
             }
             if (session.HasLayoutEdits)
-                shiftHints.Add(Hint(ShortcutAction.UndoLayout, "撤销布局", lit: true));
+                shiftHints.Add(Hint(ShortcutAction.UndoLayout, Ui.Text("撤销布局"), lit: true));
             if (shiftHints.Count == 0)
-                shiftHints.Add(new("Shift", "组合快捷操作（选中句子后可用合并/复制）", BlenderHintKind.Key, Lit: true));
-            return ("Shift 快捷键", shiftHints);
+                shiftHints.Add(new("Shift", Ui.Text("组合快捷操作（选中句子后可用合并/复制）"), BlenderHintKind.Key, Lit: true));
+            return (Ui.Text("Shift 快捷键"), shiftHints);
         }
 
         if (PageCanvas.OcrSelections.Count > 0)
         {
-            return ("待识别选区", [
-                new("Enter", "识别选区"),
-                new("", "继续追加选框", BlenderHintKind.MouseLeft),
-                Hint(ShortcutAction.UndoRegion, "撤回一框"),
-                new("Esc", "清除选区")
+            return (Ui.Text("待识别选区"), [
+                new("Enter", Ui.Text("识别选区")),
+                new("", Ui.Text("继续追加选框"), BlenderHintKind.MouseLeft),
+                Hint(ShortcutAction.UndoRegion, Ui.Text("撤回一框")),
+                new("Esc", Ui.Text("清除选区"))
             ]);
         }
 
         if (PageCanvas.Tool == PageTool.Select)
         {
-            return ("框选 OCR", [
-                new("", "拖拽框选区域", BlenderHintKind.MouseLeft),
-                new(CommandKeyLabel, "缩放", BlenderHintKind.MouseWheel),
-                new("Esc", "返回浏览"),
+            return (Ui.Text("框选 OCR"), [
+                new("", Ui.Text("拖拽框选区域"), BlenderHintKind.MouseLeft),
+                new(CommandKeyLabel, Ui.Text("缩放"), BlenderHintKind.MouseWheel),
+                new("Esc", Ui.Text("返回浏览")),
                 .. NavigationHints()
             ]);
         }
 
         if (PageCanvas.Tool == PageTool.Lookup)
         {
-            return ("框选查词", [
-                new("", "拖拽取词", BlenderHintKind.MouseLeft),
-                new("Esc", "返回浏览"),
+            return (Ui.Text("框选查词"), [
+                new("", Ui.Text("拖拽取词"), BlenderHintKind.MouseLeft),
+                new("Esc", Ui.Text("返回浏览")),
                 .. NavigationHints()
             ]);
         }
 
         if (PageCanvas.Tool is PageTool.Text or PageTool.Ink)
         {
-            string toolLabel = PageCanvas.Tool == PageTool.Text ? "点击放置批注" : "拖拽绘制笔迹";
-            return (PageCanvas.Tool == PageTool.Text ? "文本批注" : "画笔模式", [
+            string toolLabel = PageCanvas.Tool == PageTool.Text ? Ui.Text("点击放置批注") : Ui.Text("拖拽绘制笔迹");
+            return (PageCanvas.Tool == PageTool.Text ? Ui.Text("文本批注") : Ui.Text("画笔模式"), [
                 new("", toolLabel, BlenderHintKind.MouseLeft),
-                new("Esc", "返回浏览"),
+                new("Esc", Ui.Text("返回浏览")),
                 .. NavigationHints()
             ]);
         }
@@ -260,41 +260,41 @@ public sealed partial class MainWindow
         {
             var selectedHints = new List<BlenderHint>
             {
-                Hint(ShortcutAction.QuickConfirm, "快速确认"),
-                Hint(ShortcutAction.AssistReview, "判断"),
-                Hint(ShortcutAction.AssistTranslation, "翻译"),
-                Hint(ShortcutAction.Split, "拆分"),
-                Hint(ShortcutAction.Merge, "合并"),
-                new("", "更多操作", BlenderHintKind.MouseRight)
+                Hint(ShortcutAction.QuickConfirm, Ui.Text("快速确认")),
+                Hint(ShortcutAction.AssistReview, Ui.Text("判断")),
+                Hint(ShortcutAction.AssistTranslation, Ui.Text("翻译")),
+                Hint(ShortcutAction.Split, Ui.Text("拆分")),
+                Hint(ShortcutAction.Merge, Ui.Text("合并")),
+                new("", Ui.Text("更多操作"), BlenderHintKind.MouseRight)
             };
             if (session.IsDirty)
                 selectedHints.Add(SaveShortcut);
             selectedHints.AddRange(NavigationHints());
-            return ("已选句子", selectedHints);
+            return (Ui.Text("已选句子"), selectedHints);
         }
 
         var browseHints = new List<BlenderHint>
         {
-            new("", "点选 / 拖框多选", BlenderHintKind.MouseLeft),
-            new(CommandKeyLabel, "多选合并", BlenderHintKind.MouseLeft),
-            new("", "右键菜单", BlenderHintKind.MouseRight),
-            Hint(ShortcutAction.Select, "框选OCR"),
-            Hint(ShortcutAction.Lookup, "查词"),
-            new(CommandKeyLabel, "缩放", BlenderHintKind.MouseWheel)
+            new("", Ui.Text("点选 / 拖框多选"), BlenderHintKind.MouseLeft),
+            new(CommandKeyLabel, Ui.Text("多选合并"), BlenderHintKind.MouseLeft),
+            new("", Ui.Text("右键菜单"), BlenderHintKind.MouseRight),
+            Hint(ShortcutAction.Select, Ui.Text("框选OCR")),
+            Hint(ShortcutAction.Lookup, Ui.Text("查词")),
+            new(CommandKeyLabel, Ui.Text("缩放"), BlenderHintKind.MouseWheel)
         };
         if (session.CanUndoRegionOcr(CurrentPage))
-            browseHints.Insert(2, Hint(ShortcutAction.UndoRegion, "撤回选区"));
+            browseHints.Insert(2, Hint(ShortcutAction.UndoRegion, Ui.Text("撤回选区")));
         else if (session.IsDirty)
             browseHints.Add(SaveShortcut);
         browseHints.AddRange(NavigationHints());
-        return ("浏览模式", browseHints);
+        return (Ui.Text("浏览模式"), browseHints);
     }
 
     private BlenderHint[] NavigationHints() =>
         (PreviousButton.IsEnabled && Chord(ShortcutAction.Previous).IsBound,
             NextButton.IsEnabled && Chord(ShortcutAction.Next).IsBound) switch
         {
-            (true, true) => [new($"{Chord(ShortcutAction.Previous).Label} / {Chord(ShortcutAction.Next).Label}", "翻页")],
+            (true, true) => [new($"{Chord(ShortcutAction.Previous).Label} / {Chord(ShortcutAction.Next).Label}", Ui.Text("翻页"))],
             (true, false) => [Hint(ShortcutAction.Previous)],
             (false, true) => [Hint(ShortcutAction.Next)],
             _ => []
@@ -316,7 +316,7 @@ public sealed partial class MainWindow
             Padding = new Thickness(12, 9),
             Child = new TextBlock
             {
-                Text = $"提示：底部状态栏会随当前工具、选区和按住的修饰键（{CommandKeyLabel} / Shift）实时切换可用快捷键。",
+                Text = Ui.Format($"提示：底部状态栏会随当前工具、选区和按住的修饰键（{CommandKeyLabel} / Shift）实时切换可用快捷键。"),
                 FontSize = 12,
                 Foreground = App.Brush("ReaderSecondaryInk"),
                 TextWrapping = TextWrapping.Wrap
@@ -329,23 +329,23 @@ public sealed partial class MainWindow
             if (items.Length > 0)
                 content.Children.Add(ShortcutSection(group, items));
         }
-        content.Children.Add(ShortcutSection("鼠标与通用交互",
+        content.Children.Add(ShortcutSection(Ui.Text("鼠标与通用交互"),
         [
-            new("", "浏览选句 / 框选 OCR / 查词取词", BlenderHintKind.MouseLeft),
-            new("", "画布上下文菜单（识别、分析、辅助翻译）", BlenderHintKind.MouseRight),
-            new(CommandKeyLabel, "缩放 PDF 视图", BlenderHintKind.MouseWheel),
-            new("Enter", "跳转页码、识别选区、文本换行或查词"),
-            new("Esc", "清除选区、关闭词典、停止识别或返回浏览")
+            new("", Ui.Text("浏览选句 / 框选 OCR / 查词取词"), BlenderHintKind.MouseLeft),
+            new("", Ui.Text("画布上下文菜单（识别、分析、辅助翻译）"), BlenderHintKind.MouseRight),
+            new(CommandKeyLabel, Ui.Text("缩放 PDF 视图"), BlenderHintKind.MouseWheel),
+            new("Enter", Ui.Text("跳转页码、识别选区、文本换行或查词")),
+            new("Esc", Ui.Text("清除选区、关闭词典、停止识别或返回浏览"))
         ]));
-        var settingsButton = new Button { Content = "自定义快捷键", Classes = { "secondary" } };
-        var done = new Button { Content = "完成", Classes = { "primary" }, IsDefault = true };
+        var settingsButton = new Button { Content = Ui.Text("自定义快捷键"), Classes = { "secondary" } };
+        var done = new Button { Content = Ui.Text("完成"), Classes = { "primary" }, IsDefault = true };
         var scroll = new ScrollViewer
         {
             Content = content,
             MaxHeight = 480,
             HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled
         };
-        Window dialog = MakeDialog("快捷键参考", scroll, settingsButton, done);
+        Window dialog = MakeDialog(Ui.Text("快捷键参考"), scroll, settingsButton, done);
         dialog.Width = 510;
         settingsButton.Click += async (_, _) => { dialog.Close(); await ShowSettings(focusShortcuts: true); };
         done.Click += (_, _) => dialog.Close();

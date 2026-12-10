@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:l="using:TranslateAssistant.Desktop.Localization"
         x:Class="TranslateAssistant.Desktop.PiAgentWindow"
         Title="Pi Agent" Width="1120" Height="780" MinWidth="740" MinHeight="540"
         WindowStartupLocation="CenterOwner" Background="{DynamicResource ReaderCanvas}" Foreground="{DynamicResource ReaderInk}"
@@ -114,20 +115,20 @@
             <StackPanel Orientation="Horizontal" Spacing="8">
               <TextBlock Text="Pi Agent" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
               <Border Classes="piPill">
-                <TextBlock Name="ScopeBadge" Text="当前页 · 审核后修改" FontSize="11" Foreground="{DynamicResource ReaderSecondaryInk}" />
+                <TextBlock Name="ScopeBadge" Text="{l:Tr '当前页 · 审核后修改'}" FontSize="11" Foreground="{DynamicResource ReaderSecondaryInk}" />
               </Border>
             </StackPanel>
             <TextBlock Name="ProjectContext" Classes="piMeta" TextTrimming="CharacterEllipsis" />
           </StackPanel>
         </StackPanel>
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-          <Button Name="NewThreadButton" Classes="quiet" Padding="9,6" Click="NewThreadClicked" ToolTip.Tip="开始新对话">
+          <Button Name="NewThreadButton" Classes="quiet" Padding="9,6" Click="NewThreadClicked" ToolTip.Tip="{l:Tr '开始新对话'}">
             <StackPanel Orientation="Horizontal" Spacing="5">
               <PathIcon Data="{StaticResource PiPlusIcon}" Width="12" Height="12" />
-              <TextBlock Text="新对话" FontSize="12" />
+              <TextBlock Text="{l:Tr '新对话'}" FontSize="12" />
             </StackPanel>
           </Button>
-          <Button Classes="quiet" Content="对话历史" Padding="9,6" FontSize="12" Click="HistoryClicked" />
+          <Button Classes="quiet" Content="{l:Tr '对话历史'}" Padding="9,6" FontSize="12" Click="HistoryClicked" />
           <Button Name="ReviewToggle" Classes="secondary" Padding="10,6" Click="ToggleReviewClicked" IsVisible="False">
             <StackPanel Orientation="Horizontal" Spacing="6">
               <PathIcon Data="{StaticResource PiReviewIcon}" Width="14" Height="14" Foreground="{DynamicResource ReaderAccent}" />
@@ -142,54 +143,54 @@
     <Grid Grid.Row="1" Name="WorkspaceGrid" ColumnDefinitions="*,0,0">
       <Grid RowDefinitions="*,Auto">
         <ScrollViewer Name="ConversationScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
-                      AutomationProperties.Name="任务对话">
+                      AutomationProperties.Name="{l:Tr '任务对话'}">
           <StackPanel MaxWidth="760" Margin="28,24,28,24" Spacing="20">
             <!-- Empty / Welcome State -->
             <StackPanel Name="Welcome" MaxWidth="620" HorizontalAlignment="Stretch" Margin="0,24,0,0" Spacing="12">
               <StackPanel Spacing="6">
-                <TextBlock Text="今天要处理哪些内容？" FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap" />
-                <TextBlock Text="Pi Agent 可读取工程大纲、检索全文、排查 OCR 差异并批量起草译文或校订。所有拟议修改均会进入右侧审核面板，由你逐条确认后再应用。"
+                <TextBlock Text="{l:Tr '今天要处理哪些内容？'}" FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock Text="{l:Tr 'Pi Agent 可读取工程大纲、检索全文、排查 OCR 差异并批量起草译文或校订。所有拟议修改均会进入右侧审核面板，由你逐条确认后再应用。'}"
                            Foreground="{DynamicResource ReaderMuted}" TextWrapping="Wrap" LineHeight="21" />
               </StackPanel>
               <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="10" Margin="0,10,0,0">
-                <Button Classes="piPrompt" Tag="先查看当前范围的工程概览，找出本页存在 OCR 识别差异的条目。对明显的错字使用 stage_batch 起草校订，把不确定的条目标为「待复查」。"
+                <Button Classes="piPrompt" Tag="{l:Tr '先查看当前范围的工程概览，找出本页存在 OCR 识别差异的条目。对明显的错字使用 stage_batch 起草校订，把不确定的条目标为「待复查」。'}"
                         Click="PromptClicked">
                   <StackPanel Spacing="4">
                     <Grid ColumnDefinitions="*,Auto">
-                      <TextBlock Text="核对本页 OCR 差异" FontWeight="SemiBold" />
+                      <TextBlock Text="{l:Tr '核对本页 OCR 差异'}" FontWeight="SemiBold" />
                       <TextBlock Grid.Column="1" Text="↗" Foreground="{DynamicResource ReaderMuted}" />
                     </Grid>
-                    <TextBlock Text="排查双引擎分歧，批量起草校订与待复查标签" Classes="piMeta" TextWrapping="Wrap" />
+                    <TextBlock Text="{l:Tr '排查双引擎分歧，批量起草校订与待复查标签'}" Classes="piMeta" TextWrapping="Wrap" />
                   </StackPanel>
                 </Button>
-                <Button Grid.Column="1" Classes="piPrompt" Tag="找出本页还没有译文的条目，结合上下文按项目目标语言起草自然忠实的译文，并使用 stage_batch 暂存，保留已有译文。"
+                <Button Grid.Column="1" Classes="piPrompt" Tag="{l:Tr '找出本页还没有译文的条目，结合上下文按项目目标语言起草自然忠实的译文，并使用 stage_batch 暂存，保留已有译文。'}"
                         Click="PromptClicked">
                   <StackPanel Spacing="4">
                     <Grid ColumnDefinitions="*,Auto">
-                      <TextBlock Text="补齐本页未译句子" FontWeight="SemiBold" />
+                      <TextBlock Text="{l:Tr '补齐本页未译句子'}" FontWeight="SemiBold" />
                       <TextBlock Grid.Column="1" Text="↗" Foreground="{DynamicResource ReaderMuted}" />
                     </Grid>
-                    <TextBlock Text="按项目目标语言批量起草未翻译条目" Classes="piMeta" TextWrapping="Wrap" />
+                    <TextBlock Text="{l:Tr '按项目目标语言批量起草未翻译条目'}" Classes="piMeta" TextWrapping="Wrap" />
                   </StackPanel>
                 </Button>
-                <Button Grid.Row="1" Classes="piPrompt" Tag="检查本页所有未确认的句子，找出可能存在漏字、断句异常或语义不通的条目，简述理由并暂存「待复查」标签。"
+                <Button Grid.Row="1" Classes="piPrompt" Tag="{l:Tr '检查本页所有未确认的句子，找出可能存在漏字、断句异常或语义不通的条目，简述理由并暂存「待复查」标签。'}"
                         Click="PromptClicked">
                   <StackPanel Spacing="4">
                     <Grid ColumnDefinitions="*,Auto">
-                      <TextBlock Text="梳理待复查清单" FontWeight="SemiBold" />
+                      <TextBlock Text="{l:Tr '梳理待复查清单'}" FontWeight="SemiBold" />
                       <TextBlock Grid.Column="1" Text="↗" Foreground="{DynamicResource ReaderMuted}" />
                     </Grid>
-                    <TextBlock Text="筛选高风险条目并给出复查理由" Classes="piMeta" TextWrapping="Wrap" />
+                    <TextBlock Text="{l:Tr '筛选高风险条目并给出复查理由'}" Classes="piMeta" TextWrapping="Wrap" />
                   </StackPanel>
                 </Button>
-                <Button Grid.Row="1" Grid.Column="1" Classes="piPrompt" Tag="先调用 get_project_overview 查看工程进度，总结当前范围内已完成、未确认、未翻译和有差异的条目数量与重点页面。"
+                <Button Grid.Row="1" Grid.Column="1" Classes="piPrompt" Tag="{l:Tr '先调用 get_project_overview 查看工程进度，总结当前范围内已完成、未确认、未翻译和有差异的条目数量与重点页面。'}"
                         Click="PromptClicked">
                   <StackPanel Spacing="4">
                     <Grid ColumnDefinitions="*,Auto">
-                      <TextBlock Text="生成当前进度概览" FontWeight="SemiBold" />
+                      <TextBlock Text="{l:Tr '生成当前进度概览'}" FontWeight="SemiBold" />
                       <TextBlock Grid.Column="1" Text="↗" Foreground="{DynamicResource ReaderMuted}" />
                     </Grid>
-                    <TextBlock Text="汇总当前范围的翻译与校对统计" Classes="piMeta" TextWrapping="Wrap" />
+                    <TextBlock Text="{l:Tr '汇总当前范围的翻译与校对统计'}" Classes="piMeta" TextWrapping="Wrap" />
                   </StackPanel>
                 </Button>
               </Grid>
@@ -207,7 +208,7 @@
                     BorderBrush="{DynamicResource ReaderAccent}" BorderThickness="1" IsVisible="False">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                 <TextBlock Name="ComposerMessage" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12" />
-                <Button Grid.Column="1" Name="ConfigureButton" Classes="secondary" Content="打开设置" FontSize="12" Padding="8,4"
+                <Button Grid.Column="1" Name="ConfigureButton" Classes="secondary" Content="{l:Tr '打开设置'}" FontSize="12" Padding="8,4"
                         Click="ConfigureClicked" IsVisible="False" />
               </Grid>
             </Border>
@@ -215,28 +216,28 @@
               <StackPanel>
                 <WrapPanel Name="AttachmentChips" Margin="12,10,12,0" IsVisible="False" />
                 <TextBlock Name="AttachmentMessage" Classes="piMeta" Margin="14,7,14,0" TextWrapping="Wrap" IsVisible="False" />
-                <TextBox Name="Draft" Classes="piDraft" Watermark="描述要处理的校对、翻译或检索任务，例如：核对第 3 页未翻译条目…"
+                <TextBox Name="Draft" Classes="piDraft" Watermark="{l:Tr '描述要处理的校对、翻译或检索任务，例如：核对第 3 页未翻译条目…'}"
                          AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="168" MaxLength="8000"
-                         Padding="14,12,14,8" AutomationProperties.Name="输入 Pi Agent 任务" />
+                         Padding="14,12,14,8" AutomationProperties.Name="{l:Tr '输入 Pi Agent 任务'}" />
                 <Border BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,1,0,0" Margin="10,0" />
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="10,7,10,8">
                   <WrapPanel Name="RunControls" VerticalAlignment="Center">
-                    <Button Name="AttachButton" Classes="quiet" Content="＋ 附件" FontSize="12" Padding="8,4" Click="AttachClicked"
-                            Margin="0,0,5,3" ToolTip.Tip="可拖入图片、PDF 或文本文件" AutomationProperties.Name="添加附件" />
-                    <ComboBox Name="AccessPicker" Classes="piChipPicker" Margin="0,0,5,3" MinWidth="104" AutomationProperties.Name="工程权限" />
-                    <ComboBox Name="ScopePicker" Classes="piChipPicker" Margin="0,0,5,3" AutomationProperties.Name="工程范围" />
-                    <ComboBox Name="ModelPicker" Classes="piChipPicker" Margin="0,0,5,3" AutomationProperties.Name="模型" />
-                    <ComboBox Name="EffortPicker" Classes="piChipPicker" Margin="0,0,5,3" AutomationProperties.Name="思考强度" />
+                    <Button Name="AttachButton" Classes="quiet" Content="{l:Tr '＋ 附件'}" FontSize="12" Padding="8,4" Click="AttachClicked"
+                            Margin="0,0,5,3" ToolTip.Tip="{l:Tr '可拖入图片、PDF 或文本文件'}" AutomationProperties.Name="{l:Tr '添加附件'}" />
+                    <ComboBox Name="AccessPicker" Classes="piChipPicker" Margin="0,0,5,3" MinWidth="104" AutomationProperties.Name="{l:Tr '工程权限'}" />
+                    <ComboBox Name="ScopePicker" Classes="piChipPicker" Margin="0,0,5,3" AutomationProperties.Name="{l:Tr '工程范围'}" />
+                    <ComboBox Name="ModelPicker" Classes="piChipPicker" Margin="0,0,5,3" AutomationProperties.Name="{l:Tr '模型'}" />
+                    <ComboBox Name="EffortPicker" Classes="piChipPicker" Margin="0,0,5,3" AutomationProperties.Name="{l:Tr '思考强度'}" />
                     <ToggleButton Name="GlossaryChip" Classes="mdChip" Margin="0,0,5,3" IsChecked="True"
                                   Click="GlossaryChipClicked"
-                                  ToolTip.Tip="允许 Pi Agent 参考并检索已确认的项目术语表"
-                                  AutomationProperties.Name="使用项目术语表" />
+                                  ToolTip.Tip="{l:Tr '允许 Pi Agent 参考并检索已确认的项目术语表'}"
+                                  AutomationProperties.Name="{l:Tr '使用项目术语表'}" />
                   </WrapPanel>
                   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <TextBlock Name="LiveTimer" Classes="piMeta" VerticalAlignment="Center" IsVisible="False" />
                     <TextBlock Name="SendHint" Classes="piMeta" VerticalAlignment="Center" />
-                    <Button Name="SendButton" Classes="primary" Content="发送" Padding="14,6" Click="SendClicked" />
-                    <Button Name="StopButton" Classes="secondary" Content="停止" Padding="14,6" Click="StopClicked" IsVisible="False" />
+                    <Button Name="SendButton" Classes="primary" Content="{l:Tr '发送'}" Padding="14,6" Click="SendClicked" />
+                    <Button Name="StopButton" Classes="secondary" Content="{l:Tr '停止'}" Padding="14,6" Click="StopClicked" IsVisible="False" />
                   </StackPanel>
                 </Grid>
               </StackPanel>
@@ -256,33 +257,33 @@
             <StackPanel Spacing="8">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                 <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                  <TextBlock Text="修改审核" FontSize="15" FontWeight="SemiBold" />
+                  <TextBlock Text="{l:Tr '修改审核'}" FontSize="15" FontWeight="SemiBold" />
                   <Border Classes="piPill">
                     <TextBlock Name="SelectionSummary" FontSize="11" Foreground="{DynamicResource ReaderAccent}" FontWeight="SemiBold" />
                   </Border>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
                   <Button Name="SelectAllButton" Classes="quiet" Click="SelectAllClicked" Padding="7,3" FontSize="12" />
-                  <Button Classes="quiet" Content="收起" Click="ToggleReviewClicked" Padding="7,3" FontSize="12" />
+                  <Button Classes="quiet" Content="{l:Tr '收起'}" Click="ToggleReviewClicked" Padding="7,3" FontSize="12" />
                 </StackPanel>
               </Grid>
               <WrapPanel Name="ReviewFilters" Orientation="Horizontal">
-                <Button Name="FilterAll" Classes="piFilter active" Content="全部" Tag="all" Click="ReviewFilterClicked" Margin="0,0,4,0" />
-                <Button Name="FilterOriginal" Classes="piFilter" Content="原文" Tag="original" Click="ReviewFilterClicked" Margin="0,0,4,0" />
-                <Button Name="FilterTranslation" Classes="piFilter" Content="译文" Tag="translation" Click="ReviewFilterClicked" Margin="0,0,4,0" />
-                <Button Name="FilterTag" Classes="piFilter" Content="标签" Tag="tag" Click="ReviewFilterClicked" />
+                <Button Name="FilterAll" Classes="piFilter active" Content="{l:Tr '全部'}" Tag="all" Click="ReviewFilterClicked" Margin="0,0,4,0" />
+                <Button Name="FilterOriginal" Classes="piFilter" Content="{l:Tr '原文'}" Tag="original" Click="ReviewFilterClicked" Margin="0,0,4,0" />
+                <Button Name="FilterTranslation" Classes="piFilter" Content="{l:Tr '译文'}" Tag="translation" Click="ReviewFilterClicked" Margin="0,0,4,0" />
+                <Button Name="FilterTag" Classes="piFilter" Content="{l:Tr '标签'}" Tag="tag" Click="ReviewFilterClicked" />
               </WrapPanel>
             </StackPanel>
           </Border>
           <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
-                        AutomationProperties.Name="查看拟议修改" Background="{DynamicResource ReaderInset}">
+                        AutomationProperties.Name="{l:Tr '查看拟议修改'}" Background="{DynamicResource ReaderInset}">
             <StackPanel Name="Proposals" Margin="12,12" Spacing="9" />
           </ScrollViewer>
           <Border Grid.Row="2" Padding="12,11" Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,1,0,0">
             <StackPanel Spacing="7">
               <TextBlock Name="ApplyError" IsVisible="False" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource ReaderError}" />
               <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                <Button Classes="quiet" Content="放弃本轮" Click="DiscardClicked" />
+                <Button Classes="quiet" Content="{l:Tr '放弃本轮'}" Click="DiscardClicked" />
                 <Button Grid.Column="1" Name="ApplyButton" Classes="primary" Click="ApplyClicked"
                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
               </Grid>
@@ -298,7 +299,7 @@
         <Border Classes="shortcutModePill">
           <TextBlock Text="Pi Agent" Classes="shortcutModeText" />
         </Border>
-        <TextBlock Grid.Column="1" Text="支持拖拽图片、PDF 或文本文件到输入框作为附件" Classes="piMeta" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <TextBlock Grid.Column="1" Text="{l:Tr '支持拖拽图片、PDF 或文本文件到输入框作为附件'}" Classes="piMeta" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
         <StackPanel Grid.Column="2" Name="PiShortcutHints" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" />
       </Grid>
     </Border>

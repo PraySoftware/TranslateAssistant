@@ -36,7 +36,7 @@ public sealed partial class OcrLogWindow : Window
                 LogText.CaretIndex = text.Length;
             }
             ExportButton.IsEnabled = text.Length > 0;
-            LogStatus.Text = text.Length == 0 ? "暂无 OCR 日志。" : $"已刷新 · {DateTime.Now:T}";
+            LogStatus.Text = text.Length == 0 ? Ui.Text("暂无 OCR 日志。") : Ui.Format($"已刷新 · {DateTime.Now:T}");
         }
         finally
         {
@@ -53,24 +53,24 @@ public sealed partial class OcrLogWindow : Window
         {
             using IStorageFile? file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                Title = "导出 OCR 日志",
+                Title = Ui.Text("导出 OCR 日志"),
                 SuggestedFileName = $"TranslateAssistant-OCR-{DateTime.Now:yyyyMMdd-HHmmss}.txt",
                 DefaultExtension = "txt",
-                FileTypeChoices = [new FilePickerFileType("纯文本 (TXT)") { Patterns = ["*.txt"] }],
+                FileTypeChoices = [new FilePickerFileType(Ui.Text("纯文本 (TXT)")) { Patterns = ["*.txt"] }],
                 ShowOverwritePrompt = true
             });
             if (file is null)
                 return;
-            string path = file.TryGetLocalPath() ?? throw new IOException("请选择本机磁盘上的日志保存位置。");
+            string path = file.TryGetLocalPath() ?? throw new IOException(Ui.Text("请选择本机磁盘上的日志保存位置。"));
             if (!Path.GetExtension(path).Equals(".txt", StringComparison.OrdinalIgnoreCase))
-                throw new IOException("请选择 .txt 文件。");
+                throw new IOException(Ui.Text("请选择 .txt 文件。"));
             string text = await Task.Run(diagnostics.Read);
             await File.WriteAllTextAsync(path, text, Encoding.UTF8);
-            LogStatus.Text = $"已导出 {file.Name}";
+            LogStatus.Text = Ui.Format($"已导出 {file.Name}");
         }
         catch (Exception error)
         {
-            LogStatus.Text = $"导出失败。{error.Message}";
+            LogStatus.Text = Ui.Format($"导出失败。{error.Message}");
         }
         finally
         {

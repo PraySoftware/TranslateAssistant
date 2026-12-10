@@ -33,7 +33,7 @@ public sealed partial class MainWindow
         {
             var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
             {
-                Title = "选择 OCR 模型与 Python 环境存放目录"
+                Title = Ui.Text("选择 OCR 模型与 Python 环境存放目录")
             });
             if (folders.FirstOrDefault()?.TryGetLocalPath() is { } path)
                 await SaveStartupStorage(new OcrStorage(path).Root);
@@ -175,7 +175,7 @@ public sealed partial class MainWindow
 
         using var trace = App.Log.Begin("OCR", "准备运行环境", state.Name);
         state.Error = null;
-        state.Stage = "正在准备运行环境…";
+        state.Stage = Ui.Text("正在准备运行环境…");
         ShowRuntimeSetup(state, row);
         try
         {
@@ -193,7 +193,7 @@ public sealed partial class MainWindow
                 if (target.ConfiguredRuntime is null)
                     target.UseInstalledRuntime(await installer.EnsureAsync(engine, progress, runtimeLifetime.Token));
                 target.UseDevice(settings.UseGpuAcceleration && OperatingSystem.IsMacOS() ? OcrDevice.Mps : OcrDevice.Cpu);
-                progress.Report("正在加载 Surya 模型，首次需要下载…");
+                progress.Report(Ui.Text("正在加载 Surya 模型，首次需要下载…"));
                 await target.PrepareAsync(runtimeLifetime.Token, progress);
             }
             state.Device = target.Device;
@@ -238,7 +238,7 @@ public sealed partial class MainWindow
             {
                 if (worker.ConfiguredRuntime is null)
                 {
-                    var installer = runtimeInstaller ?? throw new InvalidOperationException("OCR 存储尚未准备好。");
+                    var installer = runtimeInstaller ?? throw new InvalidOperationException(Ui.Text("OCR 存储尚未准备好。"));
                     worker.UseInstalledRuntime(await installer.EnsureAsync(OcrEngine.Paddle, progress, token));
                 }
             }
@@ -248,7 +248,7 @@ public sealed partial class MainWindow
             }
             if (preparedPaddleProfile != korean)
                 worker.UseDevice(preferredPaddleDevice);
-            progress.Report(korean ? "正在准备 PP-OCRv5 韩文模型…" : "正在准备 PP-OCRv5 模型…");
+            progress.Report(korean ? Ui.Text("正在准备 PP-OCRv5 韩文模型…") : Ui.Text("正在准备 PP-OCRv5 模型…"));
             await worker.PrepareAsync(token, progress, korean: korean);
             preparedPaddleProfile = korean;
         }
@@ -260,7 +260,7 @@ public sealed partial class MainWindow
 
     private void ShowRuntimeSetup(RuntimeSetup state, StackPanel row)
     {
-        string detail = state.Stage ?? (state.Ready ? $"已就绪 · {DeviceLabel(state.Device)}" : "准备失败");
+        string detail = state.Stage ?? (state.Ready ? Ui.Format($"已就绪 · {DeviceLabel(state.Device)}") : Ui.Text("准备失败"));
         var name = new TextBlock
         {
             Text = state.Name, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center

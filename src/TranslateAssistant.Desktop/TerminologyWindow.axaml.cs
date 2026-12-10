@@ -15,7 +15,7 @@ namespace TranslateAssistant.Desktop;
 public sealed partial class TerminologyWindow : Window
 {
     private static readonly TermKind[] AllKinds = Enum.GetValues<TermKind>();
-    private static readonly string[] SortLabels = ["默认优先级", "出现频次 ↓", "首次页码 ↑", "源词 A–Z"];
+    private static readonly string[] SortLabels = [Ui.Text("默认优先级"), Ui.Text("出现频次 ↓"), Ui.Text("首次页码 ↑"), Ui.Text("源词 A–Z")];
 
     private readonly DocumentSession owner = null!;
     private readonly AnalysisLanguage sourceLanguage;
@@ -46,7 +46,7 @@ public sealed partial class TerminologyWindow : Window
         this.navigateToPage = navigateToPage;
         this.onChanged = onChanged;
 
-        ProjectHeader.Text = $"{owner.State.OriginalName} · 项目术语库（第 {CurrentPage + 1} 页 / 共 {owner.Document.PageCount} 页）";
+        ProjectHeader.Text = Ui.Format($"{owner.State.OriginalName} · 项目术语库（第 {CurrentPage + 1} 页 / 共 {owner.Document.PageCount} 页）");
         LanguagePairBadge.Text = $"{sourceLanguage.DisplayName()} → {AnalysisLanguages.FromCode(targetLanguageCode).DisplayName()}";
 
         string[] kindLabels = AllKinds.Select(TermDisplay.KindLabel).ToArray();
@@ -88,17 +88,17 @@ public sealed partial class TerminologyWindow : Window
     {
         if (SpoilerSafe)
         {
-            SpoilerHeadline.Text = $"防剧透模式 · 第 1–{CurrentPage + 1} 页";
+            SpoilerHeadline.Text = Ui.Format($"防剧透模式 · 第 1–{CurrentPage + 1} 页");
             SpoilerHeadline.Foreground = App.Brush("ReaderSuccess");
-            SpoilerDescription.Text = "仅展示当前阅读页及之前的术语证据，避免暴露后续章节。";
-            ScanButton.Content = $"扫描第 1–{CurrentPage + 1} 页";
+            SpoilerDescription.Text = Ui.Text("仅展示当前阅读页及之前的术语证据，避免暴露后续章节。");
+            ScanButton.Content = Ui.Format($"扫描第 1–{CurrentPage + 1} 页");
         }
         else
         {
-            SpoilerHeadline.Text = $"全书范围 · 共 {owner.Document.PageCount} 页";
+            SpoilerHeadline.Text = Ui.Format($"全书范围 · 共 {owner.Document.PageCount} 页");
             SpoilerHeadline.Foreground = App.Brush("AnalysisOrange");
-            SpoilerDescription.Text = "已解除防剧透限制：可能显示后续章节中的人物与剧情证据。";
-            ScanButton.Content = "扫描全书范围";
+            SpoilerDescription.Text = Ui.Text("已解除防剧透限制：可能显示后续章节中的人物与剧情证据。");
+            ScanButton.Content = Ui.Text("扫描全书范围");
         }
     }
 
@@ -109,8 +109,8 @@ public sealed partial class TerminologyWindow : Window
         UpdateSpoilerBanner();
         RefreshList();
         StatusBarText.Text = SpoilerSafe
-            ? $"已切换为防剧透模式（限定第 1–{CurrentPage + 1} 页）。"
-            : "已切换为全书范围（可能包含后续页剧透）。";
+            ? Ui.Format($"已切换为防剧透模式（限定第 1–{CurrentPage + 1} 页）。")
+            : Ui.Text("已切换为全书范围（可能包含后续页剧透）。");
     }
 
     private void StatusFilterClicked(object? sender, RoutedEventArgs e)
@@ -173,7 +173,7 @@ public sealed partial class TerminologyWindow : Window
         if (surface.Length == 0)
         {
             QuickSourceBox.Focus();
-            StatusBarText.Text = "请先输入要添加的源词或词元。";
+            StatusBarText.Text = Ui.Text("请先输入要添加的源词或词元。");
             return;
         }
         string translation = QuickTranslationBox.Text?.Trim() ?? "";
@@ -188,8 +188,8 @@ public sealed partial class TerminologyWindow : Window
             PrimaryForm: new TermForm(sourceLanguage.Code(), surface, surface),
             Labels: string.IsNullOrEmpty(translation) ? [] : [new TermLabel(targetLanguageCode, translation)],
             Occurrences: [],
-            Evidence: [new TermEvidence("User", "在术语工作台快速添加")],
-            Reviews: [new TermReview(initialStatus, now, "快速新建")],
+            Evidence: [new TermEvidence("User", Ui.Text("在术语工作台快速添加"))],
+            Reviews: [new TermReview(initialStatus, now, Ui.Text("快速新建"))],
             Rule: new GlossaryRule(SyncToKiwiUserDict: autoKiwi),
             Definition: "",
             CreatedAt: now,
@@ -202,15 +202,15 @@ public sealed partial class TerminologyWindow : Window
         RefreshList();
         onChanged?.Invoke();
         StatusBarText.Text = string.IsNullOrEmpty(translation)
-            ? $"已添加待审术语「{surface}」，可在右侧补充译名。"
-            : $"已添加并确认术语「{surface} → {translation}」，将立即用于翻译辅助与语言分析。";
+            ? Ui.Format($"已添加待审术语「{surface}」，可在右侧补充译名。")
+            : Ui.Format($"已添加并确认术语「{surface} → {translation}」，将立即用于翻译辅助与语言分析。");
     }
 
     private async void ScanClicked(object? sender, RoutedEventArgs e)
     {
         using var trace = App.Log.Begin("术语", "扫描候选", $"工程 {owner.DiagnosticId} · 当前第 {CurrentPage + 1} 页");
         ScanButton.IsEnabled = false;
-        StatusBarText.Text = "正在扫描当前可见范围的候选术语…";
+        StatusBarText.Text = Ui.Text("正在扫描当前可见范围的候选术语…");
         try
         {
             TermScopeMode scope = SpoilerSafe ? TermScopeMode.CurrentPageAndPrevious : TermScopeMode.EntireProject;
@@ -226,13 +226,13 @@ public sealed partial class TerminologyWindow : Window
             onChanged?.Invoke();
             trace.Complete($"新增或更新 {added} 条");
             StatusBarText.Text = added > 0
-                ? $"扫描完成，新增或更新 {added} 条候选术语（人工确认后生效）。"
-                : "扫描完成，当前范围没有新的高频或专名候选。";
+                ? Ui.Format($"扫描完成，新增或更新 {added} 条候选术语（人工确认后生效）。")
+                : Ui.Text("扫描完成，当前范围没有新的高频或专名候选。");
         }
         catch (Exception error)
         {
             trace.Fail(error);
-            StatusBarText.Text = "扫描失败：" + error.Message;
+            StatusBarText.Text = Ui.Text("扫描失败：") + error.Message;
         }
         finally
         {
@@ -255,14 +255,14 @@ public sealed partial class TerminologyWindow : Window
             .. ready.Select(t => t with
             {
                 Status = TermStatus.Accepted,
-                Reviews = [.. t.Reviews, new TermReview(TermStatus.Accepted, now, "批量确认")],
+                Reviews = [.. t.Reviews, new TermReview(TermStatus.Accepted, now, Ui.Text("批量确认"))],
                 UpdatedAt = now
             })
         ];
         owner.UpsertTerms(updated);
         RefreshList();
         onChanged?.Invoke();
-        StatusBarText.Text = $"已批量确认 {updated.Length} 条带译名的候选术语。";
+        StatusBarText.Text = Ui.Format($"已批量确认 {updated.Length} 条带译名的候选术语。");
     }
 
     private async void ImportClicked(object? sender, RoutedEventArgs e)
@@ -271,9 +271,9 @@ public sealed partial class TerminologyWindow : Window
         {
             var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = "导入术语库 JSON",
+                Title = Ui.Text("导入术语库 JSON"),
                 AllowMultiple = false,
-                FileTypeFilter = [new FilePickerFileType("JSON 术语库") { Patterns = ["*.json"] }]
+                FileTypeFilter = [new FilePickerFileType(Ui.Text("JSON 术语库")) { Patterns = ["*.json"] }]
             });
             if (files.Count == 0)
                 return;
@@ -283,11 +283,11 @@ public sealed partial class TerminologyWindow : Window
             int count = owner.ImportTerminologyJson(ms.ToArray());
             RefreshList();
             onChanged?.Invoke();
-            StatusBarText.Text = $"已导入 {count} 条术语记录。";
+            StatusBarText.Text = Ui.Format($"已导入 {count} 条术语记录。");
         }
         catch (Exception error)
         {
-            StatusBarText.Text = "导入失败：" + error.Message;
+            StatusBarText.Text = Ui.Text("导入失败：") + error.Message;
         }
     }
 
@@ -297,10 +297,10 @@ public sealed partial class TerminologyWindow : Window
         {
             using IStorageFile? file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                Title = "导出术语库 JSON",
+                Title = Ui.Text("导出术语库 JSON"),
                 SuggestedFileName = Path.GetFileNameWithoutExtension(owner.State.OriginalName) + "-terminology",
                 DefaultExtension = "json",
-                FileTypeChoices = [new FilePickerFileType("JSON 术语库") { Patterns = ["*.json"] }],
+                FileTypeChoices = [new FilePickerFileType(Ui.Text("JSON 术语库")) { Patterns = ["*.json"] }],
                 ShowOverwritePrompt = true
             });
             if (file is null)
@@ -308,11 +308,11 @@ public sealed partial class TerminologyWindow : Window
             byte[] bytes = owner.ExportTerminologyJson();
             await using Stream stream = await file.OpenWriteAsync();
             await stream.WriteAsync(bytes);
-            StatusBarText.Text = $"已导出术语库到 {file.Name}。";
+            StatusBarText.Text = Ui.Format($"已导出术语库到 {file.Name}。");
         }
         catch (Exception error)
         {
-            StatusBarText.Text = "导出失败：" + error.Message;
+            StatusBarText.Text = Ui.Text("导出失败：") + error.Message;
         }
     }
 
@@ -324,11 +324,11 @@ public sealed partial class TerminologyWindow : Window
         int candidateCount = visible.Count(t => t.Status == TermStatus.Candidate);
         int kiwiCount = visible.Count(t => t.IsConfirmed && t.Rule.SyncToKiwiUserDict);
 
-        KpiLocked.Text = $"🔒 锁定 {lockedCount}";
-        KpiAccepted.Text = $"✓ 确认 {acceptedCount}";
-        KpiCandidate.Text = $"待审 {candidateCount}";
+        KpiLocked.Text = Ui.Format($"🔒 锁定 {lockedCount}");
+        KpiAccepted.Text = Ui.Format($"✓ 确认 {acceptedCount}");
+        KpiCandidate.Text = Ui.Format($"待审 {candidateCount}");
         KpiKiwiPill.IsVisible = kiwiCount > 0;
-        KpiKiwi.Text = $"Kiwi 词典 {kiwiCount}";
+        KpiKiwi.Text = Ui.Format($"Kiwi 词典 {kiwiCount}");
 
         CountAll.Text = visible.Count.ToString();
         CountCandidate.Text = candidateCount.ToString();
@@ -343,16 +343,16 @@ public sealed partial class TerminologyWindow : Window
         int batchable = currentFiltered.Count(t => t.Status == TermStatus.Candidate &&
             !string.IsNullOrWhiteSpace(t.PreferredTranslation(targetLanguageCode)));
         BatchConfirmButton.IsVisible = batchable > 0;
-        BatchConfirmButton.Content = $"批量确认 ({batchable})";
+        BatchConfirmButton.Content = Ui.Format($"批量确认 ({batchable})");
 
         CandidateList.Children.Clear();
         EmptyListHint.IsVisible = currentFiltered.Length == 0;
         if (currentFiltered.Length == 0)
         {
-            EmptyListTitle.Text = query.Length > 0 ? "没有匹配的术语" : "当前筛选下暂无术语";
+            EmptyListTitle.Text = query.Length > 0 ? Ui.Text("没有匹配的术语") : Ui.Text("当前筛选下暂无术语");
             EmptyListBody.Text = query.Length > 0
-                ? $"未找到包含「{query}」的术语，可清空搜索词或在上方直接快速新建。"
-                : "可在上方输入源词和译名快速添加，或点击右上角「扫描当前范围」自动提取候选。";
+                ? Ui.Format($"未找到包含「{query}」的术语，可清空搜索词或在上方直接快速新建。")
+                : Ui.Text("可在上方输入源词和译名快速添加，或点击右上角「扫描当前范围」自动提取候选。");
         }
 
         TermConcept? selected = currentFiltered.FirstOrDefault(t => t.Id == selectedTermId)
@@ -412,7 +412,7 @@ public sealed partial class TerminologyWindow : Window
     {
         TermOccurrence[] occs = term.VisibleOccurrences(VisibleMaxPage);
         string lemma = term.PrimaryForm.Lemma ?? term.PrimaryForm.Surface;
-        string pageInfo = occs.Length > 0 ? $"第 {occs[0].Page + 1} 页 · {occs.Length} 处" : "手动词条";
+        string pageInfo = occs.Length > 0 ? Ui.Format($"第 {occs[0].Page + 1} 页 · {occs.Length} 处") : Ui.Text("手动词条");
         string? translation = term.PreferredTranslation(targetLanguageCode);
         (IBrush fg, IBrush bg) = StatusColors(term.Status);
 
@@ -432,7 +432,7 @@ public sealed partial class TerminologyWindow : Window
         });
         topLine.Children.Add(new TextBlock
         {
-            Text = string.IsNullOrWhiteSpace(translation) ? "待填写译名" : translation,
+            Text = string.IsNullOrWhiteSpace(translation) ? Ui.Text("待填写译名") : translation,
             FontSize = 14,
             FontWeight = string.IsNullOrWhiteSpace(translation) ? FontWeight.Normal : FontWeight.SemiBold,
             Foreground = string.IsNullOrWhiteSpace(translation) ? App.Brush("ReaderMuted") : App.Brush("ReaderAccent"),
@@ -450,7 +450,7 @@ public sealed partial class TerminologyWindow : Window
         });
         if (!string.Equals(lemma, term.PrimaryForm.Surface, StringComparison.Ordinal))
         {
-            metaLine.Children.Add(new TextBlock { Text = $"词元 {lemma}", Classes = { "termMeta" }, VerticalAlignment = VerticalAlignment.Center });
+            metaLine.Children.Add(new TextBlock { Text = Ui.Format($"词元 {lemma}"), Classes = { "termMeta" }, VerticalAlignment = VerticalAlignment.Center });
         }
         metaLine.Children.Add(new TextBlock { Text = pageInfo, Classes = { "termMeta" }, VerticalAlignment = VerticalAlignment.Center });
         if (term.IsConfirmed && term.Rule.SyncToKiwiUserDict)
@@ -470,17 +470,17 @@ public sealed partial class TerminologyWindow : Window
         var rightCol = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
         if (term.Status != TermStatus.Accepted && term.Status != TermStatus.Locked)
         {
-            var acceptBtn = MakeQuickButton("✓", "一键确认术语", App.Brush("ReaderSuccess"), () => QuickSetStatus(term, TermStatus.Accepted, $"已确认「{term.PrimaryForm.Surface}」。"));
+            var acceptBtn = MakeQuickButton("✓", Ui.Text("一键确认术语"), App.Brush("ReaderSuccess"), () => QuickSetStatus(term, TermStatus.Accepted, Ui.Format($"已确认「{term.PrimaryForm.Surface}」。")));
             rightCol.Children.Add(acceptBtn);
         }
         if (term.Status != TermStatus.Locked)
         {
-            var lockBtn = MakeQuickButton("🔒", "一键锁定译名", App.Brush("ReaderAccent"), () => QuickSetStatus(term, TermStatus.Locked, $"已锁定「{term.PrimaryForm.Surface}」。"));
+            var lockBtn = MakeQuickButton("🔒", Ui.Text("一键锁定译名"), App.Brush("ReaderAccent"), () => QuickSetStatus(term, TermStatus.Locked, Ui.Format($"已锁定「{term.PrimaryForm.Surface}」。")));
             rightCol.Children.Add(lockBtn);
         }
         if (term.Status != TermStatus.Rejected)
         {
-            var rejectBtn = MakeQuickButton("✕", "排除为普通词", App.Brush("ReaderError"), () => QuickSetStatus(term, TermStatus.Rejected, $"已排除「{term.PrimaryForm.Surface}」。"));
+            var rejectBtn = MakeQuickButton("✕", Ui.Text("排除为普通词"), App.Brush("ReaderError"), () => QuickSetStatus(term, TermStatus.Rejected, Ui.Format($"已排除「{term.PrimaryForm.Surface}」。")));
             rightCol.Children.Add(rejectBtn);
         }
         rightCol.Children.Add(new Border
@@ -530,7 +530,7 @@ public sealed partial class TerminologyWindow : Window
         {
             Status = status,
             Labels = labels,
-            Reviews = [.. term.Reviews, new TermReview(status, now, "快捷操作")],
+            Reviews = [.. term.Reviews, new TermReview(status, now, Ui.Text("快捷操作"))],
             UpdatedAt = now
         };
         owner.UpsertTerm(updated);
@@ -546,8 +546,8 @@ public sealed partial class TerminologyWindow : Window
         DirtyDot.IsVisible = false;
         if (term is null)
         {
-            DetailTitle.Text = "选择一个术语";
-            DetailSubhead.Text = "在中间列表中点击词条即可编辑与审核";
+            DetailTitle.Text = Ui.Text("选择一个术语");
+            DetailSubhead.Text = Ui.Text("在中间列表中点击词条即可编辑与审核");
             DetailStatusPill.IsVisible = false;
             DetailBody.IsVisible = false;
             DetailActions.IsVisible = false;
@@ -577,7 +577,7 @@ public sealed partial class TerminologyWindow : Window
         TermOccurrence[] visibleOccs = term.VisibleOccurrences(VisibleMaxPage);
         if (visibleOccs.Length == 0)
         {
-            DetailOccurrences.Children.Add(new TextBlock { Text = "当前可见范围内暂无已定位例句。", Classes = { "termMeta" } });
+            DetailOccurrences.Children.Add(new TextBlock { Text = Ui.Text("当前可见范围内暂无已定位例句。"), Classes = { "termMeta" } });
         }
         else
         {
@@ -587,7 +587,7 @@ public sealed partial class TerminologyWindow : Window
                 var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
                 header.Children.Add(new TextBlock
                 {
-                    Text = $"第 {occ.Page + 1} 页",
+                    Text = Ui.Format($"第 {occ.Page + 1} 页"),
                     FontSize = 11.5,
                     FontWeight = FontWeight.SemiBold,
                     Foreground = App.Brush("ReaderAccent"),
@@ -596,7 +596,7 @@ public sealed partial class TerminologyWindow : Window
                 if (navigateToPage is not null)
                 {
                     int targetPage = occ.Page;
-                    var jump = new Button { Content = "跳转定位 ↗", Classes = { "tonal" }, FontSize = 10.5, Padding = new Thickness(9, 2) };
+                    var jump = new Button { Content = Ui.Text("跳转定位 ↗"), Classes = { "tonal" }, FontSize = 10.5, Padding = new Thickness(9, 2) };
                     jump.Click += (_, _) => navigateToPage(targetPage);
                     Grid.SetColumn(jump, 1);
                     header.Children.Add(jump);
@@ -604,7 +604,7 @@ public sealed partial class TerminologyWindow : Window
                 stack.Children.Add(header);
                 stack.Children.Add(new SelectableTextBlock { Text = occ.Excerpt, FontSize = 12, TextWrapping = TextWrapping.Wrap });
                 if (!string.IsNullOrWhiteSpace(occ.TranslationExcerpt))
-                    stack.Children.Add(new TextBlock { Text = "译：" + occ.TranslationExcerpt, Classes = { "termMeta" }, TextWrapping = TextWrapping.Wrap });
+                    stack.Children.Add(new TextBlock { Text = Ui.Text("译：") + occ.TranslationExcerpt, Classes = { "termMeta" }, TextWrapping = TextWrapping.Wrap });
                 DetailOccurrences.Children.Add(new Border
                 {
                     Classes = { "mdTonalCard" },
@@ -645,7 +645,7 @@ public sealed partial class TerminologyWindow : Window
             return;
         detailDirty = true;
         DirtyDot.IsVisible = true;
-        StatusBarText.Text = "字段已修改，按 Ctrl+S 保存，或点击下方审核按钮直接保存生效。";
+        StatusBarText.Text = Ui.Text("字段已修改，按 Ctrl+S 保存，或点击下方审核按钮直接保存生效。");
     }
 
     private void DetailTranslationKeyDown(object? sender, KeyEventArgs e)
@@ -653,7 +653,7 @@ public sealed partial class TerminologyWindow : Window
         if (e.Key != Key.Enter)
             return;
         e.Handled = true;
-        ApplyReview(TermStatus.Accepted, "已保存译名并确认该术语。");
+        ApplyReview(TermStatus.Accepted, Ui.Text("已保存译名并确认该术语。"));
     }
 
     private TermConcept? BuildEditedConcept(TermStatus? nextStatus = null, string? reviewNote = null)
@@ -707,11 +707,11 @@ public sealed partial class TerminologyWindow : Window
         StatusBarText.Text = message;
     }
 
-    private void SaveDetailClicked(object? sender, RoutedEventArgs e) => ApplyReview(null, "已保存术语字段修改。");
-    private void AcceptClicked(object? sender, RoutedEventArgs e) => ApplyReview(TermStatus.Accepted, "已确认该术语，将在辅助翻译、Pi Agent 与语言分析中生效。");
-    private void LockClicked(object? sender, RoutedEventArgs e) => ApplyReview(TermStatus.Locked, "已锁定译名，AI 翻译与语言分析将严格优先采用。");
-    private void NeedsContextClicked(object? sender, RoutedEventArgs e) => ApplyReview(TermStatus.NeedsContext, "已标为「需上下文」，留待后续章节再审。");
-    private void RejectClicked(object? sender, RoutedEventArgs e) => ApplyReview(TermStatus.Rejected, "已排除为普通词，后续扫描不再重复提示。");
+    private void SaveDetailClicked(object? sender, RoutedEventArgs e) => ApplyReview(null, Ui.Text("已保存术语字段修改。"));
+    private void AcceptClicked(object? sender, RoutedEventArgs e) => ApplyReview(TermStatus.Accepted, Ui.Text("已确认该术语，将在辅助翻译、Pi Agent 与语言分析中生效。"));
+    private void LockClicked(object? sender, RoutedEventArgs e) => ApplyReview(TermStatus.Locked, Ui.Text("已锁定译名，AI 翻译与语言分析将严格优先采用。"));
+    private void NeedsContextClicked(object? sender, RoutedEventArgs e) => ApplyReview(TermStatus.NeedsContext, Ui.Text("已标为「需上下文」，留待后续章节再审。"));
+    private void RejectClicked(object? sender, RoutedEventArgs e) => ApplyReview(TermStatus.Rejected, Ui.Text("已排除为普通词，后续扫描不再重复提示。"));
 
     private void HandleWindowKeyDown(object? sender, KeyEventArgs e)
     {
@@ -723,7 +723,7 @@ public sealed partial class TerminologyWindow : Window
         {
             e.Handled = true;
             if (selectedTermId is not null)
-                ApplyReview(null, "已保存术语字段修改。");
+                ApplyReview(null, Ui.Text("已保存术语字段修改。"));
             return;
         }
         if (e.Key == Key.F5)
@@ -810,48 +810,48 @@ public sealed partial class TerminologyWindow : Window
         bool cmdHeld = (heldModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
         if (cmdHeld)
         {
-            TermModeText.Text = $"{cmd} 快捷键";
+            TermModeText.Text = Ui.Format($"{cmd} 快捷键");
             BlenderShortcutBar.Populate(TermShortcutHints,
             [
-                new($"{cmd}+S", "保存修改", BlenderHintKind.Key, Lit: true),
-                new("F5", "扫描术语")
+                new($"{cmd}+S", Ui.Text("保存修改"), BlenderHintKind.Key, Lit: true),
+                new("F5", Ui.Text("扫描术语"))
             ]);
             return;
         }
         if (QuickSourceBox.IsKeyboardFocusWithin || QuickTranslationBox.IsKeyboardFocusWithin)
         {
-            TermModeText.Text = "快速新建";
+            TermModeText.Text = Ui.Text("快速新建");
             BlenderShortcutBar.Populate(TermShortcutHints,
             [
-                new("Enter", "立即添加"),
-                new("Tab", "切换下一项"),
-                new("Esc", "退出输入")
+                new("Enter", Ui.Text("立即添加")),
+                new("Tab", Ui.Text("切换下一项")),
+                new("Esc", Ui.Text("退出输入"))
             ]);
             return;
         }
         if (IsTypingInField)
         {
-            TermModeText.Text = detailDirty ? "编辑术语 · 未保存" : "编辑术语";
+            TermModeText.Text = detailDirty ? Ui.Text("编辑术语 · 未保存") : Ui.Text("编辑术语");
             BlenderShortcutBar.Populate(TermShortcutHints,
             [
-                new($"{cmd}+S", "保存字段"),
-                new("Enter", "译名框内回车确认"),
-                new("Esc", "返回列表")
+                new($"{cmd}+S", Ui.Text("保存字段")),
+                new("Enter", Ui.Text("译名框内回车确认")),
+                new("Esc", Ui.Text("返回列表"))
             ]);
             return;
         }
 
-        TermModeText.Text = "术语审阅";
+        TermModeText.Text = Ui.Text("术语审阅");
         BlenderShortcutBar.Populate(TermShortcutHints,
         [
-            new("↑ / ↓", "切换词条"),
-            new("A", "确认"),
-            new("L", "锁定"),
-            new("X", "排除"),
-            new("/", "搜索"),
-            new("N", "快速新建"),
-            new("F5", "扫描"),
-            new("Esc", "关闭")
+            new("↑ / ↓", Ui.Text("切换词条")),
+            new("A", Ui.Text("确认")),
+            new("L", Ui.Text("锁定")),
+            new("X", Ui.Text("排除")),
+            new("/", Ui.Text("搜索")),
+            new("N", Ui.Text("快速新建")),
+            new("F5", Ui.Text("扫描")),
+            new("Esc", Ui.Text("关闭"))
         ]);
     }
 
@@ -862,7 +862,7 @@ public sealed partial class TerminologyWindow : Window
         TermConcept[] others = [.. owner.GetTerms(VisibleMaxPage).Where(t => t.Id != selectedTermId)];
         if (others.Length == 0)
         {
-            StatusBarText.Text = "当前没有其他可合并的概念。";
+            StatusBarText.Text = Ui.Text("当前没有其他可合并的概念。");
             return;
         }
         var picker = new ComboBox
@@ -871,9 +871,9 @@ public sealed partial class TerminologyWindow : Window
             SelectedIndex = 0,
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
-        var cancel = new Button { Content = "取消", Classes = { "secondary" } };
-        var ok = new Button { Content = "合并到目标概念", Classes = { "primary" } };
-        var dialog = MainWindow.MakeDialog("合并术语概念（合并为别名）", picker, cancel, ok);
+        var cancel = new Button { Content = Ui.Text("取消"), Classes = { "secondary" } };
+        var ok = new Button { Content = Ui.Text("合并到目标概念"), Classes = { "primary" } };
+        var dialog = MainWindow.MakeDialog(Ui.Text("合并术语概念（合并为别名）"), picker, cancel, ok);
         cancel.Click += (_, _) => dialog.Close(-1);
         ok.Click += (_, _) => dialog.Close(picker.SelectedIndex);
         int chosen = await dialog.ShowDialog<int>(this);
@@ -885,7 +885,7 @@ public sealed partial class TerminologyWindow : Window
             selectedTermId = merged.Id;
             RefreshList();
             onChanged?.Invoke();
-            StatusBarText.Text = $"已合并至概念「{merged.PrimaryForm.Surface}」。";
+            StatusBarText.Text = Ui.Format($"已合并至概念「{merged.PrimaryForm.Surface}」。");
         }
     }
 
@@ -898,7 +898,7 @@ public sealed partial class TerminologyWindow : Window
             selectedTermId = null;
             RefreshList();
             onChanged?.Invoke();
-            StatusBarText.Text = "已删除该术语记录。";
+            StatusBarText.Text = Ui.Text("已删除该术语记录。");
         }
     }
 

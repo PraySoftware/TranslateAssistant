@@ -35,7 +35,10 @@ public sealed partial class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            Ui.Initialize(new AppSettingsStore().Load().UiLanguage);
             desktop.MainWindow = new MainWindow(desktop.Args?.FirstOrDefault(path => File.Exists(path)));
+        }
         base.OnFrameworkInitializationCompleted();
     }
 }

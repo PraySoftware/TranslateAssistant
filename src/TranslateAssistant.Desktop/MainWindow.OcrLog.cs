@@ -23,8 +23,8 @@ public sealed partial class MainWindow
         if (StartupLogButton.IsEnabled)
         {
             var version = typeof(MainWindow).Assembly.GetName().Version?.ToString(3);
-            diagnostics.Write("应用", $"TranslateAssistant {version} · {RuntimeInformation.OSDescription.Trim()} " +
-                $"({RuntimeInformation.OSArchitecture}) · 逻辑处理器 {Environment.ProcessorCount}");
+            diagnostics.Write(Ui.Text("应用"), $"TranslateAssistant {version} · {RuntimeInformation.OSDescription.Trim()} " +
+                Ui.Format($"({RuntimeInformation.OSArchitecture}) · 逻辑处理器 {Environment.ProcessorCount}"));
         }
         return diagnostics;
     }

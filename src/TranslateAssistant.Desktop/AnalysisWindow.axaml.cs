@@ -75,11 +75,11 @@ public sealed partial class AnalysisWindow : Window
         this.cjkNlp = cjkNlp;
         useGlossary = initialUseGlossary;
         suppressSelection = true;
-        LanguageChoice.ItemsSource = new[] { "中文", "日文", "英文", "韩文" };
+        LanguageChoice.ItemsSource = new[] { Ui.Text("中文"), Ui.Text("日文"), Ui.Text("英文"), Ui.Text("韩文") };
         LanguageChoice.SelectedIndex = Math.Max(0, Array.IndexOf(Languages, initialLanguage));
-        TargetLanguageChoice.ItemsSource = new[] { "中文", "日文", "英文", "韩文" };
+        TargetLanguageChoice.ItemsSource = new[] { Ui.Text("中文"), Ui.Text("日文"), Ui.Text("英文"), Ui.Text("韩文") };
         TargetLanguageChoice.SelectedIndex = Math.Max(0, Array.IndexOf(Languages, initialTargetLanguage));
-        PosDisplayChoice.ItemsSource = new[] { "词性：双语", "词性：中文", "词性：缩写" };
+        PosDisplayChoice.ItemsSource = new[] { Ui.Text("词性：双语"), Ui.Text("词性：中文"), Ui.Text("词性：缩写") };
         PosDisplayChoice.SelectedIndex = 0;
         GlossaryToggle.IsChecked = useGlossary;
         UpdateGlossaryChip();
@@ -87,10 +87,10 @@ public sealed partial class AnalysisWindow : Window
         string cmd = OperatingSystem.IsMacOS() ? "⌘" : "Ctrl";
         BlenderShortcutBar.Populate(AnalysisShortcutHints,
         [
-            new("", "点击词块联动", BlenderHintKind.MouseLeft),
-            new($"{cmd}+/+/-", "缩放"),
-            new($"{cmd}+0", "重置"),
-            new("Esc", "关闭")
+            new("", Ui.Text("点击词块联动"), BlenderHintKind.MouseLeft),
+            new($"{cmd}+/+/-", Ui.Text("缩放")),
+            new($"{cmd}+0", Ui.Text("重置")),
+            new("Esc", Ui.Text("关闭"))
         ]);
         suppressSelection = false;
         ScaleHost.LayoutTransform = new ScaleTransform(uiScale, uiScale);
@@ -121,7 +121,7 @@ public sealed partial class AnalysisWindow : Window
     {
         uiScale = Math.Clamp(Math.Round(value, 2), .8, 1.4);
         ScaleHost.LayoutTransform = new ScaleTransform(uiScale, uiScale);
-        StatusText.Text = $"界面缩放 {uiScale:P0}。按 Ctrl+0 恢复。";
+        StatusText.Text = Ui.Format($"界面缩放 {uiScale:P0}。按 Ctrl+0 恢复。");
     }
 
     private void OnLoaded(object? sender, RoutedEventArgs e)
@@ -169,8 +169,8 @@ public sealed partial class AnalysisWindow : Window
             RenderInspector();
             UpdateAlternativeButton();
             StatusText.Text = showingAlternative
-                ? "正在显示备选树；主分析没有被改写。"
-                : "已恢复主句法树。";
+                ? Ui.Text("正在显示备选树；主分析没有被改写。")
+                : Ui.Text("已恢复主句法树。");
             return;
         }
         if (generatingAlternative || currentCoordinator is null)
@@ -178,14 +178,14 @@ public sealed partial class AnalysisWindow : Window
         generatingAlternative = true;
         alternativeJob = CancellationTokenSource.CreateLinkedTokenSource(owner.Lifetime);
         UpdateAlternativeButton();
-        StatusText.Text = "正在生成第二棵候选句法树…";
+        StatusText.Text = Ui.Text("正在生成第二棵候选句法树…");
         try
         {
             AnalysisSyntaxTree? tree = await currentCoordinator.GenerateAlternativeTreeAsync(document,
                 alternativeJob.Token);
             if (tree is null)
             {
-                StatusText.Text = "模型没有给出可靠的第二棵句法树。";
+                StatusText.Text = Ui.Text("模型没有给出可靠的第二棵句法树。");
                 return;
             }
             alternativeTree = tree;
@@ -193,15 +193,15 @@ public sealed partial class AnalysisWindow : Window
             RenderTree();
             RenderDependencies();
             RenderInspector();
-            StatusText.Text = $"已生成备选树：{tree.Label}。主分析没有被改写。";
+            StatusText.Text = Ui.Format($"已生成备选树：{tree.Label}。主分析没有被改写。");
         }
         catch (OperationCanceledException) when (closed || alternativeJob.IsCancellationRequested)
         {
-            StatusText.Text = "已取消生成备选树。";
+            StatusText.Text = Ui.Text("已取消生成备选树。");
         }
         catch (Exception error)
         {
-            ShowError("生成备选树失败：" + error.Message);
+            ShowError(Ui.Text("生成备选树失败：") + error.Message);
         }
         finally
         {
@@ -218,13 +218,13 @@ public sealed partial class AnalysisWindow : Window
         AlternativeButton.IsVisible = hasTokens;
         AlternativeButton.IsEnabled = hasTokens && !generatingAlternative && currentCoordinator is not null;
         AlternativeButton.Content = alternativeTree is null
-            ? "生成备选树"
-            : showingAlternative ? "恢复主树" : "查看备选树";
+            ? Ui.Text("生成备选树")
+            : showingAlternative ? Ui.Text("恢复主树") : Ui.Text("查看备选树");
     }
 
     private void CancelClicked(object? sender, RoutedEventArgs e)
     {
-        StatusText.Text = "正在停止…";
+        StatusText.Text = Ui.Text("正在停止…");
         job?.Cancel();
     }
 
@@ -232,13 +232,13 @@ public sealed partial class AnalysisWindow : Window
     {
         contextOpen = !contextOpen;
         ContextList.IsVisible = contextOpen;
-        ContextToggle.Content = contextOpen ? "▾ 收起上下文" : "▸ 查看上下文";
+        ContextToggle.Content = contextOpen ? Ui.Text("▾ 收起上下文") : Ui.Text("▸ 查看上下文");
     }
 
     private void LegendToggleClicked(object? sender, RoutedEventArgs e)
     {
         LegendCard.IsVisible = !LegendCard.IsVisible;
-        LegendToggle.Content = LegendCard.IsVisible ? "收起图例" : "图例";
+        LegendToggle.Content = LegendCard.IsVisible ? Ui.Text("收起图例") : Ui.Text("图例");
     }
 
     private void PosDisplayChanged(object? sender, SelectionChangedEventArgs e)
@@ -264,8 +264,8 @@ public sealed partial class AnalysisWindow : Window
         UpdateGlossaryChip();
         if (document is not null && job is null)
             StatusText.Text = useGlossary
-                ? "已启用项目术语表，点击「重新分析」即可生效。"
-                : "已停用项目术语表，点击「重新分析」即可生效。";
+                ? Ui.Text("已启用项目术语表，点击「重新分析」即可生效。")
+                : Ui.Text("已停用项目术语表，点击「重新分析」即可生效。");
     }
 
     private void UpdateGlossaryChip()
@@ -275,8 +275,8 @@ public sealed partial class AnalysisWindow : Window
         int zeroBasedPage = sentencePage > 0 ? sentencePage - 1 : owner.State.CurrentPage;
         int count = owner.GetActiveAnalysisTermHints(zeroBasedPage, SelectedTargetLanguage.Code(), spoilerSafe: true).Count;
         GlossaryToggle.Content = useGlossary
-            ? (count > 0 ? $"术语表 · {count}" : "术语表 · 开")
-            : "术语表 · 关";
+            ? (count > 0 ? Ui.Format($"术语表 · {count}") : Ui.Text("术语表 · 开"))
+            : Ui.Text("术语表 · 关");
     }
 
     private void TerminologyClicked(object? sender, RoutedEventArgs e)
@@ -301,8 +301,8 @@ public sealed partial class AnalysisWindow : Window
         LegendTags.Children.Clear();
         foreach ((string label, string upos) in new[]
                  {
-                     ("名词", "NOUN"), ("动词", "VERB"), ("形容词", "ADJ"), ("副词", "ADV"),
-                     ("代词", "PRON"), ("助词/介词", "ADP"), ("连词", "CCONJ"), ("标点", "PUNCT")
+                     (Ui.Text("名词"), "NOUN"), (Ui.Text("动词"), "VERB"), (Ui.Text("形容词"), "ADJ"), (Ui.Text("副词"), "ADV"),
+                     (Ui.Text("代词"), "PRON"), (Ui.Text("助词/介词"), "ADP"), (Ui.Text("连词"), "CCONJ"), (Ui.Text("标点"), "PUNCT")
                  })
             LegendTags.Children.Add(TagLabel(label, PosClass(upos)));
     }
@@ -311,14 +311,14 @@ public sealed partial class AnalysisWindow : Window
     {
         if (LanguageChoice is null || suppressSelection || document is null)
             return;
-        StatusText.Text = $"源语言已改为{SelectedLanguage.DisplayName()}，点击「重新分析」。";
+        StatusText.Text = Ui.Format($"源语言已改为{SelectedLanguage.DisplayName()}，点击「重新分析」。");
     }
 
     private void TargetLanguageChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (TargetLanguageChoice is null || suppressSelection || document is null)
             return;
-        StatusText.Text = $"目标语言已改为{SelectedTargetLanguage.DisplayName()}，点击「重新分析」。";
+        StatusText.Text = Ui.Format($"目标语言已改为{SelectedTargetLanguage.DisplayName()}，点击「重新分析」。");
     }
 
     private async Task AnalyzeAsync()
@@ -328,7 +328,7 @@ public sealed partial class AnalysisWindow : Window
         string key = apiKey();
         if (string.IsNullOrWhiteSpace(key))
         {
-            ShowError("请先在设置 → DeepSeek 辅助中填写 API 密钥。");
+            ShowError(Ui.Text("请先在设置 → DeepSeek 辅助中填写 API 密钥。"));
             return;
         }
 
@@ -339,7 +339,7 @@ public sealed partial class AnalysisWindow : Window
         }
         catch (Exception error)
         {
-            ShowError("无法读取当前工程：" + error.Message);
+            ShowError(Ui.Text("无法读取当前工程：") + error.Message);
             return;
         }
 
@@ -352,7 +352,7 @@ public sealed partial class AnalysisWindow : Window
             }
         if (index < 0)
         {
-            ShowError("这句话已经变化或被删除，请从主窗口重新打开语言分析。");
+            ShowError(Ui.Text("这句话已经变化或被删除，请从主窗口重新打开语言分析。"));
             return;
         }
 
@@ -360,7 +360,7 @@ public sealed partial class AnalysisWindow : Window
         string source = sentence.Original;
         if (string.IsNullOrWhiteSpace(source))
         {
-            ShowError("这句没有可分析的原文。");
+            ShowError(Ui.Text("这句没有可分析的原文。"));
             return;
         }
 
@@ -403,7 +403,7 @@ public sealed partial class AnalysisWindow : Window
         ErrorText.IsVisible = false;
         CacheStatus.Text = "";
         StageStatusText.Text = "";
-        StatusText.Text = "正在准备语言分析…";
+        StatusText.Text = Ui.Text("正在准备语言分析…");
         RenderContext();
         using var trace = App.Log.Begin("语言分析", "分析句子", $"工程 {owner.DiagnosticId} · 第 {sentencePage} 页 · {request.Language}");
 
@@ -431,7 +431,7 @@ public sealed partial class AnalysisWindow : Window
             catch (Exception error)
             {
                 trace.Fail(error, "校验当前句子");
-                ShowError("分析完成，但无法校验当前句子：" + error.Message);
+                ShowError(Ui.Text("分析完成，但无法校验当前句子：") + error.Message);
                 return;
             }
             int latestIndex = -1;
@@ -448,7 +448,7 @@ public sealed partial class AnalysisWindow : Window
                 !Context(latest, latestIndex, 1).SequenceEqual(contextAfter))
             {
                 trace.Warn("原文、译文或上下文已变化，结果已丢弃");
-                StatusText.Text = "原文、译文或上下文已变化，本次结果已丢弃，请重新分析。";
+                StatusText.Text = Ui.Text("原文、译文或上下文已变化，本次结果已丢弃，请重新分析。");
                 return;
             }
             Apply(outcome, latest.Sentences[latestIndex]);
@@ -457,7 +457,7 @@ public sealed partial class AnalysisWindow : Window
         catch (OperationCanceledException)
         {
             if (current == generation && !closed)
-                StatusText.Text = "分析已停止。";
+                StatusText.Text = Ui.Text("分析已停止。");
         }
         catch (AnalysisException error)
         {
@@ -469,7 +469,7 @@ public sealed partial class AnalysisWindow : Window
         {
             trace.Fail(error);
             if (current == generation && !closed)
-                ShowError("语言分析失败：" + error.Message);
+                ShowError(Ui.Text("语言分析失败：") + error.Message);
         }
         finally
         {
@@ -497,17 +497,17 @@ public sealed partial class AnalysisWindow : Window
         selectedAlignmentId = null;
         selectedAlternativeId = null;
         selectedConstituentId = null;
-        SentenceMeta.Text = $"第 {sentencePage + 1} 页 · {(sentenceConfirmed ? "原文已确认" : "OCR 原文")}";
-        TargetLabel.Text = targetText is null ? "译文（未确认，不参与分析）" : "译文（已确认）";
+        SentenceMeta.Text = Ui.Format($"第 {sentencePage + 1} 页 · {(sentenceConfirmed ? Ui.Text("原文已确认") : Ui.Text("OCR 原文"))}");
+        TargetLabel.Text = targetText is null ? Ui.Text("译文（未确认，不参与分析）") : Ui.Text("译文（已确认）");
         RenderTargetTokens();
-        CacheStatus.Text = outcome.FromCache ? "缓存结果" : "";
+        CacheStatus.Text = outcome.FromCache ? Ui.Text("缓存结果") : "";
         StatusText.Text = document.Diagnostics.Any(item => item.Code == "lock_conflict")
-            ? "分析完成，但有锁定义项无法重定位，请查看检查器。"
-            : outcome.FromCache ? "已读取缓存的分析结果。" : "分析完成。";
+            ? Ui.Text("分析完成，但有锁定义项无法重定位，请查看检查器。")
+            : outcome.FromCache ? Ui.Text("已读取缓存的分析结果。") : Ui.Text("分析完成。");
         StageStatusText.Text = FormatStages(document);
-        ViewStatus.Text = $"{document.Tokens.Length} 词块 · {ActiveConstituents.Length} 成分 · " +
-            $"{ActiveDependencies.Length} 依存 · {document.TranslationAlignments.Length} 对齐" +
-            (showingAlternative ? " · 备选树" : "");
+        ViewStatus.Text = Ui.Format($"{document.Tokens.Length} 词块 · {ActiveConstituents.Length} 成分 · ") +
+            Ui.Format($"{ActiveDependencies.Length} 依存 · {document.TranslationAlignments.Length} 对齐") +
+            (showingAlternative ? Ui.Text(" · 备选树") : "");
         ErrorText.IsVisible = false;
         RenderContext();
         RenderOcrSuggestions();
@@ -524,7 +524,7 @@ public sealed partial class AnalysisWindow : Window
             selectedTokenIds.Add(first.Id);
         RenderSelection();
         RenderInspector();
-        AnalyzeButton.Content = "重新分析";
+        AnalyzeButton.Content = Ui.Text("重新分析");
         SetBusy(false);
     }
 
@@ -536,28 +536,28 @@ public sealed partial class AnalysisWindow : Window
         LanguageChoice.IsEnabled = !busy;
         TargetLanguageChoice.IsEnabled = !busy;
         if (busy)
-            AnalyzeButton.Content = "分析中…";
+            AnalyzeButton.Content = Ui.Text("分析中…");
         else if (document is not null)
-            AnalyzeButton.Content = "重新分析";
+            AnalyzeButton.Content = Ui.Text("重新分析");
         else
-            AnalyzeButton.Content = "开始分析";
+            AnalyzeButton.Content = Ui.Text("开始分析");
     }
 
     private void ShowError(string message)
     {
         ErrorText.Text = message;
         ErrorText.IsVisible = true;
-        StatusText.Text = "分析未完成。";
+        StatusText.Text = Ui.Text("分析未完成。");
         SetBusy(false);
     }
 
     private void RenderContext()
     {
         ContextList.Children.Clear();
-        var lines = contextBefore.Select((text, i) => $"上文 {i + 1}：{text}")
-            .Concat(contextAfter.Select((text, i) => $"下文 {i + 1}：{text}")).ToArray();
+        var lines = contextBefore.Select((text, i) => Ui.Format($"上文 {i + 1}：{text}"))
+            .Concat(contextAfter.Select((text, i) => Ui.Format($"下文 {i + 1}：{text}"))).ToArray();
         ContextToggle.IsVisible = lines.Length > 0;
-        ContextToggle.Content = contextOpen ? "▾ 收起上下文" : "▸ 查看上下文";
+        ContextToggle.Content = contextOpen ? Ui.Text("▾ 收起上下文") : Ui.Text("▸ 查看上下文");
         ContextList.IsVisible = contextOpen && lines.Length > 0;
         foreach (string line in lines)
             ContextList.Children.Add(new TextBlock
@@ -623,7 +623,7 @@ public sealed partial class AnalysisWindow : Window
             int hidden = document.Tokens.Length - TokenRenderLimit;
             var more = new Button
             {
-                Content = $"显示其余 {hidden} 个词块（长句分页）",
+                Content = Ui.Format($"显示其余 {hidden} 个词块（长句分页）"),
                 Classes = { "analysisAction" },
                 Margin = new Thickness(0, 4, 0, 0)
             };
@@ -645,13 +645,13 @@ public sealed partial class AnalysisWindow : Window
         {
             TargetText.Text = targetText ?? "—";
             TargetText.IsVisible = true;
-            AlignmentHint.Text = targetText is null ? "仅使用已确认译文" : "";
+            AlignmentHint.Text = targetText is null ? Ui.Text("仅使用已确认译文") : "";
             return;
         }
 
         TargetText.IsVisible = false;
         AlignmentHint.Text = document.TranslationAlignments.Length > 0
-            ? $"{document.TranslationAlignments.Length} 条对齐" : "已分词";
+            ? Ui.Format($"{document.TranslationAlignments.Length} 条对齐") : Ui.Text("已分词");
         string source = document.TargetText ?? "";
         int cursor = 0;
         bool truncated = !showAllTargetTokens && document.TargetTokens.Length > TokenRenderLimit;
@@ -687,7 +687,7 @@ public sealed partial class AnalysisWindow : Window
             int hidden = document.TargetTokens.Length - TokenRenderLimit;
             var more = new Button
             {
-                Content = $"显示其余 {hidden} 个译文词块",
+                Content = Ui.Format($"显示其余 {hidden} 个译文词块"),
                 Classes = { "analysisAction" },
                 Margin = new Thickness(0, 4, 0, 0)
             };
@@ -711,7 +711,7 @@ public sealed partial class AnalysisWindow : Window
         OcrSuggestionCard.IsVisible = true;
         OcrSuggestionList.Children.Add(new TextBlock
         {
-            Text = "OCR 疑似异常建议（仅提示，不自动修改原文）",
+            Text = Ui.Text("OCR 疑似异常建议（仅提示，不自动修改原文）"),
             FontSize = 11,
             FontWeight = FontWeight.SemiBold,
             Foreground = App.Brush("AnalysisAmber")
@@ -720,7 +720,7 @@ public sealed partial class AnalysisWindow : Window
         {
             OcrSuggestionList.Children.Add(new TextBlock
             {
-                Text = $"「{suggestion.Original}」 → 建议「{suggestion.Suggested}」",
+                Text = Ui.Format($"「{suggestion.Original}」 → 建议「{suggestion.Suggested}」"),
                 FontSize = 12,
                 FontWeight = FontWeight.SemiBold,
                 TextWrapping = TextWrapping.Wrap
@@ -745,7 +745,7 @@ public sealed partial class AnalysisWindow : Window
         if (!string.IsNullOrWhiteSpace(document.LocalNlpVersion))
         {
             string scoreHint = document.LocalNlpScore is { } score
-                ? $" · Kiwi 原始分 {score:F2}（非校准概率）"
+                ? Ui.Format($" · Kiwi 原始分 {score:F2}（非校准概率）")
                 : "";
             MorphologyList.Children.Add(new Border
             {
@@ -756,7 +756,7 @@ public sealed partial class AnalysisWindow : Window
                 Padding = new Thickness(9, 6),
                 Child = new TextBlock
                 {
-                    Text = $"四层词法分析 · 来源：{document.LocalNlpVersion}{scoreHint}",
+                    Text = Ui.Format($"四层词法分析 · 来源：{document.LocalNlpVersion}{scoreHint}"),
                     FontSize = 11,
                     Classes = { "analysisMuted" },
                     TextWrapping = TextWrapping.Wrap
@@ -766,7 +766,7 @@ public sealed partial class AnalysisWindow : Window
 
         if (document.GrammarPatterns.Length > 0)
         {
-            MorphologyList.Children.Add(new TextBlock { Text = "语法构式与词汇重组", Classes = { "analysisSection" } });
+            MorphologyList.Children.Add(new TextBlock { Text = Ui.Text("语法构式与词汇重组"), Classes = { "analysisSection" } });
             foreach (AnalysisGrammarPattern pattern in document.GrammarPatterns)
             {
                 var stack = new StackPanel { Spacing = 3 };
@@ -796,7 +796,7 @@ public sealed partial class AnalysisWindow : Window
             }
         }
 
-        MorphologyList.Children.Add(new TextBlock { Text = "表面语节 → 词素 → 词汇层", Classes = { "analysisSection" } });
+        MorphologyList.Children.Add(new TextBlock { Text = Ui.Text("表面语节 → 词素 → 词汇层"), Classes = { "analysisSection" } });
         foreach (AnalysisToken token in document.Tokens)
         {
             var content = new StackPanel { Spacing = 5 };
@@ -817,7 +817,7 @@ public sealed partial class AnalysisWindow : Window
 
             content.Children.Add(new TextBlock
             {
-                Text = $"词汇原形 (Lemma)：{token.Lemma}" + (token.Xpos is { Length: > 0 } xpos ? $"  ·  原生标签：{xpos}" : ""),
+                Text = Ui.Format($"词汇原形 (Lemma)：{token.Lemma}") + (token.Xpos is { Length: > 0 } xpos ? Ui.Format($"  ·  原生标签：{xpos}") : ""),
                 FontSize = 11.5,
                 Classes = { "analysisMuted" },
                 TextWrapping = TextWrapping.Wrap
@@ -908,7 +908,7 @@ public sealed partial class AnalysisWindow : Window
         if (constituents.Length == 0)
         {
             SyntaxCanvas.IsVisible = false;
-            SyntaxMessage.Text = document is null ? "" : "模型没有给出可靠的成分树；可以查看词法视图。";
+            SyntaxMessage.Text = document is null ? "" : Ui.Text("模型没有给出可靠的成分树；可以查看词法视图。");
             return;
         }
 
@@ -1011,9 +1011,9 @@ public sealed partial class AnalysisWindow : Window
         string[] warnings = document?.Diagnostics.Where(item => item.Code == "syntax_coverage")
             .Select(item => item.Message).ToArray() ?? [];
         SyntaxMessage.Text = (showingAlternative && alternativeTree is not null
-            ? $"备选树：{alternativeTree.Label}"
+            ? Ui.Format($"备选树：{alternativeTree.Label}")
             : warnings.Length == 0 ? "" : string.Join(" ", warnings)) +
-            (cursor > 760 ? "  树较宽，可横向滚动查看完整结构。" : "");
+            (cursor > 760 ? Ui.Text("  树较宽，可横向滚动查看完整结构。") : "");
     }
 
     private void RenderDependencies()
@@ -1027,7 +1027,7 @@ public sealed partial class AnalysisWindow : Window
         AnalysisDependency[] activeDependencies = ActiveDependencies;
         if (activeDependencies.Length == 0)
         {
-            DependencyMessage.Text = "模型没有给出可靠的依存关系；可以查看句法树。";
+            DependencyMessage.Text = Ui.Text("模型没有给出可靠的依存关系；可以查看句法树。");
             return;
         }
 
@@ -1035,14 +1035,14 @@ public sealed partial class AnalysisWindow : Window
         var dependents = activeDependencies.Select(item => item.DependentId).ToHashSet(StringComparer.Ordinal);
         string[] roots = [.. byId.Keys.Where(id => !dependents.Contains(id))];
         DependencyMessage.Text = showingAlternative
-            ? $"备选树 · {activeDependencies.Length} 条依存关系；主分析未被改写。"
-            : $"{activeDependencies.Length} 条依存关系；箭头方向为头词 → 从属词，点击行定位词块。";
+            ? Ui.Format($"备选树 · {activeDependencies.Length} 条依存关系；主分析未被改写。")
+            : Ui.Format($"{activeDependencies.Length} 条依存关系；箭头方向为头词 → 从属词，点击行定位词块。");
         foreach (string rootId in roots)
         {
             if (!byId.TryGetValue(rootId, out AnalysisToken? root))
                 continue;
             var content = new StackPanel { Spacing = 3 };
-            content.Children.Add(TagLabel("根", "colorGray"));
+            content.Children.Add(TagLabel(Ui.Text("根"), "colorGray"));
             content.Children.Add(new TextBlock
             {
                 Text = $"{root.Surface} · {root.Lemma}", FontWeight = FontWeight.SemiBold,
@@ -1118,7 +1118,7 @@ public sealed partial class AnalysisWindow : Window
                 row.Children.Add(TagLabel(participant.Role, RoleKind(participant.Role)));
                 var value = new TextBlock
                 {
-                    Text = participant.Implicit ? "（省略）" + (participant.Description is { Length: > 0 } d ? " · " + d : "")
+                    Text = participant.Implicit ? Ui.Text("（省略）") + (participant.Description is { Length: > 0 } d ? " · " + d : "")
                         : Snippet(participant.TokenIds),
                     TextWrapping = TextWrapping.Wrap, FontSize = 12
                 };
@@ -1141,7 +1141,7 @@ public sealed partial class AnalysisWindow : Window
 
         if (document.SemanticRelations.Length > 0)
         {
-            SemanticsList.Children.Add(new TextBlock { Text = "框架关系", Classes = { "analysisSection" } });
+            SemanticsList.Children.Add(new TextBlock { Text = Ui.Text("框架关系"), Classes = { "analysisSection" } });
             foreach (AnalysisSemanticRelation relation in document.SemanticRelations)
             {
                 var content = new StackPanel { Spacing = 3 };
@@ -1167,7 +1167,7 @@ public sealed partial class AnalysisWindow : Window
             }
         }
         if (document.SemanticFrames.Length == 0 && document.SemanticRelations.Length == 0)
-            AddViewMuted(SemanticsList, "模型没有给出可靠的语义框架。");
+            AddViewMuted(SemanticsList, Ui.Text("模型没有给出可靠的语义框架。"));
     }
 
     private void RenderRhetoric()
@@ -1180,10 +1180,10 @@ public sealed partial class AnalysisWindow : Window
         }
         if (document.RhetoricalDevices.Length == 0)
         {
-            RhetoricMessage.Text = "这句话没有发现需要特别提示的修辞手段。";
+            RhetoricMessage.Text = Ui.Text("这句话没有发现需要特别提示的修辞手段。");
             return;
         }
-        RhetoricMessage.Text = $"{document.RhetoricalDevices.Length} 处修辞；点击证据定位原文。";
+        RhetoricMessage.Text = Ui.Format($"{document.RhetoricalDevices.Length} 处修辞；点击证据定位原文。");
         foreach (AnalysisRhetoricalDevice device in document.RhetoricalDevices)
         {
             var content = new StackPanel { Spacing = 5 };
@@ -1197,7 +1197,7 @@ public sealed partial class AnalysisWindow : Window
             if (device.TranslationImpact is { Length: > 0 } impact)
                 content.Children.Add(new TextBlock
                 {
-                    Text = "翻译影响：" + impact, FontSize = 11, Classes = { "analysisMuted" },
+                    Text = Ui.Text("翻译影响：") + impact, FontSize = 11, Classes = { "analysisMuted" },
                     TextWrapping = TextWrapping.Wrap
                 });
             var card = BuildCard(content, device.EvidenceTokenIds.Any(id => selectedTokenIds.Contains(id)));
@@ -1220,22 +1220,22 @@ public sealed partial class AnalysisWindow : Window
         }
         if (targetText is null)
         {
-            AlignmentMessage.Text = "只使用已确认译文；先在主窗口确认译文，再重新分析。";
+            AlignmentMessage.Text = Ui.Text("只使用已确认译文；先在主窗口确认译文，再重新分析。");
             return;
         }
         if (document.TranslationAlignments.Length == 0)
         {
-            AlignmentMessage.Text = "模型没有给出可靠的原译文对齐；可查看原文、译文和词法证据。";
+            AlignmentMessage.Text = Ui.Text("模型没有给出可靠的原译文对齐；可查看原文、译文和词法证据。");
             return;
         }
 
-        AlignmentMessage.Text = $"{document.TranslationAlignments.Length} 条对齐；原文和译文都可点击定位。";
+        AlignmentMessage.Text = Ui.Format($"{document.TranslationAlignments.Length} 条对齐；原文和译文都可点击定位。");
         foreach (AnalysisAlignment alignment in document.TranslationAlignments)
         {
             var content = new StackPanel { Spacing = 4 };
             var line = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,*"), ColumnSpacing = 6 };
-            string emptySourceLabel = alignment.Type == AnalysisAlignmentType.PunctuationAdjustment ? "（标点调整）" : "（增译）";
-            string emptyTargetLabel = alignment.Type == AnalysisAlignmentType.PunctuationAdjustment ? "（标点调整）" : "（省译）";
+            string emptySourceLabel = alignment.Type == AnalysisAlignmentType.PunctuationAdjustment ? Ui.Text("（标点调整）") : Ui.Text("（增译）");
+            string emptyTargetLabel = alignment.Type == AnalysisAlignmentType.PunctuationAdjustment ? Ui.Text("（标点调整）") : Ui.Text("（省译）");
             line.Children.Add(new TextBlock
             {
                 Text = Snippet(alignment.SourceTokenIds) is { Length: > 0 } source ? source : emptySourceLabel,
@@ -1258,7 +1258,7 @@ public sealed partial class AnalysisWindow : Window
             var badges = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 5, LineSpacing = 3 };
             badges.Children.Add(TagLabel(AlignmentLabel(alignment.Type), AlignmentKind(alignment.Type)));
             if (!string.IsNullOrWhiteSpace(alignment.TermLabel))
-                badges.Children.Add(TagLabel("术语 · " + alignment.TermLabel, "colorIndigo"));
+                badges.Children.Add(TagLabel(Ui.Text("术语 · ") + alignment.TermLabel, "colorIndigo"));
             content.Children.Add(badges);
             if (alignment.Description is { Length: > 0 } description)
                 content.Children.Add(new TextBlock
@@ -1320,12 +1320,12 @@ public sealed partial class AnalysisWindow : Window
         if (lockedSenses.TryGetValue(tokenId, out string? existing) && existing == senseId)
         {
             lockedSenses.Remove(tokenId);
-            StatusText.Text = "已取消该义项锁定；重新分析后会采用模型结果。";
+            StatusText.Text = Ui.Text("已取消该义项锁定；重新分析后会采用模型结果。");
         }
         else
         {
             lockedSenses[tokenId] = senseId;
-            StatusText.Text = "已锁定义项；重新分析时会保留，无法重定位时显示冲突。";
+            StatusText.Text = Ui.Text("已锁定义项；重新分析时会保留，无法重定位时显示冲突。");
         }
         previousDocument = null;
         RenderInspector();
@@ -1415,7 +1415,7 @@ public sealed partial class AnalysisWindow : Window
         InspectorHeader.Children.Clear();
         if (document is null)
         {
-            SetInspectorHeader("检查器", "点击「开始分析」查看分词、词义与词典证据。");
+            SetInspectorHeader(Ui.Text("检查器"), Ui.Text("点击「开始分析」查看分词、词义与词典证据。"));
             return;
         }
         AnalysisToken? selectedTarget = document.TargetTokens.FirstOrDefault(token =>
@@ -1425,14 +1425,14 @@ public sealed partial class AnalysisWindow : Window
             SetInspectorHeader(
                 selectedTarget.Surface,
                 selectedTarget.Upos == "X"
-                    ? "译文词块"
-                    : $"译文词块 · 原形 {selectedTarget.Lemma} · {AnalysisPosTags.FormatTag(selectedTarget.Upos, posDisplayMode)}",
-                "译文", "colorBlue");
+                    ? Ui.Text("译文词块")
+                    : Ui.Format($"译文词块 · 原形 {selectedTarget.Lemma} · {AnalysisPosTags.FormatTag(selectedTarget.Upos, posDisplayMode)}"),
+                Ui.Text("译文"), "colorBlue");
             AnalysisAlignment[] targetAlignments = [.. document.TranslationAlignments
                 .Where(item => item.TargetTokenIds.Contains(selectedTarget.Id))];
-            AddSection("对齐");
+            AddSection(Ui.Text("对齐"));
             if (targetAlignments.Length == 0)
-                AddMuted("没有包含这个译文词块的对齐。");
+                AddMuted(Ui.Text("没有包含这个译文词块的对齐。"));
             foreach (AnalysisAlignment alignment in targetAlignments)
             {
                 var content = new StackPanel { Spacing = 3 };
@@ -1455,36 +1455,36 @@ public sealed partial class AnalysisWindow : Window
                     e.Handled = true;
                 };
             }
-            AddExpander("阶段状态", FormatStages(document), false);
+            AddExpander(Ui.Text("阶段状态"), FormatStages(document), false);
             return;
         }
         if (selectedConstituentId is { } constituentId &&
             ActiveConstituents.FirstOrDefault(item => item.Id == constituentId) is { } constituent)
         {
-            SetInspectorHeader(constituent.Category, constituent.Function, "句法成分", "colorIndigo");
-            AddSection("包含词块");
+            SetInspectorHeader(constituent.Category, constituent.Function, Ui.Text("句法成分"), "colorIndigo");
+            AddSection(Ui.Text("包含词块"));
             AddCard(new TextBlock { Text = Snippet(constituent.TokenIds), TextWrapping = TextWrapping.Wrap });
             if (constituent.Description is { Length: > 0 } description)
             {
-                AddSection("说明");
+                AddSection(Ui.Text("说明"));
                 AddMuted(description);
             }
-            AddSection("提示");
-            AddMuted("点击原文词块可查看词典候选与语境义。");
+            AddSection(Ui.Text("提示"));
+            AddMuted(Ui.Text("点击原文词块可查看词典候选与语境义。"));
             return;
         }
 
         AnalysisToken? selected = document.Tokens.FirstOrDefault(token => selectedTokenIds.Contains(token.Id));
         if (selected is null)
         {
-            SetInspectorHeader("检查器", "点击原文词块或句法节点查看证据。");
+            SetInspectorHeader(Ui.Text("检查器"), Ui.Text("点击原文词块或句法节点查看证据。"));
             return;
         }
 
         string posSummary = AnalysisPosTags.FormatTokenPos(selected, posDisplayMode);
         SetInspectorHeader(
             selected.Surface,
-            $"原形 {selected.Lemma} · 位置 [{selected.Span.Start}, {selected.Span.End})",
+            Ui.Format($"原形 {selected.Lemma} · 位置 [{selected.Span.Start}, {selected.Span.End})"),
             posSummary, PosClass(selected.Upos));
 
         // Bilingual POS tag explanation card (Kiwi / Sejong + UPOS)
@@ -1493,7 +1493,7 @@ public sealed partial class AnalysisWindow : Window
             posInfos = [uposInfo];
         if (posInfos.Count > 0)
         {
-            AddSection("词性说明（POS ≠ 实体/术语确认）");
+            AddSection(Ui.Text("词性说明（POS ≠ 实体/术语确认）"));
             foreach (PosTagInfo info in posInfos)
             {
                 var box = new StackPanel { Spacing = 3 };
@@ -1514,7 +1514,7 @@ public sealed partial class AnalysisWindow : Window
                 if (!string.IsNullOrWhiteSpace(info.Examples))
                     box.Children.Add(new TextBlock
                     {
-                        Text = "例：" + info.Examples,
+                        Text = Ui.Text("例：") + info.Examples,
                         FontSize = 11,
                         Classes = { "analysisMuted" },
                         TextWrapping = TextWrapping.Wrap
@@ -1545,14 +1545,14 @@ public sealed partial class AnalysisWindow : Window
 
         if (Features(selected) is { Length: > 0 } features)
         {
-            AddSection("词形特征");
+            AddSection(Ui.Text("词形特征"));
             AddMuted(features);
         }
 
         AnalysisMorpheme[] morphemes = [.. document.Morphemes.Where(item => item.ParentTokenId == selected.Id)];
         if (morphemes.Length > 0)
         {
-            AddSection("词素与词汇重组");
+            AddSection(Ui.Text("词素与词汇重组"));
             foreach (AnalysisMorpheme morpheme in morphemes)
                 AddCard(new StackPanel
                 {
@@ -1579,7 +1579,7 @@ public sealed partial class AnalysisWindow : Window
         AnalysisGroup[] groups = [.. document.Groups.Where(item => item.TokenIds.Contains(selected.Id))];
         if (groups.Length > 0)
         {
-            AddSection("词组");
+            AddSection(Ui.Text("词组"));
             foreach (AnalysisGroup group in groups)
                 AddCard(new StackPanel
                 {
@@ -1597,16 +1597,16 @@ public sealed partial class AnalysisWindow : Window
         }
 
         AnalysisLexicalUnit[] units = [.. document.LexicalUnits.Where(item => item.TokenIds.Contains(selected.Id))];
-        AddSection("语境义");
+        AddSection(Ui.Text("语境义"));
         if (units.Length == 0)
-            AddMuted("模型没有给出这一词块的词义分析。");
+            AddMuted(Ui.Text("模型没有给出这一词块的词义分析。"));
         foreach (AnalysisLexicalUnit unit in units)
         {
             var content = new StackPanel { Spacing = 4 };
             content.Children.Add(SourceTag(unit.State));
             content.Children.Add(new TextBlock
             {
-                Text = string.IsNullOrWhiteSpace(unit.ContextualMeaning) ? "（未给出语境义）" : unit.ContextualMeaning,
+                Text = string.IsNullOrWhiteSpace(unit.ContextualMeaning) ? Ui.Text("（未给出语境义）") : unit.ContextualMeaning,
                 TextWrapping = TextWrapping.Wrap, FontSize = 13
             });
             if (unit.Rationale is { Length: > 0 } rationale)
@@ -1620,7 +1620,7 @@ public sealed partial class AnalysisWindow : Window
             if (chosen.Length > 0)
                 content.Children.Add(new TextBlock
                 {
-                    Text = "已选义项：" + string.Join("；", chosen), FontSize = 11, TextWrapping = TextWrapping.Wrap
+                    Text = Ui.Text("已选义项：") + string.Join("；", chosen), FontSize = 11, TextWrapping = TextWrapping.Wrap
                 });
             if (unit.SelectedSenseIds.FirstOrDefault() is { } selectedSense)
             {
@@ -1629,7 +1629,7 @@ public sealed partial class AnalysisWindow : Window
                     lockedSense == selectedSense;
                 var lockButton = new Button
                 {
-                    Content = locked ? "取消锁定义项" : "锁定义项",
+                    Content = locked ? Ui.Text("取消锁定义项") : Ui.Text("锁定义项"),
                     Classes = { "analysisAction" }
                 };
                 lockButton.Click += (_, e) =>
@@ -1642,19 +1642,19 @@ public sealed partial class AnalysisWindow : Window
             AddCard(content);
         }
 
-        AddSection("词典候选");
+        AddSection(Ui.Text("词典候选"));
         AnalysisDictionaryCandidate[] candidates = [.. document.DictionaryCandidates
             .Where(candidate => candidate.TokenIds.Contains(selected.Id))];
         if (candidates.Length == 0)
         {
             AddMuted(document.DictionaryStatus switch
             {
-                AnalysisDictionaryStatus.Unsupported => "当前没有可用的词典，只能查看 AI 推断。",
-                AnalysisDictionaryStatus.Error => "词典查询失败，可以重新分析。",
-                AnalysisDictionaryStatus.NotFound => "当前词块没有词典候选；全句也没有命中词典义项。",
+                AnalysisDictionaryStatus.Unsupported => Ui.Text("当前没有可用的词典，只能查看 AI 推断。"),
+                AnalysisDictionaryStatus.Error => Ui.Text("词典查询失败，可以重新分析。"),
+                AnalysisDictionaryStatus.NotFound => Ui.Text("当前词块没有词典候选；全句也没有命中词典义项。"),
                 _ when document.DictionaryCandidates.Length > 0 =>
-                    $"当前词块没有词典候选；全句有 {document.DictionaryCandidates.Length} 条候选，可能属于其他词块。",
-                _ => "没有词典候选。"
+                    Ui.Format($"当前词块没有词典候选；全句有 {document.DictionaryCandidates.Length} 条候选，可能属于其他词块。"),
+                _ => Ui.Text("没有词典候选。")
             });
         }
         foreach (AnalysisDictionaryCandidate candidate in candidates)
@@ -1671,7 +1671,7 @@ public sealed partial class AnalysisWindow : Window
             content.Children.Add(new TextBlock
             {
                 Text = $"{candidate.SourceName} · {candidate.License} · {candidate.SenseId}" +
-                    (selectedBy.Length > 0 ? " · 已选" : ""),
+                    (selectedBy.Length > 0 ? Ui.Text(" · 已选") : ""),
                 FontSize = 10, Classes = { "analysisMuted" }, TextWrapping = TextWrapping.Wrap
             });
             if (candidate.TokenIds.FirstOrDefault() is { } lockToken)
@@ -1680,7 +1680,7 @@ public sealed partial class AnalysisWindow : Window
                     lockedSense == candidate.SenseId;
                 var lockButton = new Button
                 {
-                    Content = locked ? "已锁定义项" : "锁定此义项",
+                    Content = locked ? Ui.Text("已锁定义项") : Ui.Text("锁定此义项"),
                     Classes = { "analysisAction" }
                 };
                 lockButton.Click += (_, e) =>
@@ -1694,7 +1694,7 @@ public sealed partial class AnalysisWindow : Window
             {
                 var dictionaryButton = new Button
                 {
-                    Content = "在主词典查看",
+                    Content = Ui.Text("在主词典查看"),
                     Classes = { "analysisAction" }
                 };
                 dictionaryButton.Click += (_, e) =>
@@ -1717,7 +1717,7 @@ public sealed partial class AnalysisWindow : Window
             .Where(item => item.HeadId == selected.Id || item.DependentId == selected.Id)];
         if (selectedDependencies.Length > 0)
         {
-            AddSection("依存");
+            AddSection(Ui.Text("依存"));
             foreach (AnalysisDependency dependency in selectedDependencies)
             {
                 AnalysisToken? head = document.Tokens.FirstOrDefault(token => token.Id == dependency.HeadId);
@@ -1749,7 +1749,7 @@ public sealed partial class AnalysisWindow : Window
             frame.Participants.Any(participant => participant.TokenIds.Contains(selected.Id)))];
         if (selectedFrames.Length > 0)
         {
-            AddSection("语义");
+            AddSection(Ui.Text("语义"));
             foreach (AnalysisSemanticFrame frame in selectedFrames)
             {
                 var content = new StackPanel { Spacing = 3 };
@@ -1764,7 +1764,7 @@ public sealed partial class AnalysisWindow : Window
                     content.Children.Add(new TextBlock
                     {
                         Text = $"{participant.Role}：{Snippet(participant.TokenIds)}" +
-                            (participant.Implicit ? "（省略）" : "") + (hit ? " · 当前词块" : ""),
+                            (participant.Implicit ? Ui.Text("（省略）") : "") + (hit ? Ui.Text(" · 当前词块") : ""),
                         FontSize = 11, Classes = { "analysisMuted" }, TextWrapping = TextWrapping.Wrap
                     });
                 }
@@ -1776,7 +1776,7 @@ public sealed partial class AnalysisWindow : Window
             .Where(device => device.EvidenceTokenIds.Contains(selected.Id))];
         if (selectedDevices.Length > 0)
         {
-            AddSection("修辞");
+            AddSection(Ui.Text("修辞"));
             foreach (AnalysisRhetoricalDevice device in selectedDevices)
             {
                 var content = new StackPanel { Spacing = 3 };
@@ -1788,7 +1788,7 @@ public sealed partial class AnalysisWindow : Window
                 if (device.TranslationImpact is { Length: > 0 } impact)
                     content.Children.Add(new TextBlock
                     {
-                        Text = "翻译影响：" + impact, FontSize = 11, Classes = { "analysisMuted" },
+                        Text = Ui.Text("翻译影响：") + impact, FontSize = 11, Classes = { "analysisMuted" },
                         TextWrapping = TextWrapping.Wrap
                     });
                 AddCard(content);
@@ -1799,7 +1799,7 @@ public sealed partial class AnalysisWindow : Window
             .Where(item => item.SourceTokenIds.Contains(selected.Id))];
         if (selectedAlignments.Length > 0)
         {
-            AddSection("对齐");
+            AddSection(Ui.Text("对齐"));
             foreach (AnalysisAlignment alignment in selectedAlignments)
             {
                 var content = new StackPanel { Spacing = 3 };
@@ -1832,21 +1832,21 @@ public sealed partial class AnalysisWindow : Window
                         new TextBlock { Text = Snippet(alternative.EvidenceTokenIds), FontWeight = FontWeight.SemiBold,
                             TextWrapping = TextWrapping.Wrap },
                         new TextBlock { Text = alternative.Description, FontSize = 12, TextWrapping = TextWrapping.Wrap },
-                        new TextBlock { Text = "翻译影响：" + alternative.TranslationImpact, FontSize = 11,
+                        new TextBlock { Text = Ui.Text("翻译影响：") + alternative.TranslationImpact, FontSize = 11,
                             Classes = { "analysisMuted" }, TextWrapping = TextWrapping.Wrap }
                     }
                 };
                 var choose = new Button
                 {
-                    Content = alternativeSelected ? "已选为当前解释" : "选为当前解释",
+                    Content = alternativeSelected ? Ui.Text("已选为当前解释") : Ui.Text("选为当前解释"),
                     Classes = { "analysisAction" }
                 };
                 choose.Click += (_, e) =>
                 {
                     selectedAlternativeId = alternativeSelected ? null : alternative.Id;
                     StatusText.Text = selectedAlternativeId is null
-                        ? "已取消当前解释标记。"
-                        : "已标记当前解释；句法树仍以模型结果为准。";
+                        ? Ui.Text("已取消当前解释标记。")
+                        : Ui.Text("已标记当前解释；句法树仍以模型结果为准。");
                     RenderInspector();
                     e.Handled = true;
                 };
@@ -1855,7 +1855,7 @@ public sealed partial class AnalysisWindow : Window
             }
             Inspector.Children.Add(new Expander
             {
-                Header = $"其他解析（{document.Alternatives.Length}）",
+                Header = Ui.Format($"其他解析（{document.Alternatives.Length}）"),
                 Content = alternatives,
                 IsExpanded = false,
                 Margin = new Thickness(0, 4, 0, 0)
@@ -1875,14 +1875,14 @@ public sealed partial class AnalysisWindow : Window
                 });
             Inspector.Children.Add(new Expander
             {
-                Header = $"锁定冲突（{lockConflicts.Length}）",
+                Header = Ui.Format($"锁定冲突（{lockConflicts.Length}）"),
                 Content = conflicts,
                 IsExpanded = true,
                 Margin = new Thickness(0, 4, 0, 0)
             });
         }
 
-        AddExpander("阶段状态", FormatStages(document), true);
+        AddExpander(Ui.Text("阶段状态"), FormatStages(document), true);
     }
 
     private void AddExpander(string title, string text, bool expanded)
@@ -1972,22 +1972,22 @@ public sealed partial class AnalysisWindow : Window
 
     private static string PosLabel(string upos) => upos switch
     {
-        "NOUN" => "名词",
-        "PROPN" => "专名",
-        "VERB" => "动词",
-        "AUX" => "助动词",
-        "ADJ" => "形容词",
-        "ADV" => "副词",
-        "PRON" => "代词",
-        "ADP" => "介词/助词",
-        "CCONJ" => "连词",
-        "SCONJ" => "从属连词",
-        "PART" => "助词",
-        "NUM" => "数词",
-        "DET" => "限定词",
-        "INTJ" => "感叹词",
-        "PUNCT" => "标点",
-        _ => "其他"
+        "NOUN" => Ui.Text("名词"),
+        "PROPN" => Ui.Text("专名"),
+        "VERB" => Ui.Text("动词"),
+        "AUX" => Ui.Text("助动词"),
+        "ADJ" => Ui.Text("形容词"),
+        "ADV" => Ui.Text("副词"),
+        "PRON" => Ui.Text("代词"),
+        "ADP" => Ui.Text("介词/助词"),
+        "CCONJ" => Ui.Text("连词"),
+        "SCONJ" => Ui.Text("从属连词"),
+        "PART" => Ui.Text("助词"),
+        "NUM" => Ui.Text("数词"),
+        "DET" => Ui.Text("限定词"),
+        "INTJ" => Ui.Text("感叹词"),
+        "PUNCT" => Ui.Text("标点"),
+        _ => Ui.Text("其他")
     };
 
     private static string StateKind(string state) => state switch
@@ -2060,7 +2060,7 @@ public sealed partial class AnalysisWindow : Window
     {
         if (document is null || selected.Upos is "PUNCT" or "SYM")
             return;
-        AddSection("作品术语（防剧透范围）");
+        AddSection(Ui.Text("作品术语（防剧透范围）"));
         int maxPage = Math.Max(0, sentencePage - 1);
         TermConcept? matched = owner.FindTermMatch(selected.Lemma, maxPage)
             ?? owner.FindTermMatch(selected.Surface, maxPage);
@@ -2083,7 +2083,7 @@ public sealed partial class AnalysisWindow : Window
             stack.Children.Add(new TextBlock
             {
                 Text = string.IsNullOrWhiteSpace(preferred)
-                    ? $"{matched.PrimaryForm.Surface}（尚未设定项目译名）"
+                    ? Ui.Format($"{matched.PrimaryForm.Surface}（尚未设定项目译名）")
                     : $"{matched.PrimaryForm.Surface} → {preferred}",
                 FontWeight = FontWeight.SemiBold,
                 FontSize = 12.5,
@@ -2096,7 +2096,7 @@ public sealed partial class AnalysisWindow : Window
                 Classes = { "analysisMuted" },
                 TextWrapping = TextWrapping.Wrap
             });
-            var openBtn = new Button { Content = "在术语工作台审核 ↗", Classes = { "analysisAction" } };
+            var openBtn = new Button { Content = Ui.Text("在术语工作台审核 ↗"), Classes = { "analysisAction" } };
             openBtn.Click += (_, e) =>
             {
                 openTerminology?.Invoke(SelectedLanguage, SelectedTargetLanguage.Code());
@@ -2110,11 +2110,11 @@ public sealed partial class AnalysisWindow : Window
         var actions = new StackPanel { Spacing = 4 };
         actions.Children.Add(new TextBlock
         {
-            Text = "当前可见范围内尚未收录此词。",
+            Text = Ui.Text("当前可见范围内尚未收录此词。"),
             FontSize = 11.5,
             Classes = { "analysisMuted" }
         });
-        var addCandidate = new Button { Content = "＋ 加入作品术语候选队列（待审核）", Classes = { "analysisAction" } };
+        var addCandidate = new Button { Content = Ui.Text("＋ 加入作品术语候选队列（待审核）"), Classes = { "analysisAction" } };
         addCandidate.Click += (_, e) =>
         {
             string lemma = SelectedLanguage == AnalysisLanguage.Korean
@@ -2129,14 +2129,14 @@ public sealed partial class AnalysisWindow : Window
                 PrimaryForm: new TermForm(SelectedLanguage.Code(), selected.Surface, lemma, selected.Xpos, selected.Upos),
                 Labels: [],
                 Occurrences: [new TermOccurrence(maxPage, sentenceId, document.SourceText, document.TargetText)],
-                Evidence: [new TermEvidence("User", "从语言分析检查器加入待审核候选队列")],
+                Evidence: [new TermEvidence("User", Ui.Text("从语言分析检查器加入待审核候选队列"))],
                 Reviews: [],
                 Rule: new GlossaryRule(),
                 Definition: "",
                 CreatedAt: now,
                 UpdatedAt: now);
             owner.UpsertTerm(concept);
-            StatusText.Text = $"已将「{lemma}」加入术语候选队列（待审核）。";
+            StatusText.Text = Ui.Format($"已将「{lemma}」加入术语候选队列（待审核）。");
             RenderInspector();
             e.Handled = true;
         };
@@ -2157,18 +2157,18 @@ public sealed partial class AnalysisWindow : Window
 
     private static string StateLabel(string state) => state switch
     {
-        AnalysisLexicalState.Matched => "词典命中",
-        AnalysisLexicalState.Inferred => "AI 推断",
-        AnalysisLexicalState.Ambiguous => "歧义",
-        _ => "未解析"
+        AnalysisLexicalState.Matched => Ui.Text("词典命中"),
+        AnalysisLexicalState.Inferred => Ui.Text("AI 推断"),
+        AnalysisLexicalState.Ambiguous => Ui.Text("歧义"),
+        _ => Ui.Text("未解析")
     };
 
     private static string MappingLabel(string mapping) => mapping switch
     {
-        AnalysisMorphemeMapping.Exact => "原文对应",
-        AnalysisMorphemeMapping.Shared => "共享范围",
-        AnalysisMorphemeMapping.Abstract => "抽象词素",
-        _ => "未知对应"
+        AnalysisMorphemeMapping.Exact => Ui.Text("原文对应"),
+        AnalysisMorphemeMapping.Shared => Ui.Text("共享范围"),
+        AnalysisMorphemeMapping.Abstract => Ui.Text("抽象词素"),
+        _ => Ui.Text("未知对应")
     };
 
     private string? Features(AnalysisToken token) => token.Features.Count == 0 ? null :
@@ -2206,34 +2206,34 @@ public sealed partial class AnalysisWindow : Window
     }
 
     private static string FormatStages(AnalysisDocument document) =>
-        $"词法 {AnalysisStatusLabels.StatusLabel(document.StageStatus[AnalysisStage.Morphology])} · " +
-        $"句法 {AnalysisStatusLabels.StatusLabel(document.StageStatus[AnalysisStage.Syntax])} · " +
-        $"依存 {AnalysisStatusLabels.StatusLabel(document.StageStatus[AnalysisStage.Dependency])} · " +
-        $"语义 {AnalysisStatusLabels.StatusLabel(document.StageStatus[AnalysisStage.Semantics])} · " +
-        $"修辞 {AnalysisStatusLabels.StatusLabel(document.StageStatus[AnalysisStage.Rhetoric])} · " +
-        $"对齐 {AnalysisStatusLabels.StatusLabel(document.StageStatus[AnalysisStage.Alignment])} · " +
-        $"词典(全句) {AnalysisStatusLabels.DictionaryLabel(document.DictionaryStatus)}";
+        Ui.Format($"词法 {AnalysisStatusLabels.StatusLabel(document.StageStatus[AnalysisStage.Morphology])} · ") +
+        Ui.Format($"句法 {AnalysisStatusLabels.StatusLabel(document.StageStatus[AnalysisStage.Syntax])} · ") +
+        Ui.Format($"依存 {AnalysisStatusLabels.StatusLabel(document.StageStatus[AnalysisStage.Dependency])} · ") +
+        Ui.Format($"语义 {AnalysisStatusLabels.StatusLabel(document.StageStatus[AnalysisStage.Semantics])} · ") +
+        Ui.Format($"修辞 {AnalysisStatusLabels.StatusLabel(document.StageStatus[AnalysisStage.Rhetoric])} · ") +
+        Ui.Format($"对齐 {AnalysisStatusLabels.StatusLabel(document.StageStatus[AnalysisStage.Alignment])} · ") +
+        Ui.Format($"词典(全句) {AnalysisStatusLabels.DictionaryLabel(document.DictionaryStatus)}");
 }
 
 internal static class AnalysisStatusLabels
 {
     internal static string StatusLabel(string status) => status switch
     {
-        AnalysisStageStatus.Complete => "完成",
-        AnalysisStageStatus.Partial => "部分",
-        AnalysisStageStatus.Error => "失败",
-        AnalysisStageStatus.Skipped => "跳过",
-        AnalysisStageStatus.Running => "进行中",
-        _ => "待处理"
+        AnalysisStageStatus.Complete => Ui.Text("完成"),
+        AnalysisStageStatus.Partial => Ui.Text("部分"),
+        AnalysisStageStatus.Error => Ui.Text("失败"),
+        AnalysisStageStatus.Skipped => Ui.Text("跳过"),
+        AnalysisStageStatus.Running => Ui.Text("进行中"),
+        _ => Ui.Text("待处理")
     };
 
     internal static string DictionaryLabel(string status) => status switch
     {
-        AnalysisDictionaryStatus.Matched => "命中",
-        AnalysisDictionaryStatus.NotFound => "未命中",
-        AnalysisDictionaryStatus.Unsupported => "不可用",
-        AnalysisDictionaryStatus.Error => "失败",
-        AnalysisDictionaryStatus.Partial => "部分",
-        _ => "未查询"
+        AnalysisDictionaryStatus.Matched => Ui.Text("命中"),
+        AnalysisDictionaryStatus.NotFound => Ui.Text("未命中"),
+        AnalysisDictionaryStatus.Unsupported => Ui.Text("不可用"),
+        AnalysisDictionaryStatus.Error => Ui.Text("失败"),
+        AnalysisDictionaryStatus.Partial => Ui.Text("部分"),
+        _ => Ui.Text("未查询")
     };
 }

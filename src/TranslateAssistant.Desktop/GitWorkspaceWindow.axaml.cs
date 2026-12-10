@@ -1,3 +1,4 @@
+using TranslateAssistant.Core.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -340,13 +341,13 @@ public sealed partial class GitWorkspaceWindow : Window
             Message.Text = "";
         GitStatus.Text = result;
         await RefreshLocalAsync(token);
-    }, "正在处理本地 Git 操作…");
+    }, "正在处理本地 Git 操作…", action.ToString());
 
     private async void FetchClicked(object? sender, RoutedEventArgs e) => await WithOperation(async token =>
     {
         await RefreshAsync(RemoteAddress, BranchName, token, refreshRemote: true);
         GitStatus.Text = $"已增量获取远程 · {Branches.ItemCount} 个分支 · {view?.Commits.Count ?? 0} 条提交";
-    }, "正在增量获取远程分支与提交…");
+    }, "正在增量获取远程分支与提交…", "获取远程历史");
 
     private async void BranchSelected(object? sender, SelectionChangedEventArgs e)
     {
@@ -442,9 +443,10 @@ public sealed partial class GitWorkspaceWindow : Window
         }
         catch (Exception error) when (error is IOException or InvalidOperationException or InvalidDataException)
         {
+            App.Log.Write("Git", "刷新同步历史", "失败", $"工程 {owner.DiagnosticId}", LogLevel.Warning, error);
             GitStatus.Text = $"{status} 历史刷新失败。{error.Message}";
         }
-    }, push ? "正在合并本地与远程改动并推送…" : "正在拉取并合并远程工程…");
+    }, push ? "正在合并本地与远程改动并推送…" : "正在拉取并合并远程工程…", push ? "合并并推送" : "拉取并合并");
 
     private async Task RefreshAsync(string remote, string branch, CancellationToken token, bool refreshRemote)
     {
@@ -562,10 +564,11 @@ public sealed partial class GitWorkspaceWindow : Window
     [GeneratedRegex(@"(?<!\\)(?:\\\\)*\\u([0-9a-fA-F]{4})")]
     private static partial Regex EscapedUnicode();
 
-    private async Task WithOperation(Func<CancellationToken, Task> action, string status)
+    private async Task WithOperation(Func<CancellationToken, Task> action, string status, string operationName = "读取工作区")
     {
         if (closed || operation is not null)
             return;
+        using var trace = App.Log.Begin("Git", operationName, $"工程 {owner.DiagnosticId}");
         string? previous = GitStatus.Text;
         using var task = CancellationTokenSource.CreateLinkedTokenSource(owner.Lifetime);
         task.CancelAfter(TimeSpan.FromMinutes(3));
@@ -575,11 +578,13 @@ public sealed partial class GitWorkspaceWindow : Window
         try
         {
             await action(task.Token);
+            trace.Complete();
             if (!closed && GitStatus.Text == status)
                 GitStatus.Text = previous;
         }
         catch (GitProjectConflictException error) when (!closed)
         {
+            trace.Warn($"冲突 {error.Files.Count} 处 · 合并已中止", error);
             GitStatus.Text = $"{error.Message}\n{string.Join(" · ", error.Files.Take(8).Select(file => GitFileRow.From(new(file, "")).Label))}";
         }
         catch (OperationCanceledException)
@@ -590,6 +595,7 @@ public sealed partial class GitWorkspaceWindow : Window
         catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException or
             ArgumentException or JsonException or UnauthorizedAccessException)
         {
+            trace.Fail(error);
             if (!closed)
                 GitStatus.Text = error.Message;
         }

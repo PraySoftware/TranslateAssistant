@@ -1,3 +1,4 @@
+using TranslateAssistant.Core.Diagnostics;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -288,6 +289,7 @@ public sealed partial class MainWindow
                 return;
             confirmedOriginal = original.Text ?? string.Empty;
             owner.ConfirmSentenceOriginal(entry, confirmedOriginal);
+            App.Log.Write("校对", "确认原文", "完成", $"工程 {owner.DiagnosticId} · 第 {entry.Page + 1} 页");
             InvalidatePageNavigator();
             originalConfirmed = true;
             StatusText.Text = "原文已确认";
@@ -301,6 +303,7 @@ public sealed partial class MainWindow
                 return;
             confirmedTranslation = translation.Text ?? string.Empty;
             owner.ConfirmSentenceTranslation(entry, confirmedTranslation);
+            App.Log.Write("校对", "确认译文", "完成", $"工程 {owner.DiagnosticId} · 第 {entry.Page + 1} 页");
             InvalidatePageNavigator();
             StatusText.Text = "译文已确认";
             UpdateDraft();
@@ -380,7 +383,9 @@ public sealed partial class MainWindow
         var entry = CurrentOutline()?.GetPage(page).FirstOrDefault(item => item.SelectionId == selection);
         if (entry is null)
         {
-            ocrDiagnostics.Write("框选 OCR", $"第 {page + 1} 页 · 已应用识别结果，但大纲没有显示选区 {selection:N}");
+            string detail = $"第 {page + 1} 页 · 已应用识别结果，但大纲没有显示选区 {selection:N}";
+            ocrDiagnostics.Write("框选 OCR", detail);
+            App.Log.Write("OCR", "定位框选条目", "大纲缺少条目", $"工程 {session?.DiagnosticId} · {detail}", LogLevel.Warning);
             return;
         }
 

@@ -1,3 +1,4 @@
+using TranslateAssistant.Core.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -13,7 +14,11 @@ public sealed partial class MainWindow
         if (busyWithFile || closing)
             return;
         try { await ImportGitProject(); }
-        catch (Exception error) { StatusText.Text = $"Git 导入失败。{error.Message}"; }
+        catch (Exception error)
+        {
+            App.Log.Write("Git", "导入工程", "失败", level: LogLevel.Error, error: error);
+            StatusText.Text = $"Git 导入失败。{error.Message}";
+        }
     }
 
     private async Task ImportGitProject()
@@ -62,6 +67,7 @@ public sealed partial class MainWindow
             ResetProject();
             remote.IsEnabled = branch.IsEnabled = false;
             status.Text = "正在获取工程分支…";
+            using var trace = App.Log.Begin("Git", "读取导入清单");
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
             timeout.CancelAfter(TimeSpan.FromMinutes(3));
             try
@@ -73,6 +79,7 @@ public sealed partial class MainWindow
                     return;
                 }
                 project = fetched;
+                trace.Complete($"{project.PageCount} 页 · 附有 PDF 链接 {project.PdfUrl is not null}");
                 status.Text = $"{project.PageCount} 页 · 请选择 PDF 来源";
                 source.Text = project.PdfUrl ?? "该分支未附加 PDF 链接，请选择本机原始 PDF。";
                 localPdf.IsVisible = true;
@@ -81,7 +88,10 @@ public sealed partial class MainWindow
             catch (Exception error)
             {
                 if (!lifetime.IsCancellationRequested)
+                {
+                    trace.Fail(error);
                     status.Text = error is OperationCanceledException ? "读取 Git 工程超时。" : error.Message;
+                }
             }
             finally
             {

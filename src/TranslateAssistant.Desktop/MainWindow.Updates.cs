@@ -23,9 +23,11 @@ public sealed partial class MainWindow
 
     private async Task CheckUpdateSilentlyAsync()
     {
+        using var trace = App.Log.Begin("更新", "后台检查");
         try
         {
             AppUpdateInfo info = await updateService.CheckForUpdateAsync(token: default);
+            trace.Complete(info.IsUpdateAvailable ? $"发现版本 {info.LatestVersion}" : "已是最新版本");
             if (closing || !info.IsUpdateAvailable)
                 return;
             discoveredUpdate = info;
@@ -33,8 +35,9 @@ public sealed partial class MainWindow
             UpdateBadgeButton.IsVisible = true;
             ToolTip.SetTip(UpdateBadgeButton, $"发现新版本 {info.TagName}（当前 v{info.CurrentVersion.ToString(3)}），点击查看并下载");
         }
-        catch
+        catch (Exception error)
         {
+            trace.Fail(error);
             // Startup update check is strictly best-effort and never interrupts the user.
         }
     }
@@ -135,9 +138,19 @@ public sealed partial class MainWindow
             {
                 if (AppUpdateService.CanApplyInPlace())
                 {
-                    AppUpdateService.LaunchWindowsInPlaceUpdater(downloadedZip);
-                    dialog.Close();
-                    Close();
+                    using var install = App.Log.Begin("更新", "启动安装程序");
+                    try
+                    {
+                        AppUpdateService.LaunchWindowsInPlaceUpdater(downloadedZip);
+                        install.Complete();
+                        dialog.Close();
+                        Close();
+                    }
+                    catch (Exception error)
+                    {
+                        install.Fail(error);
+                        statusLabel.Text = "启动更新失败：" + error.Message;
+                    }
                 }
                 else
                 {
@@ -151,6 +164,7 @@ public sealed partial class MainWindow
             progress.IsIndeterminate = false;
             progress.Value = 0;
             statusLabel.Text = $"正在下载 {activeInfo.AssetName}…";
+            using var trace = App.Log.Begin("更新", "下载", $"版本 {activeInfo.LatestVersion}");
             try
             {
                 var reporter = new Progress<double>(fraction =>
@@ -162,6 +176,7 @@ public sealed partial class MainWindow
                 });
                 DownloadedUpdate result = await updateService.DownloadAndVerifyAsync(activeInfo, reporter, cts.Token);
                 downloadedZip = result.ZipPath;
+                trace.Complete($"SHA-256 已校验 {result.ChecksumVerified}");
                 progress.IsVisible = false;
                 string verifyText = result.ChecksumVerified ? "（SHA-256 校验通过）" : "";
 
@@ -182,6 +197,7 @@ public sealed partial class MainWindow
             catch (Exception error)
             {
                 progress.IsVisible = false;
+                trace.Fail(error);
                 statusLabel.Text = "下载更新失败：" + error.Message;
                 downloadButton.IsEnabled = true;
             }
@@ -189,10 +205,12 @@ public sealed partial class MainWindow
 
         dialog.Opened += async (_, _) =>
         {
+            using var trace = App.Log.Begin("更新", "手动检查", $"当前版本 {currentVersion}");
             checkingUpdate = true;
             try
             {
                 activeInfo = await updateService.CheckForUpdateAsync(currentVersion, cts.Token);
+                trace.Complete(activeInfo.IsUpdateAvailable ? $"发现版本 {activeInfo.LatestVersion}" : "已是最新版本");
                 progress.IsVisible = false;
                 latestPill.IsVisible = true;
                 openGitHub.IsVisible = true;
@@ -223,6 +241,7 @@ public sealed partial class MainWindow
             catch (OperationCanceledException) { }
             catch (Exception error)
             {
+                trace.Fail(error);
                 progress.IsVisible = false;
                 openGitHub.IsVisible = true;
                 statusLabel.Text = error.Message;

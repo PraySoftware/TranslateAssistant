@@ -18,6 +18,7 @@ public sealed partial class MainWindow
         if (session is not DocumentSession document || busyWithFile || closing || IsSaving)
             return;
 
+        using var trace = App.Log.Begin("工程", "导出译文", $"工程 {document.DiagnosticId}");
         busyWithFile = true;
         SetControls();
         try
@@ -25,6 +26,7 @@ public sealed partial class MainWindow
             byte[] translations = await Task.Run(document.BuildConfirmedTranslationExport, document.Lifetime);
             if (translations.Length == 0)
             {
+                trace.Complete("没有已确认译文");
                 StatusText.Text = "没有可导出的已确认译文。";
                 return;
             }
@@ -55,10 +57,13 @@ public sealed partial class MainWindow
                 File.Delete(temporary);
             }
 
+            trace.Complete($"{translations.Length} 字节");
             StatusText.Text = $"已导出 {Path.GetFileName(path)}";
         }
+        catch (OperationCanceledException) when (document.Lifetime.IsCancellationRequested) { }
         catch (Exception error)
         {
+            trace.Fail(error);
             StatusText.Text = $"译文导出失败。{error.Message}";
         }
         finally

@@ -239,6 +239,12 @@ public sealed partial class AssistantWindow : Window
             sent = sent with { Glossary = liveGlossary };
             current = sent;
         }
+        using var trace = App.Log.Begin("AI", sent.Task switch
+        {
+            AssistantTask.OcrReview => "辅助判断",
+            AssistantTask.Translation => "辅助翻译",
+            _ => "AI 对话"
+        }, $"工程 {owner.DiagnosticId} · 第 {sent.Turns.Count + 1} 轮 · {DeepSeekClient.Model} · {thinkingEffort}");
         using var job = CancellationTokenSource.CreateLinkedTokenSource(owner.Lifetime);
         request = job;
         initialAttempted = true;
@@ -252,6 +258,7 @@ public sealed partial class AssistantWindow : Window
             if (closed || owner.TryAppendAssistantTurn(sent, new AssistantTurn(question, reply), job.Token) is not { } saved)
                 return;
             current = saved;
+            trace.Complete($"选区图片 {images.Length} 张 · 候选 {reply.Options.Count} 条");
             Question.Text = null;
             RefreshHistory();
             ShowConversation();
@@ -263,6 +270,7 @@ public sealed partial class AssistantWindow : Window
         }
         catch (Exception error) when (error is InvalidOperationException or IOException or ArgumentException)
         {
+            trace.Fail(error);
             if (!closed)
                 Status.Text = error.Message;
         }

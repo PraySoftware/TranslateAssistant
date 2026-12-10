@@ -405,6 +405,7 @@ public sealed partial class AnalysisWindow : Window
         StageStatusText.Text = "";
         StatusText.Text = "正在准备语言分析…";
         RenderContext();
+        using var trace = App.Log.Begin("语言分析", "分析句子", $"工程 {owner.DiagnosticId} · 第 {sentencePage} 页 · {request.Language}");
 
         try
         {
@@ -429,6 +430,7 @@ public sealed partial class AnalysisWindow : Window
             }
             catch (Exception error)
             {
+                trace.Fail(error, "校验当前句子");
                 ShowError("分析完成，但无法校验当前句子：" + error.Message);
                 return;
             }
@@ -445,10 +447,12 @@ public sealed partial class AnalysisWindow : Window
                 !Context(latest, latestIndex, -1).SequenceEqual(contextBefore) ||
                 !Context(latest, latestIndex, 1).SequenceEqual(contextAfter))
             {
+                trace.Warn("原文、译文或上下文已变化，结果已丢弃");
                 StatusText.Text = "原文、译文或上下文已变化，本次结果已丢弃，请重新分析。";
                 return;
             }
             Apply(outcome, latest.Sentences[latestIndex]);
+            trace.Complete();
         }
         catch (OperationCanceledException)
         {
@@ -457,11 +461,13 @@ public sealed partial class AnalysisWindow : Window
         }
         catch (AnalysisException error)
         {
+            trace.Fail(error);
             if (current == generation && !closed)
                 ShowError(error.Message);
         }
         catch (Exception error)
         {
+            trace.Fail(error);
             if (current == generation && !closed)
                 ShowError("语言分析失败：" + error.Message);
         }

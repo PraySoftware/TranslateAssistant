@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
+using TranslateAssistant.Core.Diagnostics;
 
 namespace TranslateAssistant.Core.Projects;
 
@@ -52,9 +53,13 @@ internal sealed partial class GitProjectSync(string remote, string branch)
         if (process.ExitCode != 0 && !(allowMissing && process.ExitCode is 1 or 2))
         {
             string message = (await error).Trim();
-            if (message.Contains("terminal prompts disabled", StringComparison.OrdinalIgnoreCase))
-                throw new IOException("Git 无法读取 HTTPS 凭据。请使用 Git 凭据管理器，或运行 gh auth login 和 gh auth setup-git 后重试。");
-            throw new IOException($"Git 操作失败（{process.ExitCode}）。{message}");
+            bool needsCredentials = message.Contains("terminal prompts disabled", StringComparison.OrdinalIgnoreCase);
+            var failure = new IOException(needsCredentials
+                ? "Git 无法读取 HTTPS 凭据。请使用 Git 凭据管理器，或运行 gh auth login 和 gh auth setup-git 后重试。"
+                : $"Git 操作失败（{process.ExitCode}）。{message}");
+            failure.Data[ApplicationLog.GitExitCodeKey] = process.ExitCode;
+            failure.Data[ApplicationLog.GitCredentialsRequiredKey] = needsCredentials;
+            throw failure;
         }
         return (process.ExitCode, await output);
     }

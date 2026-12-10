@@ -28,6 +28,7 @@ public sealed partial class DocumentSession : IDisposable
     }
 
     public PdfDocument Document { get; }
+    public string DiagnosticId { get; } = Guid.NewGuid().ToString("N")[..12];
     public ProjectState State { get; private set; }
     public string? ProjectPath { get; private set; }
     public CancellationToken Lifetime { get; }

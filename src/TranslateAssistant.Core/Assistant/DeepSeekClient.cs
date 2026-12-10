@@ -105,7 +105,7 @@ public sealed class DeepSeekClient
                     HttpStatusCode.PaymentRequired => "DeepSeek 余额不足，请检查账户。",
                     HttpStatusCode.TooManyRequests => "DeepSeek 请求过多，请稍后重试。",
                     _ => $"DeepSeek 请求失败（HTTP {(int)response.StatusCode}）。"
-                });
+                }, new HttpRequestException(null, null, response.StatusCode));
             using Stream stream = await response.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false);
             using JsonDocument outer = await JsonDocument.ParseAsync(stream, cancellationToken: deadline.Token).ConfigureAwait(false);
             string? content = outer.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString();
@@ -117,18 +117,18 @@ public sealed class DeepSeekClient
                 throw new InvalidOperationException("DeepSeek 返回的候选或解释不完整，可以重试。");
             return reply;
         }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        catch (OperationCanceledException error) when (!token.IsCancellationRequested)
         {
-            throw new InvalidOperationException("DeepSeek 请求超时，可以重试。");
+            throw new InvalidOperationException("DeepSeek 请求超时，可以重试。", new TimeoutException(null, error));
         }
-        catch (HttpRequestException)
+        catch (HttpRequestException error)
         {
-            throw new InvalidOperationException("无法连接 DeepSeek，请检查网络后重试。");
+            throw new InvalidOperationException("无法连接 DeepSeek，请检查网络后重试。", error);
         }
         catch (Exception error) when (error is JsonException or KeyNotFoundException or IndexOutOfRangeException ||
             error is InvalidOperationException && error.Source == "System.Text.Json")
         {
-            throw new InvalidOperationException("DeepSeek 返回了无法读取的内容，可以重试。");
+            throw new InvalidOperationException("DeepSeek 返回了无法读取的内容，可以重试。", error);
         }
     }
 

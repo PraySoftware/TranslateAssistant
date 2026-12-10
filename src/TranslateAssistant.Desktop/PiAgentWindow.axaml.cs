@@ -203,6 +203,8 @@ public sealed partial class PiAgentWindow : Window
         request = job;
         AgentRunOptions options = ReadRunOptions();
         AgentAttachment[] inputs = [.. attachments];
+        using var trace = App.Log.Begin("AI", "Pi Agent", $"工程 {owner.DiagnosticId} · {options.Model} · {options.Effort} · " +
+            $"{options.Access} · {options.Scope} · 附件 {inputs.Length} 份");
         string[] filenames = inputs.Select(item => item.Name).ToArray();
         var turn = currentTurn = AddTurn(prompt, filenames);
         var clock = activeClock = Stopwatch.StartNew();
@@ -239,6 +241,7 @@ public sealed partial class PiAgentWindow : Window
             AssistantConversation saved = owner.TryAppendAssistantTurn(conversation, savedTurn, job.Token)
                 ?? throw new InvalidOperationException("对话已在其他窗口更新。请从历史记录重新打开后继续。");
             conversation = saved;
+            trace.Complete($"提出修改 {reply.Edits.Count} 项");
             attachments.Clear();
             attachmentNotice = null;
             RenderAttachments();
@@ -262,6 +265,7 @@ public sealed partial class PiAgentWindow : Window
         }
         catch (Exception error) when (error is IOException or InvalidOperationException or ArgumentException or JsonException)
         {
+            trace.Fail(error);
             if (!closed)
                 FinishInterrupted(turn, prompt, "任务未完成", error.Message, clock.Elapsed);
         }

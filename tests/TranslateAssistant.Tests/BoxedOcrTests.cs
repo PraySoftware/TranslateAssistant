@@ -113,6 +113,44 @@ public sealed class BoxedOcrTests
         Assert.Equal(right, Assert.Single(outline.GetPage(0), entry => entry.SelectionId == selection).Text);
     }
 
+    [Theory]
+    [InlineData(OcrEngine.Paddle)]
+    [InlineData(OcrEngine.Surya)]
+    public async Task ANewBoxInAnAreaWithDeletedSplitEntriesStillCreatesAnOutlineEntry(OcrEngine firstEngine)
+    {
+        using var files = new TestFiles();
+        using var input = File.OpenRead(files.WritePdf());
+        using var document = await DocumentSession.ImportAsync(input, "boxed-after-split.pdf");
+        OcrLine original = Line("먼저 확인한 문장입니다.", .10, .30, .46);
+        document.TryApplyOcr(0, [original], false, default);
+        var entry = Assert.Single(document.CreateSentenceOutline().GetPage(0));
+        var parts = document.SplitSentence(entry.Id, original.Text.IndexOf(' ') + 1);
+        foreach (var part in parts)
+            document.SetSentenceDeleted(part, deleted: true);
+        Assert.Empty(document.CreateSentenceOutline().GetPage(0));
+
+        Guid selection = Guid.NewGuid();
+        OcrLine replacement = original with { Text = "새로 확인한 문장입니다." };
+        PageRect[] areas = [original.Region.Bounds];
+        var secondEngine = firstEngine == OcrEngine.Paddle ? OcrEngine.Surya : OcrEngine.Paddle;
+        Assert.True(document.TryApplyRegionOcr(0, selection, [replacement], firstEngine, areas, default, comparisonPending: true));
+        Assert.Equal(selection, Assert.Single(document.CreateSentenceOutline().GetPage(0)).SelectionId);
+        Assert.True(document.TryApplyRegionOcr(0, selection, [replacement], secondEngine, areas, default, comparisonPending: false));
+
+        var boxed = Assert.Single(document.CreateSentenceOutline().GetPage(0));
+        Assert.Equal(selection, boxed.SelectionId);
+        Assert.Equal(replacement.Text, boxed.Text);
+        Assert.Equal(parts.Select(part => part.Id), document.CreateSentenceOutline(includeDeleted: true).GetPage(0)
+            .Where(item => document.GetSentenceEdit(item)?.IsDeleted == true).Select(item => item.Id));
+
+        var newParts = document.SplitSentence(boxed.Id, replacement.Text.IndexOf(' ') + 1);
+        Assert.Equal(newParts.Select(part => part.Id), document.CreateSentenceOutline().GetPage(0).Select(item => item.Id));
+        Assert.True(document.UndoSentenceLayout());
+        Assert.Equal(selection, Assert.Single(document.CreateSentenceOutline().GetPage(0)).SelectionId);
+        Assert.True(document.TryUndoRegionOcr(0));
+        Assert.Empty(document.CreateSentenceOutline().GetPage(0));
+    }
+
     private static OcrLine Line(string text, double x, double y, double width) =>
         new(text, PageQuad.FromRect(new(x, y, width, .024)), .99, []);
 }

@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:l="using:TranslateAssistant.Desktop.Localization"
         xmlns:local="using:TranslateAssistant.Desktop"
         x:Class="TranslateAssistant.Desktop.MainWindow"
         Title="TranslateAssistant" Icon="avares://TranslateAssistant.Desktop/Assets/AppIcon.png"
@@ -250,50 +251,50 @@
           </Grid>
         </Grid>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-          <Menu Name="ReaderMenu" Background="Transparent" VerticalAlignment="Center" AutomationProperties.Name="主菜单">
-            <MenuItem Header="文件">
-              <MenuItem Name="OpenFileButton" Header="打开 PDF 或工程…" Click="OpenFileClicked" />
-              <MenuItem Name="ImportGitMenu" Header="从 Git 导入工程…" Click="ImportGitClicked" />
+          <Menu Name="ReaderMenu" Background="Transparent" VerticalAlignment="Center" AutomationProperties.Name="{l:Tr '主菜单'}">
+            <MenuItem Header="{l:Tr '文件'}">
+              <MenuItem Name="OpenFileButton" Header="{l:Tr '打开 PDF 或工程…'}" Click="OpenFileClicked" />
+              <MenuItem Name="ImportGitMenu" Header="{l:Tr '从 Git 导入工程…'}" Click="ImportGitClicked" />
               <Separator />
-              <MenuItem Name="SaveButton" Header="保存工程" Click="SaveClicked" />
-              <MenuItem Name="SaveAsButton" Header="另存为…" Click="SaveAsClicked" />
-              <MenuItem Name="ExportTranslationButton" Header="导出译文…" Click="ExportTranslationClicked" />
+              <MenuItem Name="SaveButton" Header="{l:Tr '保存工程'}" Click="SaveClicked" />
+              <MenuItem Name="SaveAsButton" Header="{l:Tr '另存为…'}" Click="SaveAsClicked" />
+              <MenuItem Name="ExportTranslationButton" Header="{l:Tr '导出译文…'}" Click="ExportTranslationClicked" />
             </MenuItem>
-            <MenuItem Name="ReaderLayersButton" Header="视图">
-              <MenuItem Header="页面导航" Click="TogglePageNavigatorClicked" />
-              <MenuItem Header="适合窗口" Click="FitClicked" />
-              <MenuItem Header="显示或隐藏右侧栏" Click="ToggleInspectorClicked" />
+            <MenuItem Name="ReaderLayersButton" Header="{l:Tr '视图'}">
+              <MenuItem Header="{l:Tr '页面导航'}" Click="TogglePageNavigatorClicked" />
+              <MenuItem Header="{l:Tr '适合窗口'}" Click="FitClicked" />
+              <MenuItem Header="{l:Tr '显示或隐藏右侧栏'}" Click="ToggleInspectorClicked" />
               <Separator />
-              <MenuItem Name="OcrLayerMenu" Header="显示 OCR 边界框" Click="OcrLayerClicked" />
-              <MenuItem Name="TranslationLayerMenu" Header="悬停显示译文" Click="TranslationLayerClicked" />
+              <MenuItem Name="OcrLayerMenu" Header="{l:Tr '显示 OCR 边界框'}" Click="OcrLayerClicked" />
+              <MenuItem Name="TranslationLayerMenu" Header="{l:Tr '悬停显示译文'}" Click="TranslationLayerClicked" />
               <Separator />
-              <MenuItem Header="外观">
-                <MenuItem Name="SystemAppearanceMenu" Header="跟随系统" Tag="System" Click="AppearanceClicked" ToggleType="Radio" GroupName="ApplicationAppearance" />
-                <MenuItem Name="LightAppearanceMenu" Header="浅色" Tag="Light" Click="AppearanceClicked" ToggleType="Radio" GroupName="ApplicationAppearance" />
-                <MenuItem Name="DarkAppearanceMenu" Header="深色" Tag="Dark" Click="AppearanceClicked" ToggleType="Radio" GroupName="ApplicationAppearance" />
+              <MenuItem Header="{l:Tr '外观'}">
+                <MenuItem Name="SystemAppearanceMenu" Header="{l:Tr '跟随系统'}" Tag="System" Click="AppearanceClicked" ToggleType="Radio" GroupName="ApplicationAppearance" />
+                <MenuItem Name="LightAppearanceMenu" Header="{l:Tr '浅色'}" Tag="Light" Click="AppearanceClicked" ToggleType="Radio" GroupName="ApplicationAppearance" />
+                <MenuItem Name="DarkAppearanceMenu" Header="{l:Tr '深色'}" Tag="Dark" Click="AppearanceClicked" ToggleType="Radio" GroupName="ApplicationAppearance" />
               </MenuItem>
             </MenuItem>
-            <MenuItem Header="工具">
+            <MenuItem Header="{l:Tr '工具'}">
               <MenuItem Name="PiAgentMenu" Header="Pi Agent" Click="OpenPiAgentClicked" />
-              <MenuItem Name="AssistantHubButton" Header="AI 对话与历史" Click="AssistantHubClicked" />
-              <MenuItem Name="TerminologyMenu" Header="术语工作台" Click="TerminologyClicked" />
-              <MenuItem Name="GitSyncButton" Header="Git 工作区" Click="GitSyncClicked" />
+              <MenuItem Name="AssistantHubButton" Header="{l:Tr 'AI 对话与历史'}" Click="AssistantHubClicked" />
+              <MenuItem Name="TerminologyMenu" Header="{l:Tr '术语工作台'}" Click="TerminologyClicked" />
+              <MenuItem Name="GitSyncButton" Header="{l:Tr 'Git 工作区'}" Click="GitSyncClicked" />
               <Separator />
-              <MenuItem Header="OCR 日志" Click="OcrLogClicked" />
-              <MenuItem Name="SettingsButton" Header="设置…" Click="SettingsClicked" />
+              <MenuItem Header="{l:Tr 'OCR 日志'}" Click="OcrLogClicked" />
+              <MenuItem Name="SettingsButton" Header="{l:Tr '设置…'}" Click="SettingsClicked" />
             </MenuItem>
-            <MenuItem Name="HelpMenu" Header="帮助">
-              <MenuItem Name="ManualMenu" Header="功能手册" Click="ManualClicked" />
-              <MenuItem Header="快捷键" Click="ShortcutHelpClicked" />
-              <MenuItem Name="ApplicationLogMenu" Header="应用日志…" Click="ApplicationLogClicked" />
+            <MenuItem Name="HelpMenu" Header="{l:Tr '帮助'}">
+              <MenuItem Name="ManualMenu" Header="{l:Tr '功能手册'}" Click="ManualClicked" />
+              <MenuItem Header="{l:Tr '快捷键'}" Click="ShortcutHelpClicked" />
+              <MenuItem Name="ApplicationLogMenu" Header="{l:Tr '应用日志…'}" Click="ApplicationLogClicked" />
               <Separator />
-              <MenuItem Name="CheckUpdateMenu" Header="检查更新…" Click="CheckUpdateClicked" />
+              <MenuItem Name="CheckUpdateMenu" Header="{l:Tr '检查更新…'}" Click="CheckUpdateClicked" />
             </MenuItem>
           </Menu>
           <Button Name="UpdateBadgeButton" Classes="tonal" Padding="11,4" FontSize="11.5" IsVisible="False"
                   Click="CheckUpdateClicked" VerticalAlignment="Center" />
           <Button Name="InspectorButton" Classes="quiet readerNav" Click="ToggleInspectorClicked"
-                  ToolTip.Tip="隐藏右侧栏" AutomationProperties.Name="显示或隐藏右侧栏">
+                  ToolTip.Tip="{l:Tr '隐藏右侧栏'}" AutomationProperties.Name="{l:Tr '显示或隐藏右侧栏'}">
             <PathIcon Data="{StaticResource PanelIcon}" Width="18" Height="18" />
           </Button>
         </StackPanel>
@@ -305,47 +306,47 @@
               Width="73" Padding="8,14">
         <StackPanel Spacing="7">
           <ToggleButton Name="BrowseMode" Classes="readerTool" Click="ModeClicked" IsChecked="True"
-                        ToolTip.Tip="浏览 · V" AutomationProperties.Name="浏览">
+                        ToolTip.Tip="{l:Tr '浏览 · V'}" AutomationProperties.Name="{l:Tr '浏览'}">
             <StackPanel Spacing="5">
               <PathIcon Data="{StaticResource CursorIcon}" Width="19" Height="19" />
-              <TextBlock Text="浏览" HorizontalAlignment="Center" />
+              <TextBlock Text="{l:Tr '浏览'}" HorizontalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
           <ToggleButton Name="SelectMode" Classes="readerTool" Click="ModeClicked"
-                        ToolTip.Tip="框选 OCR · R" AutomationProperties.Name="框选 OCR">
+                        ToolTip.Tip="{l:Tr '框选 OCR · R'}" AutomationProperties.Name="{l:Tr '框选 OCR'}">
             <StackPanel Spacing="5">
               <PathIcon Data="{StaticResource RegionIcon}" Width="19" Height="19" />
-              <TextBlock Text="框选 OCR" HorizontalAlignment="Center" />
+              <TextBlock Text="{l:Tr '框选 OCR'}" HorizontalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
           <ToggleButton Name="DictionaryMode" Classes="readerTool" Click="ModeClicked"
-                        ToolTip.Tip="框选查词 · D" AutomationProperties.Name="框选查词">
+                        ToolTip.Tip="{l:Tr '框选查词 · D'}" AutomationProperties.Name="{l:Tr '框选查词'}">
             <StackPanel Spacing="5">
               <PathIcon Data="{StaticResource DictionaryIcon}" Width="19" Height="19" />
-              <TextBlock Text="框选查词" HorizontalAlignment="Center" />
+              <TextBlock Text="{l:Tr '框选查词'}" HorizontalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
           <Border Height="1" Margin="7,3" Background="{DynamicResource ReaderDivider}" />
           <ToggleButton Name="TextMode" Classes="readerTool" Click="ModeClicked"
-                        ToolTip.Tip="文本批注 · T" AutomationProperties.Name="文本批注">
+                        ToolTip.Tip="{l:Tr '文本批注 · T'}" AutomationProperties.Name="{l:Tr '文本批注'}">
             <StackPanel Spacing="5">
               <PathIcon Data="{StaticResource TextIcon}" Width="19" Height="19" />
-              <TextBlock Text="文本批注" HorizontalAlignment="Center" />
+              <TextBlock Text="{l:Tr '文本批注'}" HorizontalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
           <ToggleButton Name="InkMode" Classes="readerTool" Click="ModeClicked"
-                        ToolTip.Tip="画笔 · P" AutomationProperties.Name="画笔">
+                        ToolTip.Tip="{l:Tr '画笔 · P'}" AutomationProperties.Name="{l:Tr '画笔'}">
             <StackPanel Spacing="5">
               <PathIcon Data="{StaticResource PenIcon}" Width="19" Height="19" />
-              <TextBlock Text="画笔" HorizontalAlignment="Center" />
+              <TextBlock Text="{l:Tr '画笔'}" HorizontalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
           <Border Height="1" Margin="7,3" Background="{DynamicResource ReaderDivider}" />
           <ToggleButton Name="PageNavigatorToggle" Classes="readerTool" Click="TogglePageNavigatorClicked"
-                        ToolTip.Tip="显示或隐藏页面导航" AutomationProperties.Name="页面导航">
+                        ToolTip.Tip="{l:Tr '显示或隐藏页面导航'}" AutomationProperties.Name="{l:Tr '页面导航'}">
             <StackPanel Spacing="5">
               <PathIcon Data="{StaticResource PagesIcon}" Width="19" Height="19" />
-              <TextBlock Text="页面" HorizontalAlignment="Center" />
+              <TextBlock Text="{l:Tr '页面'}" HorizontalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
         </StackPanel>
@@ -356,26 +357,26 @@
         <Grid RowDefinitions="Auto,*">
           <StackPanel Margin="12,15,12,8" Spacing="8">
             <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="页面" Classes="readerLabel" VerticalAlignment="Center" />
+              <TextBlock Text="{l:Tr '页面'}" Classes="readerLabel" VerticalAlignment="Center" />
               <Button Grid.Column="1" Classes="quiet readerNav" Click="TogglePageNavigatorClicked"
-                      ToolTip.Tip="收起页面栏" AutomationProperties.Name="收起页面栏">
+                      ToolTip.Tip="{l:Tr '收起页面栏'}" AutomationProperties.Name="{l:Tr '收起页面栏'}">
                 <PathIcon Data="{StaticResource CloseIcon}" Width="13" Height="13" />
               </Button>
             </Grid>
             <ComboBox Name="PageNavigatorFilter" SelectedIndex="0" HorizontalAlignment="Stretch" FontSize="12"
                       MinHeight="30" Padding="8,3" CornerRadius="7"
-                      SelectionChanged="PageNavigatorFilterChanged" AutomationProperties.Name="筛选页面">
-              <ComboBoxItem>全部页面</ComboBoxItem>
-              <ComboBoxItem>待修正</ComboBoxItem>
-              <ComboBoxItem>待确认</ComboBoxItem>
-              <ComboBoxItem>未翻译</ComboBoxItem>
-              <ComboBoxItem>有笔记</ComboBoxItem>
-              <ComboBoxItem>有画笔批注</ComboBoxItem>
+                      SelectionChanged="PageNavigatorFilterChanged" AutomationProperties.Name="{l:Tr '筛选页面'}">
+              <ComboBoxItem Content="{l:Tr '全部页面'}" />
+              <ComboBoxItem Content="{l:Tr '待修正'}" />
+              <ComboBoxItem Content="{l:Tr '待确认'}" />
+              <ComboBoxItem Content="{l:Tr '未翻译'}" />
+              <ComboBoxItem Content="{l:Tr '有笔记'}" />
+              <ComboBoxItem Content="{l:Tr '有画笔批注'}" />
             </ComboBox>
           </StackPanel>
           <ListBox Grid.Row="1" Name="PageNavigatorList" Classes="pageNavigator" Background="Transparent" BorderThickness="0" Padding="7,2"
                    SelectionChanged="NavigatorPageSelected" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                   AutomationProperties.Name="PDF 页面">
+                   AutomationProperties.Name="{l:Tr 'PDF 页面'}">
             <ListBox.ItemsPanel>
               <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
             </ListBox.ItemsPanel>
@@ -398,7 +399,7 @@
               </DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>
-          <TextBlock Grid.Row="1" Name="PageNavigatorEmpty" IsVisible="False" Text="没有符合筛选的页面"
+          <TextBlock Grid.Row="1" Name="PageNavigatorEmpty" IsVisible="False" Text="{l:Tr '没有符合筛选的页面'}"
                      Foreground="{DynamicResource ReaderMuted}" Margin="14,12" TextWrapping="Wrap" IsHitTestVisible="False" />
         </Grid>
       </Border>
@@ -432,8 +433,8 @@
             <PathIcon Data="{StaticResource DocumentIcon}" Foreground="{DynamicResource ReaderAccent}" Width="25" Height="25"
                       HorizontalAlignment="Center" VerticalAlignment="Center" />
           </Border>
-          <TextBlock Text="打开 PDF 或工程" FontSize="23" FontWeight="SemiBold" Foreground="{DynamicResource ReaderInk}" TextAlignment="Center" />
-          <Button Classes="primary" Content="选择文件" HorizontalAlignment="Center" Click="OpenFileClicked" />
+          <TextBlock Text="{l:Tr '打开 PDF 或工程'}" FontSize="23" FontWeight="SemiBold" Foreground="{DynamicResource ReaderInk}" TextAlignment="Center" />
+          <Button Classes="primary" Content="{l:Tr '选择文件'}" HorizontalAlignment="Center" Click="OpenFileClicked" />
         </StackPanel>
       </Grid>
 
@@ -449,14 +450,14 @@
               <Border Background="{DynamicResource ReaderInset}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1"
                       CornerRadius="9" Padding="3,1">
                 <StackPanel Orientation="Horizontal" Spacing="4">
-                  <Button Name="PreviousButton" Classes="quiet readerNav" Click="PreviousClicked" ToolTip.Tip="上一页" AutomationProperties.Name="上一页">
+                  <Button Name="PreviousButton" Classes="quiet readerNav" Click="PreviousClicked" ToolTip.Tip="{l:Tr '上一页'}" AutomationProperties.Name="{l:Tr '上一页'}">
                     <PathIcon Data="{StaticResource BackIcon}" Width="15" Height="15" />
                   </Button>
                   <TextBox Name="PageNumber" Width="43" Height="31" Padding="2" TextAlignment="Center"
-                           BorderBrush="{DynamicResource ReaderInputBorder}" CornerRadius="7" KeyDown="PageNumberKeyDown" AutomationProperties.Name="页码" />
+                           BorderBrush="{DynamicResource ReaderInputBorder}" CornerRadius="7" KeyDown="PageNumberKeyDown" AutomationProperties.Name="{l:Tr '页码'}" />
                   <TextBlock Name="PageCount" Text="/ 0" Width="44" TextTrimming="CharacterEllipsis"
                              Foreground="{DynamicResource ReaderMuted}" VerticalAlignment="Center" />
-                  <Button Name="NextButton" Classes="quiet readerNav" Click="NextClicked" ToolTip.Tip="下一页" AutomationProperties.Name="下一页">
+                  <Button Name="NextButton" Classes="quiet readerNav" Click="NextClicked" ToolTip.Tip="{l:Tr '下一页'}" AutomationProperties.Name="{l:Tr '下一页'}">
                     <PathIcon Data="{StaticResource NextIcon}" Width="15" Height="15" />
                   </Button>
                 </StackPanel>
@@ -464,10 +465,10 @@
               <Border Background="{DynamicResource ReaderInset}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1"
                       CornerRadius="9" Padding="3,1">
                 <StackPanel Orientation="Horizontal" Spacing="3">
-                  <Button Name="ZoomOutButton" Classes="quiet readerNav" Content="−" ToolTip.Tip="缩小" Click="ZoomOutClicked" />
+                  <Button Name="ZoomOutButton" Classes="quiet readerNav" Content="−" ToolTip.Tip="{l:Tr '缩小'}" Click="ZoomOutClicked" />
                   <TextBlock Name="ZoomValue" Text="100%" Width="48" TextAlignment="Center" VerticalAlignment="Center" />
-                  <Button Name="ZoomInButton" Classes="quiet readerNav" Content="+" ToolTip.Tip="放大" Click="ZoomInClicked" />
-                  <Button Name="FitButton" Classes="quiet readerNav" ToolTip.Tip="适合窗口" AutomationProperties.Name="适合窗口" Click="FitClicked">
+                  <Button Name="ZoomInButton" Classes="quiet readerNav" Content="+" ToolTip.Tip="{l:Tr '放大'}" Click="ZoomInClicked" />
+                  <Button Name="FitButton" Classes="quiet readerNav" ToolTip.Tip="{l:Tr '适合窗口'}" AutomationProperties.Name="{l:Tr '适合窗口'}" Click="FitClicked">
                     <PathIcon Data="{StaticResource FitIcon}" Width="16" Height="16" />
                   </Button>
                 </StackPanel>
@@ -476,29 +477,29 @@
             <Grid Grid.Column="2" Name="OcrToolbarSlot" SizeChanged="OcrToolbarResized" ClipToBounds="True">
               <StackPanel Name="OcrSelectionActions" IsVisible="False" Orientation="Horizontal" Spacing="4" Margin="8,0,0,0"
                           HorizontalAlignment="Left" VerticalAlignment="Center">
-                <Button Name="RecognizeSelectionButton" Width="100" Padding="8,7" Classes="primary" Content="识别选区"
-                        Click="RecognizeSelectionClicked" ToolTip.Tip="识别所有选区 · Enter" />
-                <Button Width="68" Padding="6,6" Classes="quiet" Content="撤回一框" Click="RemoveLastOcrSelectionClicked" ToolTip.Tip="撤回最后一个选区"
-                        AutomationProperties.Name="撤回最后一个 OCR 选区" />
-                <Button Width="44" Padding="6,6" Classes="quiet" Content="清除" Click="ClearOcrSelectionClicked" ToolTip.Tip="清除选区 · Esc"
-                        AutomationProperties.Name="清除 OCR 选区" />
+                <Button Name="RecognizeSelectionButton" Width="100" Padding="8,7" Classes="primary" Content="{l:Tr '识别选区'}"
+                        Click="RecognizeSelectionClicked" ToolTip.Tip="{l:Tr '识别所有选区 · Enter'}" />
+                <Button Width="68" Padding="6,6" Classes="quiet" Content="{l:Tr '撤回一框'}" Click="RemoveLastOcrSelectionClicked" ToolTip.Tip="{l:Tr '撤回最后一个选区'}"
+                        AutomationProperties.Name="{l:Tr '撤回最后一个 OCR 选区'}" />
+                <Button Width="44" Padding="6,6" Classes="quiet" Content="{l:Tr '清除'}" Click="ClearOcrSelectionClicked" ToolTip.Tip="{l:Tr '清除选区 · Esc'}"
+                        AutomationProperties.Name="{l:Tr '清除 OCR 选区'}" />
               </StackPanel>
               <Button Name="UndoRegionOcrButton" Classes="secondary" IsVisible="False" Margin="8,0,0,0"
-                      HorizontalAlignment="Left" VerticalAlignment="Center" Content="撤销框选 OCR" Click="UndoRegionOcrClicked" />
+                      HorizontalAlignment="Left" VerticalAlignment="Center" Content="{l:Tr '撤销框选 OCR'}" Click="UndoRegionOcrClicked" />
               <Button Name="CompactOcrSelection" Classes="quiet readerNav" Width="28" IsVisible="False"
-                      HorizontalAlignment="Left" VerticalAlignment="Center" Content="⋯" ToolTip.Tip="OCR 选区操作"
-                      AutomationProperties.Name="OCR 选区操作">
+                      HorizontalAlignment="Left" VerticalAlignment="Center" Content="⋯" ToolTip.Tip="{l:Tr 'OCR 选区操作'}"
+                      AutomationProperties.Name="{l:Tr 'OCR 选区操作'}">
                 <Button.Flyout>
                   <MenuFlyout Placement="TopEdgeAlignedLeft">
-                    <MenuItem Header="识别选区" Click="RecognizeSelectionClicked" />
-                    <MenuItem Header="撤回一框" Click="RemoveLastOcrSelectionClicked" />
-                    <MenuItem Header="清除" Click="ClearOcrSelectionClicked" />
+                    <MenuItem Header="{l:Tr '识别选区'}" Click="RecognizeSelectionClicked" />
+                    <MenuItem Header="{l:Tr '撤回一框'}" Click="RemoveLastOcrSelectionClicked" />
+                    <MenuItem Header="{l:Tr '清除'}" Click="ClearOcrSelectionClicked" />
                   </MenuFlyout>
                 </Button.Flyout>
               </Button>
               <Button Name="CompactUndoRegionOcr" Classes="quiet readerNav" Width="28" IsVisible="False"
                       HorizontalAlignment="Left" VerticalAlignment="Center" Content="↶" Click="UndoRegionOcrClicked"
-                      ToolTip.Tip="撤销框选 OCR" AutomationProperties.Name="撤销框选 OCR" />
+                      ToolTip.Tip="{l:Tr '撤销框选 OCR'}" AutomationProperties.Name="{l:Tr '撤销框选 OCR'}" />
             </Grid>
           </Grid>
         </Border>
@@ -508,17 +509,17 @@
         <Grid RowDefinitions="Auto,*">
           <StackPanel Margin="16,17,16,8" Spacing="8">
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-              <TextBlock Text="文字识别" Classes="readerLabel" VerticalAlignment="Center" />
+              <TextBlock Text="{l:Tr '文字识别'}" Classes="readerLabel" VerticalAlignment="Center" />
               <TextBlock Grid.Column="1" Name="OcrPageState" Foreground="{DynamicResource ReaderMuted}" FontSize="11" VerticalAlignment="Center" />
-              <Button Grid.Column="2" Classes="quiet" Padding="8,3" FontSize="11" Content="日志"
-                      AutomationProperties.Name="查看 OCR 日志" ToolTip.Tip="查看 OCR 日志" Click="OcrLogClicked" />
+              <Button Grid.Column="2" Classes="quiet" Padding="8,3" FontSize="11" Content="{l:Tr '日志'}"
+                      AutomationProperties.Name="{l:Tr '查看 OCR 日志'}" ToolTip.Tip="{l:Tr '查看 OCR 日志'}" Click="OcrLogClicked" />
             </Grid>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="7" Margin="0,2,0,2">
-              <Button Name="OcrButton" Classes="primary" Content="识别整份 PDF" Click="RecognizeClicked"
+              <Button Name="OcrButton" Classes="primary" Content="{l:Tr '识别整份 PDF'}" Click="RecognizeClicked"
                       HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-              <Button Name="ComparePageButton" Grid.Column="1" Classes="secondary" Content="比对本页"
-                      ToolTip.Tip="用 Surya 比对本页已有识别结果" Click="ComparePageClicked" />
-              <Button Name="CancelOcrButton" Grid.ColumnSpan="2" Classes="secondary" Content="停止识别" Click="CancelOcrClicked"
+              <Button Name="ComparePageButton" Grid.Column="1" Classes="secondary" Content="{l:Tr '比对本页'}"
+                      ToolTip.Tip="{l:Tr '用 Surya 比对本页已有识别结果'}" Click="ComparePageClicked" />
+              <Button Name="CancelOcrButton" Grid.ColumnSpan="2" Classes="secondary" Content="{l:Tr '停止识别'}" Click="CancelOcrClicked"
                       HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="False" />
             </Grid>
             <ProgressBar Name="OcrProgress" Foreground="{DynamicResource ReaderAccent}" Height="4" IsVisible="False" />
@@ -529,9 +530,9 @@
             <Border Name="RegionResult" IsVisible="False" Background="{DynamicResource ReaderInset}" CornerRadius="11" Padding="12">
               <StackPanel Spacing="8">
                 <Grid ColumnDefinitions="*,Auto">
-                  <TextBlock Text="框选结果" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ReaderSecondaryInk}" VerticalAlignment="Center" />
+                  <TextBlock Text="{l:Tr '框选结果'}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ReaderSecondaryInk}" VerticalAlignment="Center" />
                   <Button Grid.Column="1" Name="CopyResultButton" Classes="quiet" Padding="8,4"
-                          Content="复制" Click="CopyResultClicked" />
+                          Content="{l:Tr '复制'}" Click="CopyResultClicked" />
                 </Grid>
                 <TextBox Name="OcrResultText" IsVisible="False" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
                          Background="Transparent" Foreground="{DynamicResource ReaderInk}" BorderThickness="0" Padding="0"
@@ -541,43 +542,43 @@
             </Border>
           </StackPanel>
           <TabControl Grid.Row="1" Name="InspectorTabs" SelectedIndex="0" Margin="14,0,14,8" Padding="0">
-            <TabItem Classes="inspectorTab" Header="句子大纲">
+            <TabItem Classes="inspectorTab" Header="{l:Tr '句子大纲'}">
               <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="0,11,0,0" RowSpacing="3">
                 <Border Classes="inspectorHeading">
                   <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="7" MinHeight="28">
-                    <TextBlock Name="OutlineTitle" Classes="readerLabel" Text="本页大纲" VerticalAlignment="Center" />
+                    <TextBlock Name="OutlineTitle" Classes="readerLabel" Text="{l:Tr '本页大纲'}" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="1" Name="OutlineCount" Foreground="{DynamicResource ReaderMuted}" FontSize="12" VerticalAlignment="Center" />
                     <Button Grid.Column="2" Name="OutlineReturn" Classes="quiet" Padding="6,3" FontSize="11" IsVisible="False"
-                            Content="回到本页" Click="ReturnToOutlineClicked" />
+                            Content="{l:Tr '回到本页'}" Click="ReturnToOutlineClicked" />
                     <ComboBox Grid.Column="3" Name="OutlineScopePicker" MinWidth="82" MaxWidth="122" FontSize="11"
                               MinHeight="28" Padding="7,3" CornerRadius="7" VerticalAlignment="Center"
-                              AutomationProperties.Name="筛选句子" ToolTip.Tip="按标签筛选或恢复删除的句子"
+                              AutomationProperties.Name="{l:Tr '筛选句子'}" ToolTip.Tip="{l:Tr '按标签筛选或恢复删除的句子'}"
                               SelectionChanged="OutlineScopeChanged" />
                   </Grid>
                 </Border>
                 <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" Margin="5,2,4,2">
-                  <Button Name="AssistantContextMode" Classes="secondary" Content="选上下文" FontSize="11" Padding="7,4"
-                          ToolTip.Tip="给辅助判断和辅助翻译添加参考句子" Click="ToggleAssistantContextClicked" />
+                  <Button Name="AssistantContextMode" Classes="secondary" Content="{l:Tr '选上下文'}" FontSize="11" Padding="7,4"
+                          ToolTip.Tip="{l:Tr '给辅助判断和辅助翻译添加参考句子'}" Click="ToggleAssistantContextClicked" />
                   <TextBlock Name="AssistantContextCount" Classes="outlineMeta" VerticalAlignment="Center" />
-                  <Button Name="AssistantContextClear" Classes="quiet" Content="清空" FontSize="11" Padding="7,4"
-                          AutomationProperties.Name="清空 AI 上下文" IsVisible="False" Click="ClearAssistantContextClicked" />
+                  <Button Name="AssistantContextClear" Classes="quiet" Content="{l:Tr '清空'}" FontSize="11" Padding="7,4"
+                          AutomationProperties.Name="{l:Tr '清空 AI 上下文'}" IsVisible="False" Click="ClearAssistantContextClicked" />
                 </StackPanel>
                 <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="5" Margin="5,0,4,3">
-                  <Button Name="MergeSentenceButton" Classes="quiet" Content="合并句子" IsVisible="False" FontSize="11" Padding="7,4" Click="MergeSentenceClicked" />
-                  <Button Name="CancelMergeButton" Classes="quiet" Content="取消" FontSize="11" Padding="7,4"
+                  <Button Name="MergeSentenceButton" Classes="quiet" Content="{l:Tr '合并句子'}" IsVisible="False" FontSize="11" Padding="7,4" Click="MergeSentenceClicked" />
+                  <Button Name="CancelMergeButton" Classes="quiet" Content="{l:Tr '取消'}" FontSize="11" Padding="7,4"
                           IsVisible="False" Click="CancelMergeClicked" />
-                  <Button Name="UndoLayoutButton" Classes="quiet" Content="撤销重组" FontSize="11" Padding="7,4" Click="UndoLayoutClicked" />
+                  <Button Name="UndoLayoutButton" Classes="quiet" Content="{l:Tr '撤销重组'}" FontSize="11" Padding="7,4" Click="UndoLayoutClicked" />
                 </StackPanel>
                 <ScrollViewer Grid.Row="3" Name="OutlineScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                   <StackPanel Name="OutlineList" Margin="0,0,4,4" />
                 </ScrollViewer>
               </Grid>
             </TabItem>
-            <TabItem Classes="inspectorTab" Header="批注">
+            <TabItem Classes="inspectorTab" Header="{l:Tr '批注'}">
               <Grid RowDefinitions="Auto,*" Margin="0,11,0,0" RowSpacing="3">
                 <Border Classes="inspectorHeading">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="7" MinHeight="28">
-                    <TextBlock Text="本页批注" Classes="readerLabel" VerticalAlignment="Center" />
+                    <TextBlock Text="{l:Tr '本页批注'}" Classes="readerLabel" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="1" Name="AnnotationCount" Foreground="{DynamicResource ReaderMuted}" FontSize="12" VerticalAlignment="Center" />
                   </Grid>
                 </Border>
@@ -603,32 +604,32 @@
             <Border Background="{DynamicResource ReaderInset}" BorderBrush="{DynamicResource ReaderDivider}"
                     BorderThickness="0,0,0,1" CornerRadius="17,17,0,0">
               <Grid ColumnDefinitions="*,Auto" Margin="7,4,7,4">
-                <Border Background="Transparent" Cursor="SizeAll" Padding="7,4" ToolTip.Tip="拖动词典面板"
+                <Border Background="Transparent" Cursor="SizeAll" Padding="7,4" ToolTip.Tip="{l:Tr '拖动词典面板'}"
                         PointerPressed="DictionaryHeaderPressed" PointerMoved="DictionaryHeaderMoved"
                         PointerReleased="DictionaryHeaderReleased" PointerCaptureLost="DictionaryHeaderCaptureLost">
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <PathIcon Data="{StaticResource DictionaryIcon}" Width="16" Height="16" Foreground="{DynamicResource ReaderAccent}" />
-                    <TextBlock Classes="readerLabel" Text="词典" />
+                    <TextBlock Classes="readerLabel" Text="{l:Tr '词典'}" />
                   </StackPanel>
                 </Border>
-                <Button Grid.Column="1" Classes="quiet readerNav" Click="CloseDictionaryClicked" ToolTip.Tip="关闭词典 · Esc"
-                        AutomationProperties.Name="关闭词典">
+                <Button Grid.Column="1" Classes="quiet readerNav" Click="CloseDictionaryClicked" ToolTip.Tip="{l:Tr '关闭词典 · Esc'}"
+                        AutomationProperties.Name="{l:Tr '关闭词典'}">
                   <PathIcon Data="{StaticResource CloseIcon}" Width="13" Height="13" />
                 </Button>
               </Grid>
             </Border>
             <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" Margin="12,11,12,4">
               <TextBox Name="DictionaryQuery" Classes="outlineInput" Padding="7,5" MinHeight="34" MaxLength="120"
-                       Watermark="输入单词或短语" AutomationProperties.Name="查词内容" KeyDown="DictionaryQueryKeyDown" />
+                       Watermark="{l:Tr '输入单词或短语'}" AutomationProperties.Name="{l:Tr '查词内容'}" KeyDown="DictionaryQueryKeyDown" />
               <ComboBox Grid.Column="1" Name="DictionaryLanguageChoice" Width="77" SelectedIndex="0"
-                        BorderBrush="{DynamicResource ReaderInputBorder}" CornerRadius="7" AutomationProperties.Name="查词语言">
-                <ComboBoxItem Content="自动" />
-                <ComboBoxItem Content="中文" />
-                <ComboBoxItem Content="日文" />
-                <ComboBoxItem Content="韩文" />
-                <ComboBoxItem Content="英文" />
+                        BorderBrush="{DynamicResource ReaderInputBorder}" CornerRadius="7" AutomationProperties.Name="{l:Tr '查词语言'}">
+                <ComboBoxItem Content="{l:Tr '自动'}" />
+                <ComboBoxItem Content="{l:Tr '中文'}" />
+                <ComboBoxItem Content="{l:Tr '日文'}" />
+                <ComboBoxItem Content="{l:Tr '韩文'}" />
+                <ComboBoxItem Content="{l:Tr '英文'}" />
               </ComboBox>
-              <Button Grid.Column="2" Classes="primary" Content="查找" Padding="10,5" Click="DictionarySearchClicked" />
+              <Button Grid.Column="2" Classes="primary" Content="{l:Tr '查找'}" Padding="10,5" Click="DictionarySearchClicked" />
             </Grid>
             <StackPanel Grid.Row="2" Margin="13,3,13,4" Spacing="5">
               <ProgressBar Name="DictionaryProgress" Classes="startupProgress" IsIndeterminate="True" IsVisible="False" />
@@ -647,7 +648,7 @@
         <Border Name="ShortcutModePill" Classes="shortcutModePill" IsVisible="False">
           <TextBlock Name="ShortcutModeText" Classes="shortcutModeText" />
         </Border>
-        <TextBlock Grid.Column="1" Name="StatusText" Text="打开文件以开始" Foreground="{DynamicResource ReaderMuted}" FontSize="12"
+        <TextBlock Grid.Column="1" Name="StatusText" Text="{l:Tr '打开文件以开始'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"
                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
         <ScrollViewer Grid.Column="2" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
                       MaxWidth="780" VerticalAlignment="Center">
@@ -656,10 +657,10 @@
         <Border Grid.Column="3" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1,0,0,0"
                 Padding="8,0,0,0" VerticalAlignment="Center">
           <Button Name="ShortcutHelpButton" Classes="quiet" Padding="6,3" Click="ShortcutHelpClicked"
-                  AutomationProperties.Name="查看全部快捷键" ToolTip.Tip="查看全部快捷键 · F1">
+                  AutomationProperties.Name="{l:Tr '查看全部快捷键'}" ToolTip.Tip="{l:Tr '查看全部快捷键 · F1'}">
             <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
               <Border Classes="shortcutKeycap"><TextBlock Name="ShortcutHelpKey" Text="F1" Classes="shortcutKey" /></Border>
-              <TextBlock Text="快捷键" Classes="shortcutLabel" VerticalAlignment="Center" />
+              <TextBlock Text="{l:Tr '快捷键'}" Classes="shortcutLabel" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
         </Border>
@@ -674,17 +675,17 @@
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="13">
           <Image Source="avares://TranslateAssistant.Desktop/Assets/AppIcon.png" Width="50" Height="50" />
           <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
-            <TextBlock Text="正在启动 TranslateAssistant" FontSize="17" FontWeight="SemiBold" />
-            <TextBlock Text="首次准备 OCR 需要联网下载安装包和模型。" Foreground="{DynamicResource ReaderMuted}" />
+            <TextBlock Text="{l:Tr '正在启动 TranslateAssistant'}" FontSize="17" FontWeight="SemiBold" />
+            <TextBlock Text="{l:Tr '首次准备 OCR 需要联网下载安装包和模型。'}" Foreground="{DynamicResource ReaderMuted}" />
           </StackPanel>
         </Grid>
         <StackPanel Name="StartupStorageOptions" Spacing="7" IsVisible="False">
-          <TextBlock Text="选择 OCR 模型与 Python 的存放位置。可选择系统盘以外的目录。"
+          <TextBlock Text="{l:Tr '选择 OCR 模型与 Python 的存放位置。可选择系统盘以外的目录。'}"
                      TextWrapping="Wrap" Foreground="{DynamicResource ReaderMuted}" />
-          <CheckBox Name="StartupAcceleration" Content="启用 GPU 加速" />
+          <CheckBox Name="StartupAcceleration" Content="{l:Tr '启用 GPU 加速'}" />
           <StackPanel Orientation="Horizontal" Spacing="8">
-            <Button Classes="primary" Content="选择目录" Click="SelectStartupStorageClicked" />
-            <Button Classes="secondary" Content="使用系统默认目录" Click="DefaultStartupStorageClicked" />
+            <Button Classes="primary" Content="{l:Tr '选择目录'}" Click="SelectStartupStorageClicked" />
+            <Button Classes="secondary" Content="{l:Tr '使用系统默认目录'}" Click="DefaultStartupStorageClicked" />
           </StackPanel>
           <TextBlock Name="StartupStorageError" IsVisible="False" Foreground="{DynamicResource ReaderError}"
                      TextWrapping="Wrap" />
@@ -694,11 +695,11 @@
         <StackPanel Name="SuryaStartupRow" Spacing="5" />
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel Orientation="Horizontal" Spacing="4">
-            <Button Name="StartupLogButton" Classes="quiet" Padding="8,5" Content="查看 OCR 日志" Click="OcrLogClicked" />
-            <Button Classes="quiet" Padding="8,5" Content="应用日志" Click="ApplicationLogClicked" />
-            <Button Classes="quiet" Padding="8,5" Content="功能手册" Click="ManualClicked" />
+            <Button Name="StartupLogButton" Classes="quiet" Padding="8,5" Content="{l:Tr '查看 OCR 日志'}" Click="OcrLogClicked" />
+            <Button Classes="quiet" Padding="8,5" Content="{l:Tr '应用日志'}" Click="ApplicationLogClicked" />
+            <Button Classes="quiet" Padding="8,5" Content="{l:Tr '功能手册'}" Click="ManualClicked" />
           </StackPanel>
-          <Button Grid.Column="1" Name="StartupRetry" Classes="primary" IsVisible="False" Content="重试"
+          <Button Grid.Column="1" Name="StartupRetry" Classes="primary" IsVisible="False" Content="{l:Tr '重试'}"
                   Click="StartupRetryClicked" />
         </Grid>
       </StackPanel>

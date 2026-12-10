@@ -36,8 +36,8 @@ public sealed partial class SettingsWindow
                     Text = ReaderShortcuts.Get(action, values).Label, Padding = new Thickness(7, 4) };
                 if (values.TryGetValue(action.ToString(), out string? value) && ReaderChord.TryDecode(value, out _))
                     editedShortcuts[action.ToString()] = value;
-                AutomationProperties.SetName(input, $"按键设置{label}");
-                ToolTip.SetTip(input, "聚焦后按下组合键");
+                AutomationProperties.SetName(input, Ui.Format($"按键设置{label}"));
+                ToolTip.SetTip(input, Ui.Text("聚焦后按下组合键"));
                 Grid.SetColumn(input, 1);
                 row.Children.Add(input);
                 input.AddHandler(KeyDownEvent, (_, args) =>
@@ -49,9 +49,9 @@ public sealed partial class SettingsWindow
                     if (chord.CanAssign())
                         Update(chord);
                 }, RoutingStrategies.Tunnel);
-                var clear = new Button { Classes = { "quiet" }, Content = "清除", Padding = new Thickness(5, 4) };
+                var clear = new Button { Classes = { "quiet" }, Content = Ui.Text("清除"), Padding = new Thickness(5, 4) };
                 clear.Click += (_, _) => Update(ReaderChord.None);
-                var reset = new Button { Classes = { "quiet" }, Content = "还原", Padding = new Thickness(5, 4) };
+                var reset = new Button { Classes = { "quiet" }, Content = Ui.Text("还原"), Padding = new Thickness(5, 4) };
                 reset.Click += (_, _) => Update(ReaderShortcuts.Actions.First(item => item.Id == action).Default);
                 var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, Children = { clear, reset } };
                 Grid.SetColumn(buttons, 2);
@@ -81,7 +81,7 @@ public sealed partial class SettingsWindow
             .GroupBy(pair => pair.Chord)
             .FirstOrDefault(group => group.Count() > 1);
         ShortcutError.Text = conflict is null ? "" :
-            $"{conflict.Key.Label} 同时用于 {string.Join("、", conflict.Select(pair => pair.Item.Label))}";
+            Ui.Format($"{conflict.Key.Label} 同时用于 {string.Join("、", conflict.Select(pair => pair.Item.Label))}");
         if (conflict is not null)
             ShortcutError.BringIntoView();
         return conflict is null;

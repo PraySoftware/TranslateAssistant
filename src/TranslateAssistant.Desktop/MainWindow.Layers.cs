@@ -26,8 +26,8 @@ public sealed partial class MainWindow
 
     private void RefreshReaderLayers()
     {
-        OcrLayerMenu.Header = showOcrLayer ? "隐藏 OCR 边界框" : "显示 OCR 边界框";
-        TranslationLayerMenu.Header = showHoverTranslation ? "关闭悬停译文" : "悬停显示译文";
+        OcrLayerMenu.Header = showOcrLayer ? Ui.Text("隐藏 OCR 边界框") : Ui.Text("显示 OCR 边界框");
+        TranslationLayerMenu.Header = showHoverTranslation ? Ui.Text("关闭悬停译文") : Ui.Text("悬停显示译文");
         PageOcr? ocr = session?.State.Ocr.GetValueOrDefault(CurrentPage);
         PageCanvas.ShowOcrBounds(showOcrLayer && ocr is not null
             ? [.. ocr.VisibleLines().Concat(ocr.Surya ?? []).Select(line => line.Region).Distinct()] : []);

@@ -57,9 +57,9 @@ public sealed partial class PiAgentWindow : Window
         string cmd = Mac ? "⌘" : "Ctrl";
         BlenderShortcutBar.Populate(PiShortcutHints,
         [
-            new($"{cmd}+Enter", "发送任务"),
-            new("Enter", "换行"),
-            new("Esc", "关闭")
+            new($"{cmd}+Enter", Ui.Text("发送任务")),
+            new("Enter", Ui.Text("换行")),
+            new("Esc", Ui.Text("关闭"))
         ]);
         Title = $"Pi Agent · {owner.State.OriginalName}";
         elapsedTimer.Tick += (_, _) =>
@@ -71,7 +71,7 @@ public sealed partial class PiAgentWindow : Window
         {
             var turn = AddTurn(saved.Question, saved.Attachments);
             turn.SetFinalAnswer(saved.Reply.Answer);
-            turn.SetStatus("历史记录", Muted);
+            turn.SetStatus(Ui.Text("历史记录"), Muted);
         }
         InitializeRunControls();
         ScopePicker.SelectionChanged += (_, _) => UpdateComposer();
@@ -157,26 +157,26 @@ public sealed partial class PiAgentWindow : Window
             return;
         bool busy = request is not null;
         bool missingKey = string.IsNullOrWhiteSpace(apiKey());
-        string pageInfo = $"第 {owner.State.CurrentPage + 1} 页 / 共 {owner.Document.PageCount} 页";
+        string pageInfo = Ui.Format($"第 {owner.State.CurrentPage + 1} 页 / 共 {owner.Document.PageCount} 页");
         ProjectContext.Text = $"{owner.State.OriginalName}  ·  {pageInfo}";
-        string accessText = AccessPicker.SelectedItem as string ?? "审核后修改";
+        string accessText = AccessPicker.SelectedItem as string ?? Ui.Text("审核后修改");
         string scopeText = AccessPicker.SelectedIndex == (int)AgentAccess.Conversation
-            ? "不读取工程" : ScopePicker.SelectedItem as string ?? "当前页";
+            ? Ui.Text("不读取工程") : ScopePicker.SelectedItem as string ?? Ui.Text("当前页");
         bool spoilerSafe = ScopePicker.SelectedIndex == 0;
         int glossaryCount = owner.GetActiveAssistantGlossary(owner.State.CurrentPage, conversation.TargetLanguage, spoilerSafe: spoilerSafe).Count;
         bool useGlossary = GlossaryChip.IsChecked == true;
         GlossaryChip.Content = useGlossary
-            ? (glossaryCount > 0 ? $"术语表 · {glossaryCount}" : "术语表 · 开")
-            : "术语表 · 关";
-        ScopeBadge.Text = $"{scopeText} · {accessText}" + (useGlossary && glossaryCount > 0 ? $" · 术语 {glossaryCount}" : "");
+            ? (glossaryCount > 0 ? Ui.Format($"术语表 · {glossaryCount}") : Ui.Text("术语表 · 开"))
+            : Ui.Text("术语表 · 关");
+        ScopeBadge.Text = $"{scopeText} · {accessText}" + (useGlossary && glossaryCount > 0 ? Ui.Format($" · 术语 {glossaryCount}") : "");
         NewThreadButton.IsEnabled = !busy && choices.Count == 0 && ConversationTurns.Children.Count > 0;
         RunControls.IsEnabled = !busy && !addingAttachments;
         ScopePicker.IsEnabled = AccessPicker.SelectedIndex != (int)AgentAccess.Conversation;
         bool imageConflict = ModelPicker.SelectedIndex == 1 && attachments.Any(item => item.Data is not null);
-        AttachmentMessage.Text = imageConflict ? "V4 Pro 仅支持文本。切换 Flash 或移除图像附件。" : attachmentNotice;
+        AttachmentMessage.Text = imageConflict ? Ui.Text("V4 Pro 仅支持文本。切换 Flash 或移除图像附件。") : attachmentNotice;
         AttachmentMessage.IsVisible = !string.IsNullOrEmpty(AttachmentMessage.Text);
         AttachmentChips.IsEnabled = !busy && !addingAttachments;
-        SendHint.Text = Mac ? "⌘+Enter 发送" : "Ctrl+Enter 发送";
+        SendHint.Text = Mac ? Ui.Text("⌘+Enter 发送") : Ui.Text("Ctrl+Enter 发送");
         SendHint.IsVisible = !busy;
         LiveTimer.IsVisible = busy;
         Welcome.IsVisible = ConversationTurns.Children.Count == 0;
@@ -186,11 +186,11 @@ public sealed partial class PiAgentWindow : Window
         SendButton.IsEnabled = !busy && !addingAttachments && !imageConflict && !missingKey && choices.Count == 0 && !string.IsNullOrWhiteSpace(Draft.Text);
         StopButton.IsVisible = busy;
         StopButton.IsEnabled = request?.IsCancellationRequested == false;
-        StopButton.Content = StopButton.IsEnabled ? "停止" : "正在停止…";
+        StopButton.Content = StopButton.IsEnabled ? Ui.Text("停止") : Ui.Text("正在停止…");
         ComposerNotice.IsVisible = !busy && (missingKey || choices.Count > 0);
         ConfigureButton.IsVisible = missingKey && choices.Count == 0;
-        ComposerMessage.Text = choices.Count > 0 ? "本轮有待确认的修改，请在右侧审核面板应用或放弃后继续对话。" :
-            "填写 DeepSeek API 密钥后即可发送任务。";
+        ComposerMessage.Text = choices.Count > 0 ? Ui.Text("本轮有待确认的修改，请在右侧审核面板应用或放弃后继续对话。") :
+            Ui.Text("填写 DeepSeek API 密钥后即可发送任务。");
     }
 
     private async Task SendAsync()
@@ -212,7 +212,7 @@ public sealed partial class PiAgentWindow : Window
         elapsedTimer.Start();
         Draft.Text = "";
         UpdateComposer();
-        turn.SetStatus("读取工程快照…", Muted);
+        turn.SetStatus(Ui.Text("读取工程快照…"), Muted);
         QueueScroll();
         try
         {
@@ -221,7 +221,7 @@ public sealed partial class PiAgentWindow : Window
             job.Token.ThrowIfCancellationRequested();
             if (closed)
                 return;
-            turn.SetStatus(options.Access == AgentAccess.Conversation ? "等待回复…" : $"第 {snapshot.CurrentPage} 页 · 思考与调用工具…", Muted);
+            turn.SetStatus(options.Access == AgentAccess.Conversation ? Ui.Text("等待回复…") : Ui.Format($"第 {snapshot.CurrentPage} 页 · 思考与调用工具…"), Muted);
             IReadOnlyList<AssistantGlossaryTerm> glossary = GlossaryChip.IsChecked == true
                 ? owner.GetActiveAssistantGlossary(Math.Max(0, snapshot.CurrentPage - 1), conversation.TargetLanguage,
                     spoilerSafe: options.Scope == AgentScope.CurrentPage, maxCount: 120)
@@ -239,7 +239,7 @@ public sealed partial class PiAgentWindow : Window
                     ? snapshot.CurrentPage : null
             };
             AssistantConversation saved = owner.TryAppendAssistantTurn(conversation, savedTurn, job.Token)
-                ?? throw new InvalidOperationException("对话已在其他窗口更新。请从历史记录重新打开后继续。");
+                ?? throw new InvalidOperationException(Ui.Text("对话已在其他窗口更新。请从历史记录重新打开后继续。"));
             conversation = saved;
             trace.Complete($"提出修改 {reply.Edits.Count} 项");
             attachments.Clear();
@@ -249,11 +249,11 @@ public sealed partial class PiAgentWindow : Window
             turn.SetFinalAnswer(reply.Answer);
             if (reply.Edits.Count > 0)
             {
-                turn.SetStatus($"待确认 {reply.Edits.Count} 项修改 · {Math.Max(1, (int)clock.Elapsed.TotalSeconds)}s", Accent);
+                turn.SetStatus(Ui.Format($"待确认 {reply.Edits.Count} 项修改 · {Math.Max(1, (int)clock.Elapsed.TotalSeconds)}s"), Accent);
                 ShowReview(snapshot, reply.Edits);
             }
             else
-                turn.SetStatus($"已完成 · {Math.Max(1, (int)clock.Elapsed.TotalSeconds)}s", Success);
+                turn.SetStatus(Ui.Format($"已完成 · {Math.Max(1, (int)clock.Elapsed.TotalSeconds)}s"), Success);
             conversationChanged();
             if (NearBottom)
                 QueueScroll();
@@ -261,13 +261,13 @@ public sealed partial class PiAgentWindow : Window
         catch (OperationCanceledException) when (job.IsCancellationRequested)
         {
             if (!closed)
-                FinishInterrupted(turn, prompt, "已停止", null, clock.Elapsed);
+                FinishInterrupted(turn, prompt, Ui.Text("已停止"), null, clock.Elapsed);
         }
         catch (Exception error) when (error is IOException or InvalidOperationException or ArgumentException or JsonException)
         {
             trace.Fail(error);
             if (!closed)
-                FinishInterrupted(turn, prompt, "任务未完成", error.Message, clock.Elapsed);
+                FinishInterrupted(turn, prompt, Ui.Text("任务未完成"), error.Message, clock.Elapsed);
         }
         finally
         {
@@ -376,14 +376,14 @@ public sealed partial class PiAgentWindow : Window
             AgentSentence? entry = byId.GetValueOrDefault(edit.Id);
             (string kind, string? before) = edit.Kind switch
             {
-                "original" => ("原文校订", entry?.Original),
-                "translation" => ("译文", entry?.Translation),
-                _ => ("标签", entry is { Tags.Count: > 0 } ? string.Join("、", entry.Tags) : null)
+                "original" => (Ui.Text("原文校订"), entry?.Original),
+                "translation" => (Ui.Text("译文"), entry?.Translation),
+                _ => (Ui.Text("标签"), entry is { Tags.Count: > 0 } ? string.Join("、", entry.Tags) : null)
             };
             var check = new CheckBox
             {
                 IsChecked = true,
-                Content = entry is null ? kind : $"第 {entry.Page} 页 · {kind}",
+                Content = entry is null ? kind : Ui.Format($"第 {entry.Page} 页 · {kind}"),
                 FontWeight = FontWeight.SemiBold,
                 Padding = new Thickness(4, 1),
                 MinHeight = 26
@@ -423,8 +423,8 @@ public sealed partial class PiAgentWindow : Window
                 });
             }
             if (!string.IsNullOrWhiteSpace(before))
-                body.Children.Add(DiffBlock("− 当前", before, added: false));
-            body.Children.Add(DiffBlock(edit.Kind == "tag" ? "+ 新增标签" : "+ 建议修改", edit.Text, added: true));
+                body.Children.Add(DiffBlock(Ui.Text("− 当前"), before, added: false));
+            body.Children.Add(DiffBlock(edit.Kind == "tag" ? Ui.Text("+ 新增标签") : Ui.Text("+ 建议修改"), edit.Text, added: true));
             var card = new Border { Classes = { "piProposal" }, Child = body };
             choices.Add(new(edit, check, card));
             check.IsCheckedChanged += (_, _) =>
@@ -437,7 +437,7 @@ public sealed partial class PiAgentWindow : Window
         ApplyError.IsVisible = false;
         SetReviewDrawerVisible(choices.Count > 0);
         ReviewToggle.IsVisible = choices.Count > 0;
-        ReviewToggleText.Text = $"待确认 {choices.Count}";
+        ReviewToggleText.Text = Ui.Format($"待确认 {choices.Count}");
         UpdateReviewSelection();
     }
 
@@ -497,8 +497,8 @@ public sealed partial class PiAgentWindow : Window
     {
         int count = choices.Count(choice => choice.Select.IsChecked == true);
         SelectionSummary.Text = $"{count} / {choices.Count}";
-        SelectAllButton.Content = count == choices.Count ? "取消全选" : "全选";
-        ApplyButton.Content = count > 0 ? $"应用所选 {count} 项" : "应用所选";
+        SelectAllButton.Content = count == choices.Count ? Ui.Text("取消全选") : Ui.Text("全选");
+        ApplyButton.Content = count > 0 ? Ui.Format($"应用所选 {count} 项") : Ui.Text("应用所选");
         ApplyButton.IsEnabled = count > 0;
     }
 
@@ -511,7 +511,7 @@ public sealed partial class PiAgentWindow : Window
         {
             apply(baseline, selected);
             int skipped = choices.Count - selected.Length;
-            ClearReview(skipped > 0 ? $"已应用 {selected.Length} 项 · 跳过 {skipped} 项" : $"已应用 {selected.Length} 项", Success);
+            ClearReview(skipped > 0 ? Ui.Format($"已应用 {selected.Length} 项 · 跳过 {skipped} 项") : Ui.Format($"已应用 {selected.Length} 项"), Success);
         }
         catch (Exception error) when (error is InvalidOperationException or ArgumentException)
         {
@@ -521,7 +521,7 @@ public sealed partial class PiAgentWindow : Window
     }
 
     private void DiscardClicked(object? sender, RoutedEventArgs e) =>
-        ClearReview($"已放弃 {choices.Count} 项待确认修改", Muted);
+        ClearReview(Ui.Format($"已放弃 {choices.Count} 项待确认修改"), Muted);
 
     private void ClearReview(string status, IBrush brush)
     {
@@ -542,10 +542,10 @@ public sealed partial class PiAgentWindow : Window
         try
         {
             await clipboard.SetTextAsync(text);
-            button.Content = "已复制";
+            button.Content = Ui.Text("已复制");
             await Task.Delay(1400);
             if (!closed)
-                button.Content = "复制";
+                button.Content = Ui.Text("复制");
         }
         catch { }
     }
@@ -693,11 +693,11 @@ public sealed partial class PiAgentWindow : Window
     {
         private readonly PiAgentWindow window;
         private readonly TextBlock status = new() { FontSize = 11, VerticalAlignment = VerticalAlignment.Center, IsVisible = false };
-        private readonly Button copyButton = new() { Content = "复制", Classes = { "quiet" }, FontSize = 11, Padding = new Thickness(7, 2), IsVisible = false };
+        private readonly Button copyButton = new() { Content = Ui.Text("复制"), Classes = { "quiet" }, FontSize = 11, Padding = new Thickness(7, 2), IsVisible = false };
         private readonly StackPanel steps = new() { Spacing = 4 };
         private readonly Border thinkingCard;
         private readonly Button thinkingToggle;
-        private readonly TextBlock thinkingTitle = new() { Text = "思考过程", FontSize = 11.5, Foreground = App.Brush("ReaderMuted"), VerticalAlignment = VerticalAlignment.Center };
+        private readonly TextBlock thinkingTitle = new() { Text = Ui.Text("思考过程"), FontSize = 11.5, Foreground = App.Brush("ReaderMuted"), VerticalAlignment = VerticalAlignment.Center };
         private readonly TextBlock thinkingArrow = new() { Text = "⌄", FontSize = 12, Foreground = App.Brush("ReaderMuted"), VerticalAlignment = VerticalAlignment.Center };
         private readonly ScrollViewer thinkingBody;
         private readonly SelectableTextBlock thinkingText = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = App.Brush("ReaderMuted"), LineHeight = 18 };
@@ -863,19 +863,19 @@ public sealed partial class PiAgentWindow : Window
             {
                 case AgentActivityKind.ReplyStarted:
                     text.Clear();
-                    SetStatus("正在生成回复…", window.Muted);
+                    SetStatus(Ui.Text("正在生成回复…"), window.Muted);
                     break;
                 case AgentActivityKind.ThinkingDelta:
                     thinkingBuffer.Append(update.Text);
                     thinkingCard.IsVisible = true;
-                    thinkingTitle.Text = $"思考过程 · {thinkingBuffer.Length} 字";
-                    SetStatus("正在思考…", window.Muted);
+                    thinkingTitle.Text = Ui.Format($"思考过程 · {thinkingBuffer.Length} 字");
+                    SetStatus(Ui.Text("正在思考…"), window.Muted);
                     break;
                 case AgentActivityKind.ReplyDelta:
                     text.Append(update.Text);
                     break;
                 case AgentActivityKind.ToolStarted when update.ToolId is { } id && !toolStates.ContainsKey(id):
-                    var toolStatus = new TextBlock { Text = "运行中", Foreground = window.Accent, FontSize = 11, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+                    var toolStatus = new TextBlock { Text = Ui.Text("运行中"), Foreground = window.Accent, FontSize = 11, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
                     string toolLabel = ToolLabel(update.Tool, update.Page);
                     var detailText = new TextBlock
                     {
@@ -914,7 +914,7 @@ public sealed partial class PiAgentWindow : Window
                     string ms = target.Clock.ElapsedMilliseconds < 1000
                         ? $"{target.Clock.ElapsedMilliseconds}ms"
                         : $"{target.Clock.Elapsed.TotalSeconds:F1}s";
-                    target.State.Text = update.Failed ? $"失败 · {ms}" : $"✓ · {ms}";
+                    target.State.Text = update.Failed ? Ui.Format($"失败 · {ms}") : $"✓ · {ms}";
                     target.State.Foreground = update.Failed ? window.Error : window.Success;
                     if (!string.IsNullOrWhiteSpace(update.Detail))
                     {
@@ -945,19 +945,19 @@ public sealed partial class PiAgentWindow : Window
                 if (!finished.Contains(id))
                 {
                     item.Clock.Stop();
-                    item.State.Text = interrupted ? "已中断" : "已结束";
+                    item.State.Text = interrupted ? Ui.Text("已中断") : Ui.Text("已结束");
                     item.State.Foreground = window.Muted;
                 }
             }
             if (activity.IsVisible)
             {
                 int failedCount = toolStates.Values.Count(item => item.State.Foreground == window.Error);
-                string suffix = failedCount > 0 ? $" · {failedCount} 项失败" : "";
-                SetActivityTitle($"已执行 {toolStates.Count} 项工具{suffix} · {Math.Max(1, (int)elapsed.TotalSeconds)}s");
+                string suffix = failedCount > 0 ? Ui.Format($" · {failedCount} 项失败") : "";
+                SetActivityTitle(Ui.Format($"已执行 {toolStates.Count} 项工具{suffix} · {Math.Max(1, (int)elapsed.TotalSeconds)}s"));
             }
         }
 
-        private void UpdateActivityHeader() => SetActivityTitle($"工具执行 · {finished.Count}/{toolStates.Count} 步");
+        private void UpdateActivityHeader() => SetActivityTitle(Ui.Format($"工具执行 · {finished.Count}/{toolStates.Count} 步"));
 
         private void SetActivityTitle(string title)
         {
@@ -966,23 +966,23 @@ public sealed partial class PiAgentWindow : Window
         }
 
         private void UpdateActivityAutomation() => AutomationProperties.SetName(activityToggle,
-            $"{(activityBody.IsVisible ? "收起" : "展开")}{activityTitle.Text}");
+            $"{(activityBody.IsVisible ? Ui.Text("收起") : Ui.Text("展开"))}{activityTitle.Text}");
 
         private static string ToolLabel(string? tool, int? page) => tool switch
         {
-            "get_project_overview" => "查看工程概览",
-            "list_sentences" when page is { } number => $"读取第 {number} 页大纲",
-            "list_sentences" => "读取页面大纲",
-            "get_sentence" => "读取句子详情与上下文",
-            "search_sentences" => "搜索工程",
-            "list_glossary" => "查询项目术语表",
-            "stage_original" => "暂存原文校订",
-            "stage_translation" => "暂存译文",
-            "stage_tag" => "暂存标签",
-            "stage_batch" => "批量暂存修改",
-            "list_staged_edits" => "查看已暂存修改",
-            "unstage_edit" => "撤回暂存修改",
-            _ => "处理工程数据"
+            "get_project_overview" => Ui.Text("查看工程概览"),
+            "list_sentences" when page is { } number => Ui.Format($"读取第 {number} 页大纲"),
+            "list_sentences" => Ui.Text("读取页面大纲"),
+            "get_sentence" => Ui.Text("读取句子详情与上下文"),
+            "search_sentences" => Ui.Text("搜索工程"),
+            "list_glossary" => Ui.Text("查询项目术语表"),
+            "stage_original" => Ui.Text("暂存原文校订"),
+            "stage_translation" => Ui.Text("暂存译文"),
+            "stage_tag" => Ui.Text("暂存标签"),
+            "stage_batch" => Ui.Text("批量暂存修改"),
+            "list_staged_edits" => Ui.Text("查看已暂存修改"),
+            "unstage_edit" => Ui.Text("撤回暂存修改"),
+            _ => Ui.Text("处理工程数据")
         };
     }
 }

@@ -21,8 +21,8 @@ namespace TranslateAssistant.Desktop;
 
 public sealed partial class MainWindow : Window
 {
-    private static readonly FilePickerFileType ProjectFileType = new("TranslateAssistant 工程") { Patterns = ["*.taproj"] };
-    private static readonly FilePickerFileType PdfFileType = new("PDF 文档") { Patterns = ["*.pdf"] };
+    private static readonly FilePickerFileType ProjectFileType = new(Ui.Text("TranslateAssistant 工程")) { Patterns = ["*.taproj"] };
+    private static readonly FilePickerFileType PdfFileType = new(Ui.Text("PDF 文档")) { Patterns = ["*.pdf"] };
 
     private readonly OcrWorker worker = new(Path.Combine(InstalledFiles.ResourceDirectory("ocr"), "worker.py"));
     private readonly OcrWorker suryaWorker = new(Path.Combine(InstalledFiles.ResourceDirectory("ocr"), "surya_worker.py"),
@@ -104,9 +104,9 @@ public sealed partial class MainWindow : Window
         {
             var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = "打开 PDF 或工程",
+                Title = Ui.Text("打开 PDF 或工程"),
                 AllowMultiple = false,
-                FileTypeFilter = [new FilePickerFileType("PDF 和工程") { Patterns = ["*.pdf", "*.taproj"] }, PdfFileType, ProjectFileType]
+                FileTypeFilter = [new FilePickerFileType(Ui.Text("PDF 和工程")) { Patterns = ["*.pdf", "*.taproj"] }, PdfFileType, ProjectFileType]
             });
             if (files.Count == 0)
                 return;
@@ -115,7 +115,7 @@ public sealed partial class MainWindow : Window
             {
                 if (IsProject(file.Name))
                 {
-                    string path = file.TryGetLocalPath() ?? throw new IOException("请从本机磁盘打开工程文件。");
+                    string path = file.TryGetLocalPath() ?? throw new IOException(Ui.Text("请从本机磁盘打开工程文件。"));
                     return await DocumentSession.OpenProjectAsync(path);
                 }
                 await using Stream input = await file.OpenReadAsync();
@@ -125,7 +125,7 @@ public sealed partial class MainWindow : Window
         catch (Exception error)
         {
             App.Log.Write("工程", "选择文件", "失败", level: LogLevel.Error, error: error);
-            StatusText.Text = $"打开失败。{error.Message}";
+            StatusText.Text = Ui.Format($"打开失败。{error.Message}");
         }
     }
 
@@ -151,7 +151,7 @@ public sealed partial class MainWindow : Window
         DismissDictionary();
         runningOcr?.Cancel();
         busyWithFile = true;
-        StatusText.Text = "正在打开文件…";
+        StatusText.Text = Ui.Text("正在打开文件…");
         SetControls();
         try
         {
@@ -176,7 +176,7 @@ public sealed partial class MainWindow : Window
             InspectorTabs.SelectedIndex = 0;
             previous?.Dispose();
             PageCanvas.Tool = PageTool.Browse;
-            StatusText.Text = next.ProjectPath is null ? "PDF 已打开" : "工程已打开";
+            StatusText.Text = next.ProjectPath is null ? Ui.Text("PDF 已打开") : Ui.Text("工程已打开");
             SetControls();
             await RenderPage(resetPage: true);
             trace.Complete($"工程 {next.DiagnosticId} · {(next.ProjectPath is null ? "PDF" : "TAPROJ")} · {next.Document.PageCount} 页");
@@ -184,7 +184,7 @@ public sealed partial class MainWindow : Window
         catch (Exception error)
         {
             trace.Fail(error);
-            StatusText.Text = $"打开失败。{error.Message}";
+            StatusText.Text = Ui.Format($"打开失败。{error.Message}");
         }
         finally
         {
@@ -200,7 +200,7 @@ public sealed partial class MainWindow : Window
         if (session is not { } document || busyWithFile || IsSaving)
         {
             if (IsSaving)
-                StatusText.Text = "正在保存工程，请稍候…";
+                StatusText.Text = Ui.Text("正在保存工程，请稍候…");
             return false;
         }
 
@@ -230,7 +230,7 @@ public sealed partial class MainWindow : Window
             {
                 using IStorageFile? file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
                 {
-                    Title = "保存压缩工程",
+                    Title = Ui.Text("保存压缩工程"),
                     SuggestedFileName = Path.GetFileNameWithoutExtension(document.State.OriginalName),
                     DefaultExtension = "taproj",
                     FileTypeChoices = [ProjectFileType],
@@ -238,22 +238,22 @@ public sealed partial class MainWindow : Window
                 });
                 if (file is null)
                     return false;
-                path = file.TryGetLocalPath() ?? throw new IOException("请选择本机磁盘上的工程保存位置。");
+                path = file.TryGetLocalPath() ?? throw new IOException(Ui.Text("请选择本机磁盘上的工程保存位置。"));
             }
             long generation = ++saveGeneration;
             var progress = new Progress<double>(fraction =>
             {
                 if (saveGeneration == generation && IsSaving)
-                    StatusText.Text = $"正在保存工程… {Math.Min(fraction, .99):P0}";
+                    StatusText.Text = Ui.Format($"正在保存工程… {Math.Min(fraction, .99):P0}");
             });
-            StatusText.Text = "正在保存工程…";
+            StatusText.Text = Ui.Text("正在保存工程…");
             await document.SaveAsync(path, progress: progress);
             trace.Complete($"{document.Document.PageCount} 页 · 仍有更改 {document.IsDirty}");
             if (!ReferenceEquals(session, document))
                 return true;
-            StatusText.Text = $"已保存 {Path.GetFileName(path)}";
+            StatusText.Text = Ui.Format($"已保存 {Path.GetFileName(path)}");
             if (sentenceDrafts.Count > 0)
-                StatusText.Text += "。还有原文或译文待确认。";
+                StatusText.Text += Ui.Text("。还有原文或译文待确认。");
             return true;
         }
         catch (OperationCanceledException)
@@ -265,7 +265,7 @@ public sealed partial class MainWindow : Window
         {
             trace.Fail(error);
             if (ReferenceEquals(session, document))
-                StatusText.Text = $"保存失败。{error.Message}";
+                StatusText.Text = Ui.Format($"保存失败。{error.Message}");
             return false;
         }
     }
@@ -396,7 +396,7 @@ public sealed partial class MainWindow : Window
         {
             App.Log.Write("阅读", "渲染页面", "失败", $"工程 {owner.DiagnosticId} · 第 {page + 1} 页",
                 LogLevel.Error, error);
-            StatusText.Text = $"页面渲染失败。{error.Message}";
+            StatusText.Text = Ui.Format($"页面渲染失败。{error.Message}");
         }
         finally
         {
@@ -436,10 +436,10 @@ public sealed partial class MainWindow : Window
         StatusText.Text = tool switch
         {
             PageTool.Select => OcrSelectionHint,
-            PageTool.Lookup => "拖动框选单词或短语，在浮动面板中查词",
-            PageTool.Text => "点击页面以添加或编辑文本批注",
-            PageTool.Ink => "在页面上拖动以绘制笔迹",
-            _ => session.State.Ocr.ContainsKey(CurrentPage) ? "点击页面上的文字或选择右侧大纲" : "识别文档后可点击文字查看原句"
+            PageTool.Lookup => Ui.Text("拖动框选单词或短语，在浮动面板中查词"),
+            PageTool.Text => Ui.Text("点击页面以添加或编辑文本批注"),
+            PageTool.Ink => Ui.Text("在页面上拖动以绘制笔迹"),
+            _ => session.State.Ocr.ContainsKey(CurrentPage) ? Ui.Text("点击页面上的文字或选择右侧大纲") : Ui.Text("识别文档后可点击文字查看原句")
         };
         SetControls();
         if (leavingContext)
@@ -456,12 +456,12 @@ public sealed partial class MainWindow : Window
         {
             PageCanvas.ShowOcrSelections([.. PageCanvas.OcrSelections, area]);
             PageCanvas.Focus();
-            StatusText.Text = $"已框选 {PageCanvas.OcrSelections.Count} 处，可继续拖框，按 Enter 一起识别";
+            StatusText.Text = Ui.Format($"已框选 {PageCanvas.OcrSelections.Count} 处，可继续拖框，按 Enter 一起识别");
             SetControls();
         }
     }
 
-    private string OcrSelectionHint => $"拖动添加选区，可以连续框选多处（{settings.SelectionOcrDpi} DPI）";
+    private string OcrSelectionHint => Ui.Format($"拖动添加选区，可以连续框选多处（{settings.SelectionOcrDpi} DPI）");
 
     private async void RecognizeSelectionClicked(object? sender, RoutedEventArgs e) => await RecognizeSelection();
 
@@ -489,7 +489,7 @@ public sealed partial class MainWindow : Window
         CompactUndoRegionOcr.IsVisible = canUndo && !UndoRegionOcrButton.IsVisible;
         OcrSelectionActions.IsEnabled = CompactOcrSelection.IsEnabled = editable;
         UndoRegionOcrButton.IsEnabled = CompactUndoRegionOcr.IsEnabled = editable;
-        RecognizeSelectionButton.Content = selectedRegions > 1 ? $"识别 {selectedRegions} 个选区" : "识别选区";
+        RecognizeSelectionButton.Content = selectedRegions > 1 ? Ui.Format($"识别 {selectedRegions} 个选区") : Ui.Text("识别选区");
     }
 
     private void ClearOcrSelection()
@@ -507,7 +507,7 @@ public sealed partial class MainWindow : Window
         PageCanvas.ShowOcrSelections([.. PageCanvas.OcrSelections.Take(PageCanvas.OcrSelections.Count - 1)]);
         PageCanvas.Focus();
         StatusText.Text = PageCanvas.OcrSelections.Count == 0 ? OcrSelectionHint :
-            $"已撤回一框，剩余 {PageCanvas.OcrSelections.Count} 处选区";
+            Ui.Format($"已撤回一框，剩余 {PageCanvas.OcrSelections.Count} 处选区");
         SetControls();
     }
 
@@ -520,7 +520,7 @@ public sealed partial class MainWindow : Window
         outlineDirty = true;
         InvalidatePageNavigator();
         RefreshSentenceOutline();
-        StatusText.Text = "已撤销本页上一次框选 OCR";
+        StatusText.Text = Ui.Text("已撤销本页上一次框选 OCR");
         SetControls();
         return true;
     }
@@ -542,11 +542,11 @@ public sealed partial class MainWindow : Window
         try
         {
             await clipboard.SetTextAsync(text);
-            StatusText.Text = "识别结果已复制";
+            StatusText.Text = Ui.Text("识别结果已复制");
         }
         catch (Exception error)
         {
-            StatusText.Text = $"复制失败。{error.Message}";
+            StatusText.Text = Ui.Format($"复制失败。{error.Message}");
         }
     }
 
@@ -586,7 +586,7 @@ public sealed partial class MainWindow : Window
             [first, .. Enumerable.Range(0, owner.Document.PageCount).Where(page => page != first)];
         int dpi = boxed ? settings.SelectionOcrDpi : owner.State.Dpi;
         var jobClock = Stopwatch.StartNew();
-        string scope = selection is not null ? $"框选 {selection.Count} 处" : currentPageOnly ? "本页" : "整份文档";
+        string scope = selection is not null ? Ui.Format($"框选 {selection.Count} 处") : currentPageOnly ? Ui.Text("本页") : Ui.Text("整份文档");
         using var trace = App.Log.Begin("OCR", "识别", $"工程 {owner.DiagnosticId} · {scope} · 第 {first + 1} 页起 · " +
             $"{pages.Length} 页 · {dpi} DPI · {(compareWithSurya ? "PaddleOCR + Surya" : "PaddleOCR")}");
         ocrDiagnostics.Write("识别任务", $"{scope} · 起始页 {first + 1} · {pages.Length} 页 · {dpi} DPI · " +
@@ -611,11 +611,11 @@ public sealed partial class MainWindow : Window
                     : [];
                 if (primaryLines.Length == 0)
                 {
-                    StatusText.Text = $"PaddleOCR 正在识别第 {page + 1} 页（{index + 1}/{pages.Length}，{dpi} DPI）…";
+                    StatusText.Text = Ui.Format($"PaddleOCR 正在识别第 {page + 1} 页（{index + 1}/{pages.Length}，{dpi} DPI）…");
                     OcrProcessor paddle = await GetPaddleProcessorAsync(korean: false, job.Token);
                     primaryLines = selection is null ? await paddle.RecognizeAsync(owner.Document, page, PageRect.FullPage, dpi, job.Token) :
                         await paddle.RecognizeRegionsAsync(owner.Document, page, selection, dpi, job.Token,
-                            regionStarted: number => StatusText.Text = $"PaddleOCR 正在识别选区 {number}/{selection.Count}（{dpi} DPI）…");
+                            regionStarted: number => StatusText.Text = Ui.Format($"PaddleOCR 正在识别选区 {number}/{selection.Count}（{dpi} DPI）…"));
                     if (!ReferenceEquals(session, owner) || !(selection is null
                         ? owner.TryApplyOcr(page, primaryLines, isSelection: false, job.Token)
                         : owner.TryApplyRegionOcr(page, selectionId, primaryLines, OcrEngine.Paddle, selection, job.Token)))
@@ -633,7 +633,7 @@ public sealed partial class MainWindow : Window
                 {
                     try
                     {
-                        StatusText.Text = $"Surya 正在比对第 {page + 1} 页（{index + 1}/{pages.Length}，{dpi} DPI）…";
+                        StatusText.Text = Ui.Format($"Surya 正在比对第 {page + 1} 页（{index + 1}/{pages.Length}，{dpi} DPI）…");
                         alternateLines = await surya.RecognizeAsync(owner.Document, page, PageRect.FullPage, dpi, job.Token);
                         if (!ReferenceEquals(session, owner) || !owner.TryApplySurya(page, alternateLines, null, job.Token))
                             break;
@@ -664,25 +664,25 @@ public sealed partial class MainWindow : Window
                 SetControls();
             }
             if (ReferenceEquals(session, owner))
-                StatusText.Text = job.IsCancellationRequested ? "识别已停止，已完成的结果已保留" :
-                    comparisonFailure is not null ? $"PaddleOCR 结果已保留，Surya 比对失败。{comparisonFailure}" :
-                    compareCurrentPage ? "本页双引擎比对完成" :
-                    currentPageOnly ? "本页识别完成" :
-                    !boxed ? $"整份识别完成，共 {pages.Length} 页" :
-                    foundSelection ? "框选识别完成" : "选区内未识别到文字，可以重新框选";
+                StatusText.Text = job.IsCancellationRequested ? Ui.Text("识别已停止，已完成的结果已保留") :
+                    comparisonFailure is not null ? Ui.Format($"PaddleOCR 结果已保留，Surya 比对失败。{comparisonFailure}") :
+                    compareCurrentPage ? Ui.Text("本页双引擎比对完成") :
+                    currentPageOnly ? Ui.Text("本页识别完成") :
+                    !boxed ? Ui.Format($"整份识别完成，共 {pages.Length} 页") :
+                    foundSelection ? Ui.Text("框选识别完成") : Ui.Text("选区内未识别到文字，可以重新框选");
             FinishOcrTrace(comparisonFailure is not null, $"已处理 {OcrProgress.Value:0}/{pages.Length} 页");
         }
         catch (Exception error) when (job.IsCancellationRequested || error is OperationCanceledException)
         {
             if (ReferenceEquals(session, owner))
-                StatusText.Text = "识别已停止，已完成的结果已保留";
+                StatusText.Text = Ui.Text("识别已停止，已完成的结果已保留");
         }
         catch (Exception error)
         {
             trace.Fail(error);
             ocrDiagnostics.Write("识别任务", $"失败 · {error.GetType().Name}");
             if (ReferenceEquals(session, owner))
-                StatusText.Text = $"识别失败。{error.Message}";
+                StatusText.Text = Ui.Format($"识别失败。{error.Message}");
         }
         finally
         {
@@ -769,13 +769,13 @@ public sealed partial class MainWindow : Window
                 ShowBoxedReadings(paddleFailure, suryaFailure);
             StatusText.Text = (job.IsCancellationRequested, paddleFailure, suryaFailure) switch
             {
-                (true, _, _) => "识别已停止，已完成的结果已保留",
-                (_, { } paddleError, { } suryaError) => $"双引擎识别中断，已完成的结果已保留。PaddleOCR：{paddleError}；Surya：{suryaError}",
-                (_, { } paddleError, _) => $"Surya 结果已保留，PaddleOCR 识别失败。{paddleError}",
-                (_, _, { } suryaError) => $"PaddleOCR 结果已保留，Surya 比对失败。{suryaError}",
-                _ when boxed => foundSelection ? "框选双引擎比对完成" : "选区内未识别到文字，可以重新框选",
-                _ when currentPageOnly => "本页双引擎比对完成",
-                _ => $"双引擎识别与比对完成，共 {pages.Length} 页"
+                (true, _, _) => Ui.Text("识别已停止，已完成的结果已保留"),
+                (_, { } paddleError, { } suryaError) => Ui.Format($"双引擎识别中断，已完成的结果已保留。PaddleOCR：{paddleError}；Surya：{suryaError}"),
+                (_, { } paddleError, _) => Ui.Format($"Surya 结果已保留，PaddleOCR 识别失败。{paddleError}"),
+                (_, _, { } suryaError) => Ui.Format($"PaddleOCR 结果已保留，Surya 比对失败。{suryaError}"),
+                _ when boxed => foundSelection ? Ui.Text("框选双引擎比对完成") : Ui.Text("选区内未识别到文字，可以重新框选"),
+                _ when currentPageOnly => Ui.Text("本页双引擎比对完成"),
+                _ => Ui.Format($"双引擎识别与比对完成，共 {pages.Length} 页")
             };
             FinishOcrTrace(paddleFailure is not null || suryaFailure is not null,
                 $"PaddleOCR {paddlePages.Count}/{pages.Length} 页 · Surya {suryaPages.Count}/{pages.Length} 页");
@@ -786,7 +786,7 @@ public sealed partial class MainWindow : Window
                 if (!alternate && paddleProcessor is null)
                 {
                     activity.Preparing = true;
-                    activity.Begin("检查运行环境");
+                    activity.Begin(Ui.Text("检查运行环境"));
                     UpdateProgress();
                     paddleProcessor = GetPaddleProcessorAsync(korean, job.Token, paddlePreparationStatus);
                 }
@@ -796,7 +796,7 @@ public sealed partial class MainWindow : Window
                     if (alternate && !suryaWorker.IsProcessRunning)
                     {
                         activity.Preparing = true;
-                        activity.Begin("正在加载 Surya 模型");
+                        activity.Begin(Ui.Text("正在加载 Surya 模型"));
                         UpdateProgress();
                         await suryaWorker.PrepareAsync(job.Token, suryaPreparationStatus);
                     }
@@ -807,15 +807,15 @@ public sealed partial class MainWindow : Window
                     activity.Preparing = false;
                 }
 
-                activity.Begin($"准备第 {page + 1} 页图像", page);
+                activity.Begin(Ui.Format($"准备第 {page + 1} 页图像"), page);
                 UpdateProgress();
                 var tileProgress = new Progress<OcrTileProgress>(tile =>
                 {
                     if (!job.IsCancellationRequested && ReferenceEquals(runningOcr, job) && activity.Page == page)
                     {
                         activity.Detail = tile.Total > 1
-                            ? $"识别第 {page + 1} 页 · 区块 {tile.Current}/{tile.Total}"
-                            : $"识别第 {page + 1} 页";
+                            ? Ui.Format($"识别第 {page + 1} 页 · 区块 {tile.Current}/{tile.Total}")
+                            : Ui.Format($"识别第 {page + 1} 页");
                         UpdateProgress();
                     }
                 });
@@ -824,7 +824,7 @@ public sealed partial class MainWindow : Window
                     await processor.RecognizeRegionsAsync(owner.Document, page, selection, dpi, job.Token, korean: korean && !alternate,
                         regionStarted: number =>
                         {
-                            activity.Detail = $"识别选区 {number}/{selection.Count}";
+                            activity.Detail = Ui.Format($"识别选区 {number}/{selection.Count}");
                             UpdateProgress();
                         });
                 if (!ReferenceEquals(session, owner))
@@ -851,7 +851,7 @@ public sealed partial class MainWindow : Window
                     foundSelection |= lines.Length > 0;
                     LogBoxedResult(engine, lines.Length);
                 }
-                activity.End((alternate ? suryaPages.Count : paddlePages.Count) == pages.Length ? "已完成" : "等待下一页");
+                activity.End((alternate ? suryaPages.Count : paddlePages.Count) == pages.Length ? Ui.Text("已完成") : Ui.Text("等待下一页"));
                 UpdateProgress();
                 PublishOutlineChange(page);
                 if (page == CurrentPage)
@@ -877,8 +877,8 @@ public sealed partial class MainWindow : Window
 
                 static string BoxedText(OcrLine[]? lines, string? failure) => lines switch
                 {
-                    null => failure is null ? "尚无结果" : "识别失败",
-                    { Length: 0 } => "未识别到文字",
+                    null => failure is null ? Ui.Text("尚无结果") : Ui.Text("识别失败"),
+                    { Length: 0 } => Ui.Text("未识别到文字"),
                     _ => OcrSelectionText.FormatRows(lines)
                 };
             }
@@ -886,8 +886,8 @@ public sealed partial class MainWindow : Window
             void UpdateProgress(bool updateFooter = true)
             {
                 OcrProgress.Value = paddlePages.Count + suryaPages.Count;
-                string paddle = $"PaddleOCR {paddlePages.Count}/{pages.Length} 页";
-                string suryaLabel = $"Surya {suryaPages.Count}/{pages.Length} 页";
+                string paddle = Ui.Format($"PaddleOCR {paddlePages.Count}/{pages.Length} 页");
+                string suryaLabel = Ui.Format($"Surya {suryaPages.Count}/{pages.Length} 页");
                 PaddlePassText.Text = $"{paddle} · {paddleActivity.Caption}";
                 SuryaPassText.Text = $"{suryaLabel} · {suryaActivity.Caption}";
                 if (!updateFooter)
@@ -920,7 +920,7 @@ public sealed partial class MainWindow : Window
 
         void LogBoxedResult(OcrEngine engine, int lines)
         {
-            string detail = $"第 {first + 1} 页 · {engine} · 已应用 {lines} 行 · 窗口{(IsActive ? "在前台" : "在后台")}";
+            string detail = Ui.Format($"第 {first + 1} 页 · {engine} · 已应用 {lines} 行 · 窗口{(IsActive ? Ui.Text("在前台") : Ui.Text("在后台"))}");
             ocrDiagnostics.Write("框选 OCR", detail);
             trace.Note("应用选区结果", detail);
         }
@@ -930,12 +930,12 @@ public sealed partial class MainWindow : Window
     {
         private readonly Stopwatch clock = new();
 
-        public string Detail { get; set; } = "等待开始";
+        public string Detail { get; set; } = Ui.Text("等待开始");
         public bool Preparing { get; set; }
         public int? Page { get; private set; }
         public string? Error { get; private set; }
         public string Caption => clock.IsRunning ?
-            $"{Detail.TrimEnd('…')} · 已用时 {TimeSpan.FromSeconds((long)clock.Elapsed.TotalSeconds):g}" : Detail;
+            Ui.Format($"{Detail.TrimEnd('…')} · 已用时 {TimeSpan.FromSeconds((long)clock.Elapsed.TotalSeconds):g}") : Detail;
 
         public void Begin(string detail, int? page = null)
         {
@@ -953,7 +953,7 @@ public sealed partial class MainWindow : Window
 
         public void Fail(string error)
         {
-            End("处理失败");
+            End(Ui.Text("处理失败"));
             Error = error;
         }
     }
@@ -971,7 +971,7 @@ public sealed partial class MainWindow : Window
             if (sentence is not null)
                 ToggleAssistantContext(sentence);
             else
-                StatusText.Text = "这里没有可选的 OCR 句子，请点击已识别的文字";
+                StatusText.Text = Ui.Text("这里没有可选的 OCR 句子，请点击已识别的文字");
         }
         else if (sentence is not null)
         {
@@ -1023,7 +1023,7 @@ public sealed partial class MainWindow : Window
         Inspector.IsVisible = hasDocument && inspectorShown;
         Inspector.IsEnabled = editable;
         InspectorButton.IsEnabled = hasDocument;
-        string inspectorTip = inspectorShown ? "隐藏右侧栏" : "显示右侧栏";
+        string inspectorTip = inspectorShown ? Ui.Text("隐藏右侧栏") : Ui.Text("显示右侧栏");
         ToolTip.SetTip(InspectorButton, Chord(ShortcutAction.ToggleInspector).IsBound
             ? $"{inspectorTip} · {Chord(ShortcutAction.ToggleInspector).Label}" : inspectorTip);
         PageCanvas.IsEnabled = editable;
@@ -1042,10 +1042,10 @@ public sealed partial class MainWindow : Window
         FitButton.Classes.Set("active", session?.State.FitToWindow == true);
         OcrButton.IsEnabled = SelectMode.IsEnabled = editable && !hasJob;
         if (session is { } document)
-            ToolTip.SetTip(OcrButton, $"{document.State.Dpi} DPI，{(settings.KoreanOcr ? "使用 PaddleOCR 和 Surya 识别并比对韩文" :
-                settings.CompareWithSurya ? "识别并比对 Surya" : "使用 PaddleOCR")}");
-        ComparePageButton.Content = "比对本页";
-        ToolTip.SetTip(ComparePageButton, settings.KoreanOcr ? "用 PaddleOCR 和 Surya 重新识别并比对本页韩文" : "用 Surya 比对本页已有识别结果");
+            ToolTip.SetTip(OcrButton, $"{document.State.Dpi} DPI，{(settings.KoreanOcr ? Ui.Text("使用 PaddleOCR 和 Surya 识别并比对韩文") :
+                settings.CompareWithSurya ? Ui.Text("识别并比对 Surya") : Ui.Text("使用 PaddleOCR"))}");
+        ComparePageButton.Content = Ui.Text("比对本页");
+        ToolTip.SetTip(ComparePageButton, settings.KoreanOcr ? Ui.Text("用 PaddleOCR 和 Surya 重新识别并比对本页韩文") : Ui.Text("用 Surya 比对本页已有识别结果"));
         ComparePageButton.IsEnabled = editable && !hasJob && (settings.KoreanOcr || session?.State.Ocr.ContainsKey(page) == true);
         ComparePageButton.IsVisible = !hasJob;
         CancelOcrButton.IsVisible = hasJob;
@@ -1065,13 +1065,13 @@ public sealed partial class MainWindow : Window
         DocumentName.Text = session?.State.OriginalName ?? "TranslateAssistant";
         ToolTip.SetTip(DocumentName, DocumentName.Text);
         DocumentStatus.IsVisible = hasDocument;
-        DocumentStatus.Text = IsSaving ? "正在保存工程…" : session?.IsDirty == true ? "有未保存的更改" :
-            session?.ProjectPath is { } project ? Path.GetFileName(project) : "PDF 文档";
+        DocumentStatus.Text = IsSaving ? Ui.Text("正在保存工程…") : session?.IsDirty == true ? Ui.Text("有未保存的更改") :
+            session?.ProjectPath is { } project ? Path.GetFileName(project) : Ui.Text("PDF 文档");
         PageOcr? pageOcr = session?.State.Ocr.GetValueOrDefault(page);
-        OcrPageState.Text = hasJob ? "识别中" : pageOcr is null ? "本页未识别" :
+        OcrPageState.Text = hasJob ? Ui.Text("识别中") : pageOcr is null ? Ui.Text("本页未识别") :
             pageOcr.Surya is not null && !pageOcr.ComparisonPending ?
-                (pageOcr.SuryaCoverage is null ? "本页已比对" : "部分区域已比对") :
-            pageOcr.Automatic.Length + pageOcr.Manual.Length + (pageOcr.Surya?.Length ?? 0) > 0 ? "本页有识别结果" : "本页未找到文字";
+                (pageOcr.SuryaCoverage is null ? Ui.Text("本页已比对") : Ui.Text("部分区域已比对")) :
+            pageOcr.Automatic.Length + pageOcr.Manual.Length + (pageOcr.Surya?.Length ?? 0) > 0 ? Ui.Text("本页有识别结果") : Ui.Text("本页未找到文字");
         RefreshShortcutHints();
         UpdateSentenceLayoutControls();
     }

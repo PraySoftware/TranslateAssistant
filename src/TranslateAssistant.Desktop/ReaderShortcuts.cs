@@ -43,7 +43,7 @@ internal readonly record struct ReaderChord(Key Key, KeyModifiers Modifiers = Ke
             or Key.Delete or Key.Back) &&
         ((Modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) == 0 || Key is not (Key.A or Key.C or Key.X or Key.V));
 
-    public string Label => !IsBound ? "未设置" :
+    public string Label => !IsBound ? Ui.Text("未设置") :
         ((Modifiers & KeyModifiers.Control) != 0 ? "Ctrl+" : "") +
         ((Modifiers & KeyModifiers.Meta) != 0 ? (OperatingSystem.IsMacOS() ? "⌘" : "Win+") : "") +
         ((Modifiers & KeyModifiers.Alt) != 0 ? "Alt+" : "") +
@@ -61,45 +61,45 @@ internal static class ReaderShortcuts
 
     public static readonly (ShortcutAction Id, string Label, ReaderChord Default)[] Actions =
     [
-        (ShortcutAction.Open, "打开文件", new(Key.O, Command)),
-        (ShortcutAction.Save, "保存工程", new(Key.S, Command)),
-        (ShortcutAction.SaveAs, "另存为", new(Key.S, Command | KeyModifiers.Shift)),
-        (ShortcutAction.Settings, "设置", new(Key.OemComma, Command)),
-        (ShortcutAction.Previous, "上一页", new(Key.PageUp)),
-        (ShortcutAction.Next, "下一页", new(Key.PageDown)),
-        (ShortcutAction.Browse, "浏览", new(Key.V)),
-        (ShortcutAction.Select, "框选 OCR", new(Key.R)),
-        (ShortcutAction.Lookup, "框选查词", new(Key.D)),
-        (ShortcutAction.Text, "文本批注", new(Key.T)),
-        (ShortcutAction.Ink, "画笔", new(Key.P)),
-        (ShortcutAction.Confirm, "确认当前原文或译文", new(Key.Enter, Command)),
-        (ShortcutAction.UndoRegion, "撤销框选 OCR", new(Key.Z, Command)),
-        (ShortcutAction.Help, "快捷键", new(Key.F1)),
-        (ShortcutAction.Pages, "页面导航", new(Key.G)),
-        (ShortcutAction.OcrBounds, "OCR 边界框", new(Key.B)),
-        (ShortcutAction.HoverTranslation, "悬停译文", new(Key.H)),
-        (ShortcutAction.Assistant, "AI 对话与历史", new(Key.J)),
-        (ShortcutAction.Sync, "Git 同步", new(Key.Y)),
-        (ShortcutAction.Split, "拆分句子", new(Key.S)),
-        (ShortcutAction.Merge, "合并句子", new(Key.S, KeyModifiers.Shift)),
-        (ShortcutAction.QuickConfirm, "快速确认原文和译文", new(Key.E)),
-        (ShortcutAction.AssistReview, "辅助判断", new(Key.F2)),
-        (ShortcutAction.AssistTranslation, "辅助翻译", new(Key.F3)),
-        (ShortcutAction.SelectContext, "选择 AI 上下文", new(Key.C)),
-        (ShortcutAction.DeleteSentence, "删除条目", new(Key.X)),
-        (ShortcutAction.ReviewTag, "标为待复查", new(Key.W)),
-        (ShortcutAction.CopyOriginal, "复制原文", new(Key.C, KeyModifiers.Shift)),
-        (ShortcutAction.ExportTranslation, "导出译文", new(Key.E, Command)),
-        (ShortcutAction.ZoomIn, "放大", ReaderChord.None),
-        (ShortcutAction.ZoomOut, "缩小", ReaderChord.None),
-        (ShortcutAction.FitPage, "适合窗口", ReaderChord.None),
-        (ShortcutAction.ToggleInspector, "显示或隐藏侧栏", ReaderChord.None),
-        (ShortcutAction.RecognizeDocument, "识别整份 PDF", new(Key.R, Command)),
-        (ShortcutAction.ComparePage, "比对本页", new(Key.R, KeyModifiers.Shift)),
-        (ShortcutAction.UndoLayout, "撤销拆分或合并", new(Key.Z, KeyModifiers.Shift)),
+        (ShortcutAction.Open, Ui.Text("打开文件"), new(Key.O, Command)),
+        (ShortcutAction.Save, Ui.Text("保存工程"), new(Key.S, Command)),
+        (ShortcutAction.SaveAs, Ui.Text("另存为"), new(Key.S, Command | KeyModifiers.Shift)),
+        (ShortcutAction.Settings, Ui.Text("设置"), new(Key.OemComma, Command)),
+        (ShortcutAction.Previous, Ui.Text("上一页"), new(Key.PageUp)),
+        (ShortcutAction.Next, Ui.Text("下一页"), new(Key.PageDown)),
+        (ShortcutAction.Browse, Ui.Text("浏览"), new(Key.V)),
+        (ShortcutAction.Select, Ui.Text("框选 OCR"), new(Key.R)),
+        (ShortcutAction.Lookup, Ui.Text("框选查词"), new(Key.D)),
+        (ShortcutAction.Text, Ui.Text("文本批注"), new(Key.T)),
+        (ShortcutAction.Ink, Ui.Text("画笔"), new(Key.P)),
+        (ShortcutAction.Confirm, Ui.Text("确认当前原文或译文"), new(Key.Enter, Command)),
+        (ShortcutAction.UndoRegion, Ui.Text("撤销框选 OCR"), new(Key.Z, Command)),
+        (ShortcutAction.Help, Ui.Text("快捷键"), new(Key.F1)),
+        (ShortcutAction.Pages, Ui.Text("页面导航"), new(Key.G)),
+        (ShortcutAction.OcrBounds, Ui.Text("OCR 边界框"), new(Key.B)),
+        (ShortcutAction.HoverTranslation, Ui.Text("悬停译文"), new(Key.H)),
+        (ShortcutAction.Assistant, Ui.Text("AI 对话与历史"), new(Key.J)),
+        (ShortcutAction.Sync, Ui.Text("Git 同步"), new(Key.Y)),
+        (ShortcutAction.Split, Ui.Text("拆分句子"), new(Key.S)),
+        (ShortcutAction.Merge, Ui.Text("合并句子"), new(Key.S, KeyModifiers.Shift)),
+        (ShortcutAction.QuickConfirm, Ui.Text("快速确认原文和译文"), new(Key.E)),
+        (ShortcutAction.AssistReview, Ui.Text("辅助判断"), new(Key.F2)),
+        (ShortcutAction.AssistTranslation, Ui.Text("辅助翻译"), new(Key.F3)),
+        (ShortcutAction.SelectContext, Ui.Text("选择 AI 上下文"), new(Key.C)),
+        (ShortcutAction.DeleteSentence, Ui.Text("删除条目"), new(Key.X)),
+        (ShortcutAction.ReviewTag, Ui.Text("标为待复查"), new(Key.W)),
+        (ShortcutAction.CopyOriginal, Ui.Text("复制原文"), new(Key.C, KeyModifiers.Shift)),
+        (ShortcutAction.ExportTranslation, Ui.Text("导出译文"), new(Key.E, Command)),
+        (ShortcutAction.ZoomIn, Ui.Text("放大"), ReaderChord.None),
+        (ShortcutAction.ZoomOut, Ui.Text("缩小"), ReaderChord.None),
+        (ShortcutAction.FitPage, Ui.Text("适合窗口"), ReaderChord.None),
+        (ShortcutAction.ToggleInspector, Ui.Text("显示或隐藏侧栏"), ReaderChord.None),
+        (ShortcutAction.RecognizeDocument, Ui.Text("识别整份 PDF"), new(Key.R, Command)),
+        (ShortcutAction.ComparePage, Ui.Text("比对本页"), new(Key.R, KeyModifiers.Shift)),
+        (ShortcutAction.UndoLayout, Ui.Text("撤销拆分或合并"), new(Key.Z, KeyModifiers.Shift)),
         (ShortcutAction.PiAgent, "Pi Agent", new(Key.A)),
-        (ShortcutAction.Manual, "功能手册", new(Key.F4)),
-        (ShortcutAction.LanguageAnalysis, "语言分析", new(Key.F6))
+        (ShortcutAction.Manual, Ui.Text("功能手册"), new(Key.F4)),
+        (ShortcutAction.LanguageAnalysis, Ui.Text("语言分析"), new(Key.F6))
     ];
 
     public static ReaderChord Get(ShortcutAction action, IReadOnlyDictionary<string, string> settings) =>
@@ -107,24 +107,24 @@ internal static class ReaderShortcuts
             ? chord : Actions.First(item => item.Id == action).Default;
 
     public static readonly string[] GroupOrder =
-        ["文件与设置", "阅读与视图", "阅读工具", "识别与显示", "句子与 AI", "导出、对话与同步", "其他"];
+        [Ui.Text("文件与设置"), Ui.Text("阅读与视图"), Ui.Text("阅读工具"), Ui.Text("识别与显示"), Ui.Text("句子与 AI"), Ui.Text("导出、对话与同步"), Ui.Text("其他")];
 
     public static string Group(ShortcutAction action) => action switch
     {
         ShortcutAction.Open or ShortcutAction.Save or ShortcutAction.SaveAs or ShortcutAction.Settings or
-            ShortcutAction.Help or ShortcutAction.Manual => "文件与设置",
+            ShortcutAction.Help or ShortcutAction.Manual => Ui.Text("文件与设置"),
         ShortcutAction.Previous or ShortcutAction.Next or ShortcutAction.Pages or ShortcutAction.ZoomIn or
-            ShortcutAction.ZoomOut or ShortcutAction.FitPage or ShortcutAction.ToggleInspector => "阅读与视图",
+            ShortcutAction.ZoomOut or ShortcutAction.FitPage or ShortcutAction.ToggleInspector => Ui.Text("阅读与视图"),
         ShortcutAction.Browse or ShortcutAction.Select or ShortcutAction.Lookup or ShortcutAction.Text or ShortcutAction.Ink =>
-            "阅读工具",
+            Ui.Text("阅读工具"),
         ShortcutAction.OcrBounds or ShortcutAction.HoverTranslation or ShortcutAction.RecognizeDocument or
-            ShortcutAction.ComparePage or ShortcutAction.UndoRegion => "识别与显示",
+            ShortcutAction.ComparePage or ShortcutAction.UndoRegion => Ui.Text("识别与显示"),
         ShortcutAction.Confirm or ShortcutAction.QuickConfirm or ShortcutAction.Split or ShortcutAction.Merge or
             ShortcutAction.SelectContext or ShortcutAction.AssistReview or ShortcutAction.AssistTranslation or
             ShortcutAction.DeleteSentence or ShortcutAction.ReviewTag or ShortcutAction.CopyOriginal or
-            ShortcutAction.UndoLayout or ShortcutAction.LanguageAnalysis => "句子与 AI",
+            ShortcutAction.UndoLayout or ShortcutAction.LanguageAnalysis => Ui.Text("句子与 AI"),
         ShortcutAction.PiAgent or ShortcutAction.Assistant or ShortcutAction.Sync or ShortcutAction.ExportTranslation =>
-            "导出、对话与同步",
-        _ => "其他"
+            Ui.Text("导出、对话与同步"),
+        _ => Ui.Text("其他")
     };
 }

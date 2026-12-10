@@ -19,7 +19,7 @@ public sealed partial class MainWindow
             ApplyOperation(async () =>
             {
                 await owner.SyncGitAsync(remote, branch, push, message, token);
-                return new(push ? "工程已合并并推送" : "远程工程已合并", true);
+                return new(push ? Ui.Text("工程已合并并推送") : Ui.Text("远程工程已合并"), true);
             });
 
         Task<string> EditLocalAsync(GitLocalAction action, string value, CancellationToken token) =>
@@ -28,7 +28,7 @@ public sealed partial class MainWindow
         async Task<string> ApplyOperation(Func<Task<GitLocalResult>> apply)
         {
             if (busyWithFile || closing || runningOcr is not null || !ReferenceEquals(session, owner))
-                throw new InvalidOperationException("请在工程空闲后再操作 Git。");
+                throw new InvalidOperationException(Ui.Text("请在工程空闲后再操作 Git。"));
             busyWithFile = true;
             SetControls();
             try
@@ -43,12 +43,12 @@ public sealed partial class MainWindow
                     ListAnnotations(CurrentAnnotations);
                 }
                 if (owner.ProjectPath is not { } path)
-                    return result.Message + "。保存工程后可保留同步结果和仓库连接。";
+                    return result.Message + Ui.Text("。保存工程后可保留同步结果和仓库连接。");
                 if (owner.IsDirty)
                     await owner.SaveAsync(path);
                 // Git only sees confirmed text. Keep unconfirmed drafts in the editors and say so,
                 // instead of refusing to commit until every sentence is confirmed.
-                string message = sentenceDrafts.Count > 0 ? result.Message + "。还有原文或译文待确认。" : result.Message;
+                string message = sentenceDrafts.Count > 0 ? result.Message + Ui.Text("。还有原文或译文待确认。") : result.Message;
                 StatusText.Text = message;
                 return message;
             }

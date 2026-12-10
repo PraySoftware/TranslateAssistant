@@ -25,9 +25,9 @@ public sealed partial class MainWindow
             existing.Activate();
             return;
         }
-        var title = new TextBlock { Text = "对话历史", FontSize = 20, FontWeight = FontWeight.SemiBold,
+        var title = new TextBlock { Text = Ui.Text("对话历史"), FontSize = 20, FontWeight = FontWeight.SemiBold,
             VerticalAlignment = VerticalAlignment.Center };
-        var chat = new Button { Content = "新 AI 对话", Classes = { "secondary" } };
+        var chat = new Button { Content = Ui.Text("新 AI 对话"), Classes = { "secondary" } };
         var agent = new Button { Content = "Pi Agent", Classes = { "primary" } };
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 8 };
         Grid.SetColumn(chat, 1);
@@ -35,14 +35,14 @@ public sealed partial class MainWindow
         header.Children.Add(title);
         header.Children.Add(chat);
         header.Children.Add(agent);
-        var search = new TextBox { Classes = { "outlineInput" }, Watermark = "搜索对话标题或首条消息" };
+        var search = new TextBox { Classes = { "outlineInput" }, Watermark = Ui.Text("搜索对话标题或首条消息") };
         var list = new StackPanel { Spacing = 4 };
         var scroll = new ScrollViewer { Content = list };
         var root = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*"), RowSpacing = 10, Margin = new Thickness(17),
             Children = { header, search, scroll } };
         Grid.SetRow(search, 1);
         Grid.SetRow(scroll, 2);
-        var window = new Window { Title = "AI 对话与历史", Width = 595, Height = 565, MinWidth = 405, MinHeight = 365,
+        var window = new Window { Title = Ui.Text("AI 对话与历史"), Width = 595, Height = 565, MinWidth = 405, MinHeight = 365,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = root };
         assistantHistory = window;
         chat.Click += (_, _) => OpenChat(owner, null);
@@ -62,8 +62,8 @@ public sealed partial class MainWindow
                 string heading = conversation.Source.Length == 0 ? conversation.Turns.FirstOrDefault()?.Question ?? "" : conversation.Source;
                 string type = conversation.Task switch
                 {
-                    AssistantTask.OcrReview => "辅助判断", AssistantTask.Translation => "辅助翻译",
-                    AssistantTask.Agent => "Pi Agent", _ => "AI 对话"
+                    AssistantTask.OcrReview => Ui.Text("辅助判断"), AssistantTask.Translation => Ui.Text("辅助翻译"),
+                    AssistantTask.Agent => "Pi Agent", _ => Ui.Text("AI 对话")
                 };
                 if (!heading.Contains(query, StringComparison.CurrentCultureIgnoreCase) &&
                     !type.Contains(query, StringComparison.CurrentCultureIgnoreCase))
@@ -85,7 +85,7 @@ public sealed partial class MainWindow
                 list.Children.Add(row);
             }
             if (list.Children.Count == 0)
-                list.Children.Add(new TextBlock { Text = query.Length == 0 ? "当前工程还没有对话。" : "没有匹配的对话。",
+                list.Children.Add(new TextBlock { Text = query.Length == 0 ? Ui.Text("当前工程还没有对话。") : Ui.Text("没有匹配的对话。"),
                     Foreground = MutedText, Margin = new Thickness(8) });
         }
     }

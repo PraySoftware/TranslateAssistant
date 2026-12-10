@@ -22,7 +22,7 @@ public sealed partial class MainWindow
         bool showMergeBar = selectingSentenceMerge || mergeSentenceIds.Count >= 2;
         MergeSentenceButton.IsVisible = showMergeBar;
         MergeSentenceButton.IsEnabled = CanEditLayout && mergeSentenceIds.Count >= 2;
-        MergeSentenceButton.Content = $"合并所选 · {mergeSentenceIds.Count} 句";
+        MergeSentenceButton.Content = Ui.Format($"合并所选 · {mergeSentenceIds.Count} 句");
         MergeSentenceButton.Classes.Set("primary", mergeSentenceIds.Count >= 2);
         CancelMergeButton.IsVisible = HasMultiSelection;
         UndoLayoutButton.IsVisible = !showMergeBar && session?.HasLayoutEdits == true;
@@ -33,7 +33,7 @@ public sealed partial class MainWindow
     private void CancelMergeClicked(object? sender, RoutedEventArgs e)
     {
         ResetMergeSelection();
-        StatusText.Text = "已清空多选";
+        StatusText.Text = Ui.Text("已清空多选");
         RefreshSentenceOutline();
     }
 
@@ -52,9 +52,9 @@ public sealed partial class MainWindow
         if (!mergeSentenceIds.Remove(entry.Id))
             mergeSentenceIds.Add(entry.Id);
         if (mergeSentenceIds.Count >= 2)
-            StatusText.Text = $"已选中 {mergeSentenceIds.Count} 句（支持非相邻），右键或按 Enter 可直接合并";
+            StatusText.Text = Ui.Format($"已选中 {mergeSentenceIds.Count} 句（支持非相邻），右键或按 Enter 可直接合并");
         else if (mergeSentenceIds.Count == 1)
-            StatusText.Text = "已加入 1 句，按住 Ctrl 继续点选或在 PDF 拖框选择其他句子即可合并";
+            StatusText.Text = Ui.Text("已加入 1 句，按住 Ctrl 继续点选或在 PDF 拖框选择其他句子即可合并");
         RefreshSentenceOutline();
     }
 
@@ -94,7 +94,7 @@ public sealed partial class MainWindow
         {
             selectedSentenceId = hits[0].Id;
             sentenceExpanded = false;
-            StatusText.Text = $"已在 PDF 框选 {mergeSentenceIds.Count} 句，右键或按 Enter 即可直接合并";
+            StatusText.Text = Ui.Format($"已在 PDF 框选 {mergeSentenceIds.Count} 句，右键或按 Enter 即可直接合并");
             RefreshSentenceOutline();
         }
         else if (hits.Length == 1)
@@ -109,14 +109,14 @@ public sealed partial class MainWindow
             return;
         if (ids.Any(HasPendingSentenceDraft))
         {
-            StatusText.Text = "请先确认待合并条目中编辑过的原文或译文";
+            StatusText.Text = Ui.Text("请先确认待合并条目中编辑过的原文或译文");
             return;
         }
         try
         {
             SentenceOutlineEntry merged = owner.MergeSentences(ids);
             ResetMergeSelection();
-            PublishSentenceLayoutChange($"已合并 {ids.Count} 条 OCR 句子", merged);
+            PublishSentenceLayoutChange(Ui.Format($"已合并 {ids.Count} 条 OCR 句子"), merged);
         }
         catch (InvalidOperationException error) { StatusText.Text = error.Message; }
     }
@@ -137,7 +137,7 @@ public sealed partial class MainWindow
             selectingSentenceMerge = true;
             if (selectedSentenceId is { } id)
                 mergeSentenceIds.Add(id);
-            StatusText.Text = "在 PDF 或大纲中点选任意需要合并的句子（支持非相邻），选完按 Enter 或右键合并";
+            StatusText.Text = Ui.Text("在 PDF 或大纲中点选任意需要合并的句子（支持非相邻），选完按 Enter 或右键合并");
             RefreshSentenceOutline();
         }
     }
@@ -149,24 +149,24 @@ public sealed partial class MainWindow
             return;
         if (HasPendingSentenceDraft(entry.Id))
         {
-            StatusText.Text = "请先确认编辑过的原文或译文";
+            StatusText.Text = Ui.Text("请先确认编辑过的原文或译文");
             return;
         }
         var text = new TextBox { Text = entry.Text, IsReadOnly = true, AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap, MaxHeight = 165, Classes = { "outlineInput" } };
-        var split = new Button { Content = "在光标处拆分", Classes = { "primary" } };
-        var cancel = new Button { Content = "取消" };
+        var split = new Button { Content = Ui.Text("在光标处拆分"), Classes = { "primary" } };
+        var cancel = new Button { Content = Ui.Text("取消") };
         var form = new StackPanel { Spacing = 7, Children =
         {
-            new TextBlock { Text = "将光标放在两段文字之间。", TextWrapping = TextWrapping.Wrap },
+            new TextBlock { Text = Ui.Text("将光标放在两段文字之间。"), TextWrapping = TextWrapping.Wrap },
             text
         } };
         if (owner.GetSentenceEdit(entry) is { OriginalConfirmed: true } or { Translation.Length: > 0 })
-            form.Children.Add(new TextBlock { Text = "拆分可撤销。原条目的确认状态和译文保留在原条目中。",
+            form.Children.Add(new TextBlock { Text = Ui.Text("拆分可撤销。原条目的确认状态和译文保留在原条目中。"),
                 TextWrapping = TextWrapping.Wrap, Foreground = MutedText });
         var message = new TextBlock { Foreground = OutlineDifference, TextWrapping = TextWrapping.Wrap };
         form.Children.Add(message);
-        Window dialog = MakeDialog("拆分 OCR 条目", form, cancel, split);
+        Window dialog = MakeDialog(Ui.Text("拆分 OCR 条目"), form, cancel, split);
         cancel.Click += (_, _) => dialog.Close();
         text.GetObservable(TextBox.CaretIndexProperty).Subscribe(new SplitPositionObserver(index =>
             split.IsEnabled = index > 0 && index < entry.Text.Length));
@@ -177,25 +177,25 @@ public sealed partial class MainWindow
             catch (Exception error) when (error is ArgumentException or InvalidOperationException) { message.Text = error.Message; }
         };
         if (await dialog.ShowDialog<SentenceOutlineEntry?>(this) is { } first)
-            PublishSentenceLayoutChange("已拆分 OCR 条目", first);
+            PublishSentenceLayoutChange(Ui.Text("已拆分 OCR 条目"), first);
     }
 
     private async void UndoLayoutClicked(object? sender, RoutedEventArgs e)
     {
         if (!CanEditLayout || session is not { HasLayoutEdits: true } owner)
             return;
-        var undo = new Button { Content = "撤销", Classes = { "primary" } };
-        var cancel = new Button { Content = "取消" };
-        Window dialog = MakeDialog("撤销最近一次重组", new TextBlock
+        var undo = new Button { Content = Ui.Text("撤销"), Classes = { "primary" } };
+        var cancel = new Button { Content = Ui.Text("取消") };
+        Window dialog = MakeDialog(Ui.Text("撤销最近一次重组"), new TextBlock
         {
-            Text = "将恢复重组前的条目。对新条目作出的修改会一并撤销。", TextWrapping = TextWrapping.Wrap
+            Text = Ui.Text("将恢复重组前的条目。对新条目作出的修改会一并撤销。"), TextWrapping = TextWrapping.Wrap
         }, cancel, undo);
         cancel.Click += (_, _) => dialog.Close(false);
         undo.Click += (_, _) => dialog.Close(true);
         if (await dialog.ShowDialog<bool>(this) && ReferenceEquals(session, owner) && owner.UndoSentenceLayout())
         {
             ClearSentenceSelection();
-            PublishSentenceLayoutChange("已撤销 OCR 重组");
+            PublishSentenceLayoutChange(Ui.Text("已撤销 OCR 重组"));
         }
     }
 

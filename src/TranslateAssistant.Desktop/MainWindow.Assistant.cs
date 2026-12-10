@@ -22,8 +22,8 @@ public sealed partial class MainWindow
         ResetMergeSelection();
         PageCanvas.Tool = PageTool.Browse;
         selectingAssistantContext = !selectingAssistantContext;
-        StatusText.Text = selectingAssistantContext ? "点击大纲或 PDF 中的句子来添加或移除上下文" :
-            "已退出上下文选择，可继续选取待判断或翻译的句子";
+        StatusText.Text = selectingAssistantContext ? Ui.Text("点击大纲或 PDF 中的句子来添加或移除上下文") :
+            Ui.Text("已退出上下文选择，可继续选取待判断或翻译的句子");
         SetControls();
         RefreshSentenceOutline();
     }
@@ -42,7 +42,7 @@ public sealed partial class MainWindow
         {
             if (string.IsNullOrWhiteSpace(owner.GetSentenceEdit(entry)?.OriginalText ?? entry.Text))
             {
-                StatusText.Text = "这句没有可加入上下文的原文";
+                StatusText.Text = Ui.Text("这句没有可加入上下文的原文");
                 return;
             }
             assistantContextIds.Add(entry.Id);
@@ -56,11 +56,11 @@ public sealed partial class MainWindow
             outline?.Entries.Where(entry => assistantContextIds.Contains(entry.Id)).ToArray() ?? [];
         if (entries.Length != assistantContextIds.Count)
             assistantContextIds.IntersectWith(entries.Select(entry => entry.Id));
-        AssistantContextMode.Content = selectingAssistantContext ? "完成选择" : "选上下文";
+        AssistantContextMode.Content = selectingAssistantContext ? Ui.Text("完成选择") : Ui.Text("选上下文");
         AssistantContextMode.Classes.Set("primary", selectingAssistantContext);
         AssistantContextMode.Classes.Set("secondary", !selectingAssistantContext);
-        AssistantContextCount.Text = entries.Length > 0 ? $"已选 {entries.Length} 句" :
-            selectingAssistantContext ? "点击大纲或 PDF 选句" : "";
+        AssistantContextCount.Text = entries.Length > 0 ? Ui.Format($"已选 {entries.Length} 句") :
+            selectingAssistantContext ? Ui.Text("点击大纲或 PDF 选句") : "";
         AssistantContextClear.IsVisible = entries.Length > 0;
         PageCanvas.ShowAssistantContext([.. entries.SelectMany(entry => entry.Locations)
             .Where(location => location.Page == page).SelectMany(location => location.Regions)]);
@@ -72,10 +72,10 @@ public sealed partial class MainWindow
         bool review = task == AssistantTask.OcrReview;
         var button = new Button
         {
-            Content = review ? "辅助判断" : "辅助翻译", Classes = { "quiet", "outlineAssistant" },
+            Content = review ? Ui.Text("辅助判断") : Ui.Text("辅助翻译"), Classes = { "quiet", "outlineAssistant" },
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
         };
-        ToolTip.SetTip(button, $"{(review ? "用 DeepSeek 核对选区和两份 OCR 结果" : "用 DeepSeek 为选定原文提供译文候选")} · " +
+        ToolTip.SetTip(button, $"{(review ? Ui.Text("用 DeepSeek 核对选区和两份 OCR 结果") : Ui.Text("用 DeepSeek 为选定原文提供译文候选"))} · " +
             Chord(review ? ShortcutAction.AssistReview : ShortcutAction.AssistTranslation).Label);
         if (review)
             assistantReviewButton = button;
@@ -87,7 +87,7 @@ public sealed partial class MainWindow
                 return;
             string source = review ? entry.Text : (original.SelectedText is { Length: > 0 } selected ? selected : original.Text ?? "").Trim();
             string? unavailable = review && comparison.Agreement == OcrAgreement.Unchecked
-                ? "请先完成 PaddleOCR 和 Surya 比对，再发起判断。" : !review && source.Length == 0 ? "请先选定待翻译的原文。" : null;
+                ? Ui.Text("请先完成 PaddleOCR 和 Surya 比对，再发起判断。") : !review && source.Length == 0 ? Ui.Text("请先选定待翻译的原文。") : null;
             AssistantContextLine[] context = ChosenAssistantContext(owner);
             IReadOnlyList<AssistantGlossaryTerm> glossary = owner.GetActiveAssistantGlossary(
                 entry.Page, settings.AssistantTargetLanguage, focusText: source, spoilerSafe: true);
@@ -112,7 +112,7 @@ public sealed partial class MainWindow
                     target.Text = result;
                     target.Focus();
                     target.CaretIndex = result.Length;
-                    StatusText.Text = review ? "候选已填入原文，请确认" : "候选已填入译文，请确认";
+                    StatusText.Text = review ? Ui.Text("候选已填入原文，请确认") : Ui.Text("候选已填入译文，请确认");
                 }
                 SetControls();
             }

@@ -14,20 +14,22 @@ public sealed record SettingsResult(AppSettings Defaults, int? ProjectDpi, strin
 public sealed partial class SettingsWindow : Window
 {
     private static readonly string[] Resolutions = ["300 DPI", "600 DPI"];
+    private static readonly InterfaceLanguage[] UiLanguages =
+        [InterfaceLanguage.Chinese, InterfaceLanguage.Japanese, InterfaceLanguage.Korean, InterfaceLanguage.English, InterfaceLanguage.System];
     private static readonly (AssistantThinkingEffort Effort, string Label)[] ThinkingEfforts =
     [
-        (AssistantThinkingEffort.Off, "关闭"),
-        (AssistantThinkingEffort.Low, "低（Low）"),
-        (AssistantThinkingEffort.High, "高（High）"),
-        (AssistantThinkingEffort.Max, "最高（Max）")
+        (AssistantThinkingEffort.Off, Ui.Text("关闭")),
+        (AssistantThinkingEffort.Low, Ui.Text("低（Low）")),
+        (AssistantThinkingEffort.High, Ui.Text("高（High）")),
+        (AssistantThinkingEffort.Max, Ui.Text("最高（Max）"))
     ];
     private static readonly (DictionaryLanguage Language, string Label)[] Languages =
     [
-        (DictionaryLanguage.Auto, "自动"),
-        (DictionaryLanguage.Chinese, "中文"),
-        (DictionaryLanguage.Japanese, "日文"),
-        (DictionaryLanguage.Korean, "韩文"),
-        (DictionaryLanguage.English, "英文")
+        (DictionaryLanguage.Auto, Ui.Text("自动")),
+        (DictionaryLanguage.Chinese, Ui.Text("中文")),
+        (DictionaryLanguage.Japanese, Ui.Text("日文")),
+        (DictionaryLanguage.Korean, Ui.Text("韩文")),
+        (DictionaryLanguage.English, Ui.Text("英文"))
     ];
 
     private readonly AppSettings current;
@@ -43,22 +45,23 @@ public sealed partial class SettingsWindow : Window
         this.current = current;
         hasProject = projectDpi.HasValue;
         PageDpi.ItemsSource = SelectionDpi.ItemsSource = ProjectDpi.ItemsSource = Resolutions;
-        Appearance.ItemsSource = new[] { "跟随系统", "浅色", "深色" };
+        Appearance.ItemsSource = new[] { Ui.Text("跟随系统"), Ui.Text("浅色"), Ui.Text("深色") };
+        UiLanguage.ItemsSource = new[] { "简体中文", "日本語", "한국어", "English", Ui.Text("系统语言") };
         Language.ItemsSource = Languages.Select(choice => choice.Label).ToArray();
         AssistantReviewThinking.ItemsSource = AssistantTranslationThinking.ItemsSource = ThinkingEfforts.Select(choice => choice.Label).ToArray();
-        OcrLanguage.ItemsSource = new[] { "中、日、英", "韩文" };
+        OcrLanguage.ItemsSource = new[] { Ui.Text("中、日、英"), Ui.Text("韩文") };
         OcrLanguage.SelectionChanged += (_, _) =>
         {
             bool korean = OcrLanguage.SelectedIndex == 1;
             Compare.IsVisible = !korean;
             KoreanComparisonNotice.IsVisible = korean;
         };
-        CurrentOcrDevice.Text = activeDevices ?? "Windows 使用 DirectML，Apple Silicon 使用 Metal。";
+        CurrentOcrDevice.Text = activeDevices ?? Ui.Text("Windows 使用 DirectML，Apple Silicon 使用 Metal。");
         Accelerate.IsEnabled = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
         ProjectRow.IsVisible = ProjectDpi.IsEnabled = hasProject;
         ProjectDpi.SelectedIndex = projectDpi == 600 ? 1 : 0;
         DeepSeekKey.Text = deepSeekKey;
-        CredentialStatus.Text = credentialError ?? "密钥保存在此设备的用户凭据中。";
+        CredentialStatus.Text = credentialError ?? Ui.Text("密钥保存在此设备的用户凭据中。");
         ShowDefaults(current);
     }
 
@@ -72,6 +75,7 @@ public sealed partial class SettingsWindow : Window
         SetOcrStorage(settings.OcrDataDirectory);
         Language.SelectedIndex = Math.Max(0, Array.FindIndex(Languages, choice => choice.Language == settings.DictionaryLanguage));
         Appearance.SelectedIndex = (int)settings.Appearance;
+        UiLanguage.SelectedIndex = Math.Max(0, Array.IndexOf(UiLanguages, settings.UiLanguage));
         FitPage.IsChecked = settings.FitPageOnOpen;
         ShowInspector.IsChecked = settings.ShowInspectorOnOpen;
         ShowOcrBounds.IsChecked = settings.ShowOcrBounds;
@@ -95,7 +99,7 @@ public sealed partial class SettingsWindow : Window
         {
             var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
             {
-                Title = "选择 OCR 模型与 Python 环境存放目录"
+                Title = Ui.Text("选择 OCR 模型与 Python 环境存放目录")
             });
             if (folders.FirstOrDefault()?.TryGetLocalPath() is { } path)
             {
@@ -113,7 +117,7 @@ public sealed partial class SettingsWindow : Window
     private void SetOcrStorage(string? path)
     {
         ocrDataDirectory = path;
-        OcrStoragePath.Text = path ?? "系统默认目录";
+        OcrStoragePath.Text = path ?? Ui.Text("系统默认目录");
         ToolTip.SetTip(OcrStoragePath, OcrStoragePath.Text);
     }
 
@@ -134,6 +138,7 @@ public sealed partial class SettingsWindow : Window
             UseDefaultOcrStorage = ocrDataDirectory is null && current.UseDefaultOcrStorage,
             DictionaryLanguage = Languages[Language.SelectedIndex].Language,
             Appearance = (AppAppearance)Appearance.SelectedIndex,
+            UiLanguage = UiLanguages[UiLanguage.SelectedIndex],
             FitPageOnOpen = FitPage.IsChecked == true,
             ShowInspectorOnOpen = ShowInspector.IsChecked == true,
             ShowOcrBounds = ShowOcrBounds.IsChecked == true,

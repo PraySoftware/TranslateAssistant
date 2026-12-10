@@ -22,6 +22,7 @@ public class AppSettingsTests
         Assert.Null(settings.OcrDataDirectory);
         Assert.False(settings.UseDefaultOcrStorage);
         Assert.Equal(DictionaryLanguage.Auto, settings.DictionaryLanguage);
+        Assert.Equal(InterfaceLanguage.Chinese, settings.UiLanguage);
         Assert.True(settings.FitPageOnOpen);
         Assert.True(settings.ShowInspectorOnOpen);
         Assert.Equal(AssistantThinkingEffort.High, settings.AssistantReviewThinkingEffort);
@@ -46,6 +47,7 @@ public class AppSettingsTests
             OcrDataDirectory = files.PathFor("ocr-data"),
             DictionaryLanguage = DictionaryLanguage.Japanese,
             Appearance = AppAppearance.Dark,
+            UiLanguage = InterfaceLanguage.Japanese,
             FitPageOnOpen = false,
             ShowInspectorOnOpen = false,
             AssistantReviewThinkingEffort = AssistantThinkingEffort.Max,
@@ -55,7 +57,7 @@ public class AppSettingsTests
         await new AppSettingsStore(path).SaveAsync(settings);
 
         Assert.Equal(settings, new AppSettingsStore(path).Load());
-        AppSettings changed = settings with { PageOcrDpi = 300, DictionaryLanguage = DictionaryLanguage.Korean };
+        AppSettings changed = settings with { PageOcrDpi = 300, DictionaryLanguage = DictionaryLanguage.Korean, UiLanguage = InterfaceLanguage.Korean };
         await new AppSettingsStore(path).SaveAsync(changed);
         Assert.Equal(changed, new AppSettingsStore(path).Load());
         Assert.Equal(path, Assert.Single(Directory.GetFiles(directory)));
@@ -85,7 +87,7 @@ public class AppSettingsTests
         string path = files.PathFor("settings.json");
         File.WriteAllText(path, """
             { "PAGEOCRDPI": 600, "selectionOcrDpi": 1200, "compareWithSurya": true,
-              "dictionaryLanguage": "Nonexistent", "fitPageOnOpen": "true", "futureSetting": "ignored",
+              "dictionaryLanguage": "Nonexistent", "uiLanguage": "unsupported", "fitPageOnOpen": "true", "futureSetting": "ignored",
               "assistantTranslationThinkingEffort": "unsupported" }
             """);
 
@@ -95,6 +97,7 @@ public class AppSettingsTests
         Assert.Equal(600, settings.SelectionOcrDpi);
         Assert.True(settings.CompareWithSurya);
         Assert.Equal(DictionaryLanguage.Auto, settings.DictionaryLanguage);
+        Assert.Equal(InterfaceLanguage.Chinese, settings.UiLanguage);
         Assert.True(settings.FitPageOnOpen);
         Assert.True(settings.ShowInspectorOnOpen);
         Assert.Equal(AssistantThinkingEffort.High, settings.AssistantReviewThinkingEffort);

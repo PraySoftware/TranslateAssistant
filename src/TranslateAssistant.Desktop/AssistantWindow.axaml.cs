@@ -44,14 +44,14 @@ public sealed partial class AssistantWindow : Window
         current = startingPoint;
         Title = Heading.Text = startingPoint.Task switch
         {
-            AssistantTask.OcrReview => "辅助判断", AssistantTask.Translation => "辅助翻译", _ => "AI 对话"
+            AssistantTask.OcrReview => Ui.Text("辅助判断"), AssistantTask.Translation => Ui.Text("辅助翻译"), _ => Ui.Text("AI 对话")
         };
         RefreshHistory(preferLatest: canApply && startingPoint.Turns.Count == 0);
         string cmd = OperatingSystem.IsMacOS() ? "⌘" : "Ctrl";
         BlenderShortcutBar.Populate(AssistantShortcutHints,
         [
-            new($"{cmd}+Enter", "发送"),
-            new("Esc", "关闭")
+            new($"{cmd}+Enter", Ui.Text("发送")),
+            new("Esc", Ui.Text("关闭"))
         ]);
         ShowConversation();
     }
@@ -85,7 +85,7 @@ public sealed partial class AssistantWindow : Window
 
         selectingHistory = true;
         History.IsVisible = history.Count > 0;
-        History.ItemsSource = new[] { "新对话" }.Concat(history.Select(chat =>
+        History.ItemsSource = new[] { Ui.Text("新对话") }.Concat(history.Select(chat =>
             $"{chat.UpdatedAt.ToLocalTime():MM-dd HH:mm} · {Compact(chat.Source.Length > 0 ? chat.Source : chat.Turns.FirstOrDefault()?.Question ?? "")}")).ToArray();
         History.SelectedIndex = history.ToList().FindIndex(item => item.Id == current.Id) + 1;
         selectingHistory = false;
@@ -109,13 +109,13 @@ public sealed partial class AssistantWindow : Window
     private void ShowConversation()
     {
         bool review = current.Task == AssistantTask.OcrReview;
-        SourceLabel.Text = review ? "OCR 比对" : current.Task == AssistantTask.Chat ? "DeepSeek" : $"原文 · 译为{current.TargetLanguage}";
+        SourceLabel.Text = review ? Ui.Text("OCR 比对") : current.Task == AssistantTask.Chat ? "DeepSeek" : Ui.Format($"原文 · 译为{current.TargetLanguage}");
         SourceText.Text = review ? $"PaddleOCR：{DisplayReading(current.Paddle)}\nSurya：{DisplayReading(current.Surya)}" :
             current.Source;
         RefreshGlossaryControls();
         ContextDetails.IsVisible = current.Context.Count > 0;
-        ContextDetails.Header = $"参考上下文 · {current.Context.Count} 句";
-        ContextText.Text = string.Join("\n", current.Context.Select(line => $"第 {line.Page + 1} 页 · {line.Text}"));
+        ContextDetails.Header = Ui.Format($"参考上下文 · {current.Context.Count} 句");
+        ContextText.Text = string.Join("\n", current.Context.Select(line => Ui.Format($"第 {line.Page + 1} 页 · {line.Text}")));
         ChatTurns.Children.Clear();
         foreach (AssistantTurn turn in current.Turns)
         {
@@ -128,17 +128,17 @@ public sealed partial class AssistantWindow : Window
             var response = new StackPanel { Spacing = 8 };
             response.Children.Add(new SelectableTextBlock { Text = turn.Reply.Answer, TextWrapping = TextWrapping.Wrap });
             foreach (AssistantOption option in turn.Reply.Options)
-                response.Children.Add(MakeOption(option, review ? "填入原文" : "填入译文"));
+                response.Children.Add(MakeOption(option, review ? Ui.Text("填入原文") : Ui.Text("填入译文")));
             ChatTurns.Children.Add(response);
         }
         Status.Text = GetAvailability() ?? (current.Turns.Count == 0
-            ? current.Task == AssistantTask.Chat ? "AI 对话仅保留在当前会话中，不随工程文件保存。" :
-                review ? "发送时会将对应的选区图片及两份 OCR 结果发给 DeepSeek。" : "发送时会将选定的原文发给 DeepSeek。"
-            : "AI 对话仅保留在当前会话中，不随工程文件保存。");
+            ? current.Task == AssistantTask.Chat ? Ui.Text("AI 对话仅保留在当前会话中，不随工程文件保存。") :
+                review ? Ui.Text("发送时会将对应的选区图片及两份 OCR 结果发给 DeepSeek。") : Ui.Text("发送时会将选定的原文发给 DeepSeek。")
+            : Ui.Text("AI 对话仅保留在当前会话中，不随工程文件保存。"));
         SetControls();
         Dispatcher.UIThread.Post(() => ChatScroll.ScrollToEnd(), DispatcherPriority.Loaded);
 
-        static string DisplayReading(string text) => string.IsNullOrWhiteSpace(text) ? "未识别到文字" : text;
+        static string DisplayReading(string text) => string.IsNullOrWhiteSpace(text) ? Ui.Text("未识别到文字") : text;
     }
 
     private Border MakeOption(AssistantOption option, string label)
@@ -166,7 +166,7 @@ public sealed partial class AssistantWindow : Window
     }
 
     private string? GetAvailability() => string.IsNullOrWhiteSpace(apiKey)
-        ? "请在设置 → DeepSeek 辅助中填写 API 密钥。" : current.Turns.Count == 0 ? unavailable : null;
+        ? Ui.Text("请在设置 → DeepSeek 辅助中填写 API 密钥。") : current.Turns.Count == 0 ? unavailable : null;
 
     private void RefreshGlossaryControls()
     {
@@ -176,11 +176,11 @@ public sealed partial class AssistantWindow : Window
         updatingGlossaryUi = true;
         GlossaryToggle.IsVisible = current.Task != AssistantTask.OcrReview;
         GlossaryToggle.IsChecked = current.UseGlossary;
-        GlossaryToggle.Content = available.Count > 0 ? $"使用术语表（{available.Count}）" : "使用术语表（暂无已确认术语）";
+        GlossaryToggle.Content = available.Count > 0 ? Ui.Format($"使用术语表（{available.Count}）") : Ui.Text("使用术语表（暂无已确认术语）");
         GlossaryDetails.IsVisible = GlossaryToggle.IsVisible && current.UseGlossary && available.Count > 0;
-        GlossaryDetails.Header = $"生效项目术语 · {available.Count} 条";
+        GlossaryDetails.Header = Ui.Format($"生效项目术语 · {available.Count} 条");
         GlossaryText.Text = string.Join("\n", available.Select(term =>
-            $"{(term.Locked ? "🔒" : "•")} {term.Source} → {(string.IsNullOrWhiteSpace(term.Translation) ? "（待定）" : term.Translation)} [{term.Kind}]"));
+            $"{(term.Locked ? "🔒" : "•")} {term.Source} → {(string.IsNullOrWhiteSpace(term.Translation) ? Ui.Text("（待定）") : term.Translation)} [{term.Kind}]"));
         updatingGlossaryUi = false;
     }
 
@@ -195,8 +195,8 @@ public sealed partial class AssistantWindow : Window
         current = current with { UseGlossary = use, Glossary = glossary };
         RefreshGlossaryControls();
         Status.Text = use
-            ? (glossary.Count > 0 ? $"已启用项目术语表（{glossary.Count} 条已确认术语）。" : "已启用术语表，但当前范围尚无已确认术语。")
-            : "已停用本次对话的术语表注入。";
+            ? (glossary.Count > 0 ? Ui.Format($"已启用项目术语表（{glossary.Count} 条已确认术语）。") : Ui.Text("已启用术语表，但当前范围尚无已确认术语。"))
+            : Ui.Text("已停用本次对话的术语表注入。");
     }
 
     private void SetControls()
@@ -209,7 +209,7 @@ public sealed partial class AssistantWindow : Window
         Composer.IsVisible = !busy && available && (chat || hasReplies || initialAttempted);
         Question.IsVisible = chat || hasReplies;
         Send.IsEnabled = !busy && available;
-        Send.Content = hasReplies ? "发送追问" : chat ? "发送" : "重试";
+        Send.Content = hasReplies ? Ui.Text("发送追问") : chat ? Ui.Text("发送") : Ui.Text("重试");
         CancelRequest.IsVisible = RequestProgress.IsVisible = busy;
     }
 
@@ -249,8 +249,8 @@ public sealed partial class AssistantWindow : Window
         request = job;
         initialAttempted = true;
         SetControls();
-        Status.Text = sent.Task == AssistantTask.Chat || sent.Turns.Count > 0 ? "正在等待 DeepSeek 回复…" :
-            sent.Task == AssistantTask.OcrReview ? "DeepSeek 正在核对选区和 OCR 结果…" : "DeepSeek 正在生成译文候选…";
+        Status.Text = sent.Task == AssistantTask.Chat || sent.Turns.Count > 0 ? Ui.Text("正在等待 DeepSeek 回复…") :
+            sent.Task == AssistantTask.OcrReview ? Ui.Text("DeepSeek 正在核对选区和 OCR 结果…") : Ui.Text("DeepSeek 正在生成译文候选…");
         try
         {
             AssistantImage[] images = sent.Task == AssistantTask.OcrReview ? await capture(sent, job.Token) : [];
@@ -266,7 +266,7 @@ public sealed partial class AssistantWindow : Window
         catch (OperationCanceledException) when (job.IsCancellationRequested)
         {
             if (!closed)
-                Status.Text = "请求已停止。";
+                Status.Text = Ui.Text("请求已停止。");
         }
         catch (Exception error) when (error is InvalidOperationException or IOException or ArgumentException)
         {

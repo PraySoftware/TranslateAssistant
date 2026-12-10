@@ -19,25 +19,25 @@ public sealed partial class MainWindow
         ShowAssistantWindow(window);
         if (entry is not null)
         {
-            string references = string.Join("\n", ChosenAssistantContext(owner).Select(line => $"第 {line.Page} 页 · {line.Text}"));
+            string references = string.Join("\n", ChosenAssistantContext(owner).Select(line => Ui.Format($"第 {line.Page} 页 · {line.Text}")));
             var comparison = ComparisonFor(entry);
             string source = owner.GetSentenceEdit(entry)?.OriginalText ?? entry.Text;
-            window.AttachContextText($"第 {entry.Page + 1} 页 · 句子",
+            window.AttachContextText(Ui.Format($"第 {entry.Page + 1} 页 · 句子"),
                 $"原文：{source}\nPaddleOCR：{comparison.PaddleText}\nSurya：{comparison.SuryaText}" +
                 (references.Length > 0 ? $"\n参考句：\n{references}" : ""));
-            _ = window.AttachPageRegionsAsync("句子选区", EntryImageLocations(owner, entry));
+            _ = window.AttachPageRegionsAsync(Ui.Text("句子选区"), EntryImageLocations(owner, entry));
         }
         else if (page is { } index)
-            _ = window.AttachPageRegionsAsync($"第 {index + 1} 页", [new SentenceLocation(index, [PageQuad.FromRect(PageRect.FullPage)])]);
+            _ = window.AttachPageRegionsAsync(Ui.Format($"第 {index + 1} 页"), [new SentenceLocation(index, [PageQuad.FromRect(PageRect.FullPage)])]);
 
         void ApplyProposals(AgentProjectSnapshot baseline, IReadOnlyList<AgentProjectEdit> selected)
         {
             if (busyWithFile || closing || !ReferenceEquals(session, owner))
-                throw new InvalidOperationException("工程正在处理，稍后可重新应用所选修改。");
+                throw new InvalidOperationException(Ui.Text("工程正在处理，稍后可重新应用所选修改。"));
             if (selected.Any(edit => HasPendingSentenceDraft(edit.Id)))
-                throw new InvalidOperationException("请先确认这些条目中编辑过的原文或译文。");
+                throw new InvalidOperationException(Ui.Text("请先确认这些条目中编辑过的原文或译文。"));
             owner.ApplyAgentEdits(baseline, selected);
-            PublishSentenceLayoutChange($"已应用 {selected.Count} 项 AI 修改");
+            PublishSentenceLayoutChange(Ui.Format($"已应用 {selected.Count} 项 AI 修改"));
         }
     }
 }

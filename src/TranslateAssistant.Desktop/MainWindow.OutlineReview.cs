@@ -13,9 +13,9 @@ namespace TranslateAssistant.Desktop;
 public sealed partial class MainWindow
 {
     private const string ReviewTag = "待复查";
-    private static readonly OutlineFilter PageOutlineFilter = new(OutlineScope.Page, "本页");
-    private static readonly OutlineFilter TaggedOutlineFilter = new(OutlineScope.Tagged, "有标签");
-    private static readonly OutlineFilter DeletedOutlineFilter = new(OutlineScope.Deleted, "已删除");
+    private static readonly OutlineFilter PageOutlineFilter = new(OutlineScope.Page, Ui.Text("本页"));
+    private static readonly OutlineFilter TaggedOutlineFilter = new(OutlineScope.Tagged, Ui.Text("有标签"));
+    private static readonly OutlineFilter DeletedOutlineFilter = new(OutlineScope.Deleted, Ui.Text("已删除"));
     private OutlineFilter outlineFilter = PageOutlineFilter;
     private OutlineFilter[] outlineFilters = [];
     private readonly HashSet<string> savedOutlineEntries = new(StringComparer.Ordinal);
@@ -34,7 +34,7 @@ public sealed partial class MainWindow
             tags.Add(selectedTag);
         OutlineFilter[] filters = [PageOutlineFilter, TaggedOutlineFilter,
             .. tags.OrderBy(tag => tag == ReviewTag ? 0 : 1).ThenBy(tag => tag, StringComparer.CurrentCulture)
-                .Select(tag => new OutlineFilter(OutlineScope.Tag, tag, tag)),
+                .Select(tag => new OutlineFilter(OutlineScope.Tag, DisplayTag(tag), tag)),
             DeletedOutlineFilter];
         updatingOutlineFilters = true;
         try
@@ -104,9 +104,9 @@ public sealed partial class MainWindow
         var description = new StackPanel
         {
             Spacing = 3, Margin = new Thickness(9, 6, 3, 6),
-            Children = { text, new TextBlock { Text = $"第 {entry.Page + 1} 页", Classes = { "outlineMeta" } } }
+            Children = { text, new TextBlock { Text = Ui.Format($"第 {entry.Page + 1} 页"), Classes = { "outlineMeta" } } }
         };
-        var restore = ReviewButton("恢复");
+        var restore = ReviewButton(Ui.Text("恢复"));
         restore.Click += (_, _) => SetOutlineDeletion(owner, entry, deleted: false);
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { description, restore } };
         Grid.SetColumn(restore, 1);
@@ -123,7 +123,7 @@ public sealed partial class MainWindow
             {
                 new TextBlock { Text = edit?.OriginalText ?? entry.Text, Classes = { "outlineSummary" },
                     TextWrapping = TextWrapping.Wrap, MaxLines = 3, TextTrimming = TextTrimming.CharacterEllipsis },
-                new TextBlock { Text = $"定位到第 {entry.Page + 1} 页 · 之前标记的位置", Classes = { "outlineMeta" } }
+                new TextBlock { Text = Ui.Format($"定位到第 {entry.Page + 1} 页 · 之前标记的位置"), Classes = { "outlineMeta" } }
             }
         };
         var locate = new Button
@@ -131,7 +131,7 @@ public sealed partial class MainWindow
             Content = title, Classes = { "quiet", "outlineLocate" }, Padding = new Thickness(9, 6),
             HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch
         };
-        AutomationProperties.SetName(locate, $"定位到第 {entry.Page + 1} 页的已标记位置");
+        AutomationProperties.SetName(locate, Ui.Format($"定位到第 {entry.Page + 1} 页的已标记位置"));
         locate.Click += async (_, _) =>
         {
             if (CurrentPage != entry.Page)
@@ -162,12 +162,12 @@ public sealed partial class MainWindow
         IReadOnlyList<string> tags = edit?.Tags ?? [];
         var input = tagInput = new TextBox
         {
-            Classes = { "outlineInput" }, Watermark = "新标签", MaxLength = 32, MinHeight = 28,
+            Classes = { "outlineInput" }, Watermark = Ui.Text("新标签"), MaxLength = 32, MinHeight = 28,
             Padding = new Thickness(7, 4), FontSize = 12
         };
-        AutomationProperties.SetName(input, "新标签");
+        AutomationProperties.SetName(input, Ui.Text("新标签"));
         input.LostFocus += (_, _) => RefreshAfterEditorLosesFocus();
-        var add = ReviewButton("添加");
+        var add = ReviewButton(Ui.Text("添加"));
         add.IsEnabled = false;
         input.TextChanged += (_, _) => add.IsEnabled = !string.IsNullOrWhiteSpace(input.Text);
         add.Click += (_, _) => AddTag();
@@ -182,9 +182,9 @@ public sealed partial class MainWindow
         Grid.SetColumn(add, 1);
 
         bool needsReview = tags.Contains(ReviewTag, StringComparer.OrdinalIgnoreCase);
-        var quickTag = ReviewButton(needsReview ? "取消待复查" : "标为待复查");
+        var quickTag = ReviewButton(needsReview ? Ui.Text("取消待复查") : Ui.Text("标为待复查"));
         quickTag.Click += (_, _) => ToggleReviewTag(owner, entry);
-        var delete = ReviewButton("删除条目");
+        var delete = ReviewButton(Ui.Text("删除条目"));
         delete.Foreground = OutlineDifference;
         delete.Click += (_, _) => SetOutlineDeletion(owner, entry, deleted: true);
         var actions = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { quickTag, delete } };
@@ -232,16 +232,19 @@ public sealed partial class MainWindow
         var chips = new WrapPanel();
         foreach (string tag in tags)
         {
-            var remove = ReviewButton($"{tag} ×");
+            string label = DisplayTag(tag);
+            var remove = ReviewButton($"{label} ×");
             remove.MaxWidth = 240;
             remove.Margin = new Thickness(0, 0, 4, 4);
-            AutomationProperties.SetName(remove, $"移除标签 {tag}");
-            ToolTip.SetTip(remove, $"移除标签 {tag}");
+            AutomationProperties.SetName(remove, Ui.Format($"移除标签 {label}"));
+            ToolTip.SetTip(remove, Ui.Format($"移除标签 {label}"));
             remove.Click += (_, _) => change(tags.Where(label => label != tag).ToArray());
             chips.Children.Add(remove);
         }
         return chips;
     }
+
+    private static string DisplayTag(string tag) => tag == ReviewTag ? Ui.Text(ReviewTag) : tag;
 
     private void SetOutlineDeletion(DocumentSession owner, SentenceOutlineEntry entry, bool deleted)
     {
@@ -251,7 +254,7 @@ public sealed partial class MainWindow
         outlineDirty = true;
         InvalidatePageNavigator();
         ClearSelection();
-        StatusText.Text = deleted ? "条目已删除，可从「已删除」恢复" : "条目已恢复";
+        StatusText.Text = deleted ? Ui.Text("条目已删除，可从「已删除」恢复") : Ui.Text("条目已恢复");
         SetControls();
         RefreshSentenceOutline();
     }

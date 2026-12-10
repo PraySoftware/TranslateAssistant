@@ -4,10 +4,11 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>0.6.2</Version>
+    <Version>0.6.3</Version>
     <ApplicationIcon>Assets/AppIcon.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <Using Include="TranslateAssistant.Desktop.Localization" />
     <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
     <ProjectReference Include="../TranslateAssistant.Core/TranslateAssistant.Core.csproj" />
@@ -15,7 +16,9 @@
     <AvaloniaResource Include="Assets/Fonts/*.ttf;Assets/Fonts/*.otf" />
     <AvaloniaResource Include="Assets/AppIcon.png" />
     <AvaloniaResource Include="Assets/Manual/*" />
+    <AvaloniaResource Include="Assets/Localization/*.json" />
     <Content Include="Assets/Fonts/OFL.txt" Link="licenses/Noto-Sans-OFL.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets/Fonts/OFL-KR.txt" Link="licenses/Noto-Sans-KR-OFL.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../docs/dictionary-data.md" Link="notices/dictionary-data.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../docs/EDRDG/JMdict-EDRDG-*.txt" Link="notices/EDRDG/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../ocr/worker.py" Link="ocr/worker.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('../../ocr/worker.py')" />

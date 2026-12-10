@@ -29,11 +29,11 @@ public sealed partial class MainWindow
             TextWrapping = TextWrapping.Wrap,
             Height = 136,
             VerticalContentAlignment = VerticalAlignment.Top,
-            Watermark = "输入批注内容"
+            Watermark = Ui.Text("输入批注内容")
         };
-        var cancel = new Button { Content = "取消" };
-        var save = new Button { Content = "完成", Classes = { "primary" } };
-        Window dialog = MakeDialog(existing is null ? "添加文本批注" : "编辑文本批注", input, cancel, save);
+        var cancel = new Button { Content = Ui.Text("取消") };
+        var save = new Button { Content = Ui.Text("完成"), Classes = { "primary" } };
+        Window dialog = MakeDialog(existing is null ? Ui.Text("添加文本批注") : Ui.Text("编辑文本批注"), input, cancel, save);
         cancel.Click += (_, _) => dialog.Close();
         save.Click += (_, _) => dialog.Close(input.Text?.Trim());
         dialog.Opened += (_, _) => input.Focus();
@@ -84,20 +84,20 @@ public sealed partial class MainWindow
         AnnotationCount.Text = count > 0 ? count.ToString() : null;
         if (count == 0)
         {
-            AnnotationList.Children.Add(new TextBlock { Text = "本页暂无批注", Foreground = MutedText, Margin = new Thickness(0, 5) });
+            AnnotationList.Children.Add(new TextBlock { Text = Ui.Text("本页暂无批注"), Foreground = MutedText, Margin = new Thickness(0, 5) });
             return;
         }
 
         foreach (TextAnnotation text in annotations.Text)
         {
-            var edit = new Button { Content = "编辑", Classes = { "quiet" }, Padding = new Thickness(6, 4) };
+            var edit = new Button { Content = Ui.Text("编辑"), Classes = { "quiet" }, Padding = new Thickness(6, 4) };
             edit.Click += async (_, _) => await EditText(text.Anchor, text);
             AddRow(text.Text, text.Id, text.Anchor, edit);
         }
         for (int index = 0; index < annotations.Ink.Length; index++)
         {
             InkAnnotation ink = annotations.Ink[index];
-            AddRow($"笔迹 {index + 1}", ink.Id, ink.Points[0], null);
+            AddRow(Ui.Format($"笔迹 {index + 1}"), ink.Id, ink.Points[0], null);
         }
     }
 
@@ -114,8 +114,8 @@ public sealed partial class MainWindow
             HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch
         };
         locate.Click += (_, _) => RevealPagePoint(location);
-        ToolTip.SetTip(locate, $"在页面中定位\n{label}");
-        var remove = new Button { Content = "删除", Classes = { "quiet" }, Padding = new Thickness(6, 4) };
+        ToolTip.SetTip(locate, Ui.Format($"在页面中定位\n{label}"));
+        var remove = new Button { Content = Ui.Text("删除"), Classes = { "quiet" }, Padding = new Thickness(6, 4) };
         remove.Click += (_, _) => RemoveAnnotation(id);
         var icon = new PathIcon { Data = this.FindResource(edit is null ? "PenIcon" : "TextIcon") as Geometry,
             Foreground = AnnotationIconForeground, Width = 13, Height = 13, HorizontalAlignment = HorizontalAlignment.Center,
@@ -149,11 +149,11 @@ public sealed partial class MainWindow
     {
         if (session?.IsDirty != true)
             return true;
-        var cancel = new Button { Content = "取消" };
-        var discard = new Button { Content = "放弃更改" };
-        var save = new Button { Content = "保存工程", Classes = { "primary" } };
-        var explanation = new TextBlock { Text = "当前工程有未保存的更改。", TextWrapping = TextWrapping.Wrap };
-        Window dialog = MakeDialog("保存更改", explanation, cancel, discard, save);
+        var cancel = new Button { Content = Ui.Text("取消") };
+        var discard = new Button { Content = Ui.Text("放弃更改") };
+        var save = new Button { Content = Ui.Text("保存工程"), Classes = { "primary" } };
+        var explanation = new TextBlock { Text = Ui.Text("当前工程有未保存的更改。"), TextWrapping = TextWrapping.Wrap };
+        Window dialog = MakeDialog(Ui.Text("保存更改"), explanation, cancel, discard, save);
         cancel.Click += (_, _) => dialog.Close(LeaveChoice.Cancel);
         discard.Click += (_, _) => dialog.Close(LeaveChoice.Discard);
         save.Click += (_, _) => dialog.Close(LeaveChoice.Save);

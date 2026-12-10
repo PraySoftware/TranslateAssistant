@@ -147,9 +147,9 @@ internal static class BlenderShortcutBar
 
         string tag = kind switch
         {
-            BlenderHintKind.MouseLeft => "左键",
-            BlenderHintKind.MouseRight => "右键",
-            _ => "滚轮"
+            BlenderHintKind.MouseLeft => Ui.Text("左键"),
+            BlenderHintKind.MouseRight => Ui.Text("右键"),
+            _ => Ui.Text("滚轮")
         };
         var badge = new Border
         {

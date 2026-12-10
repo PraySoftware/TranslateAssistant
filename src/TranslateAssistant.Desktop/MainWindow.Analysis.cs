@@ -56,7 +56,7 @@ public sealed partial class MainWindow
         entry ??= SelectedEntry();
         if (entry is null)
         {
-            StatusText.Text = "请先选中要分析的句子。";
+            StatusText.Text = Ui.Text("请先选中要分析的句子。");
             return;
         }
 
@@ -67,13 +67,13 @@ public sealed partial class MainWindow
         }
         catch (Exception error)
         {
-            StatusText.Text = "无法读取当前工程：" + error.Message;
+            StatusText.Text = Ui.Text("无法读取当前工程：") + error.Message;
             return;
         }
         AgentSentence? sentence = snapshot.Sentences.FirstOrDefault(item => item.Id == entry.Id);
         if (sentence is null)
         {
-            StatusText.Text = "这句话已经变化或被删除，请重新选择。";
+            StatusText.Text = Ui.Text("这句话已经变化或被删除，请重新选择。");
             return;
         }
 

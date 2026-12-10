@@ -13,6 +13,7 @@ public sealed class AppSettingsStore(string? path = null)
         WriteIndented = true,
         Converters = { new JsonStringEnumConverter<DictionaryLanguage>(JsonNamingPolicy.CamelCase),
             new JsonStringEnumConverter<AppAppearance>(JsonNamingPolicy.CamelCase),
+            new JsonStringEnumConverter<InterfaceLanguage>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
             new JsonStringEnumConverter<AssistantThinkingEffort>(JsonNamingPolicy.CamelCase, allowIntegerValues: false) }
     };
 
@@ -46,6 +47,8 @@ public sealed class AppSettingsStore(string? path = null)
                 DictionaryLanguage = ReadLanguage(values.GetValueOrDefault(nameof(AppSettings.DictionaryLanguage))),
                 Appearance = Enum.TryParse(ReadText(nameof(AppSettings.Appearance), ""), true, out AppAppearance appearance)
                     ? appearance : Defaults.Appearance,
+                UiLanguage = Enum.TryParse(ReadText(nameof(AppSettings.UiLanguage), ""), true, out InterfaceLanguage uiLanguage)
+                    ? uiLanguage : Defaults.UiLanguage,
                 FitPageOnOpen = Boolean(nameof(AppSettings.FitPageOnOpen), Defaults.FitPageOnOpen),
                 ShowInspectorOnOpen = Boolean(nameof(AppSettings.ShowInspectorOnOpen), Defaults.ShowInspectorOnOpen),
                 ShowOcrBounds = Boolean(nameof(AppSettings.ShowOcrBounds), false),
@@ -119,6 +122,7 @@ public sealed class AppSettingsStore(string? path = null)
         OcrDataDirectory = settings.OcrDataDirectory is { } directory && Path.IsPathFullyQualified(directory) &&
             !directory.Contains('\0') ? directory : null,
         Appearance = Enum.IsDefined(settings.Appearance) ? settings.Appearance : Defaults.Appearance,
+        UiLanguage = Enum.IsDefined(settings.UiLanguage) ? settings.UiLanguage : Defaults.UiLanguage,
         DictionaryLanguage = Enum.IsDefined(settings.DictionaryLanguage) ? settings.DictionaryLanguage : Defaults.DictionaryLanguage,
         AssistantTargetLanguage = WithDefault(settings.AssistantTargetLanguage, Defaults.AssistantTargetLanguage),
         AssistantReviewInstructions = WithDefault(settings.AssistantReviewInstructions, Defaults.AssistantReviewInstructions),

@@ -92,19 +92,19 @@ public sealed partial class MainWindow
         int ownerPage = selected?.Page ?? page;
         bool pageScope = outlineFilter.Scope == OutlineScope.Page;
         IReadOnlyList<SentenceOutlineEntry> entries = pageScope ? index?.GetPage(ownerPage) ?? [] : FilteredOutlineEntries(index);
-        OutlineTitle.Text = session is null ? "本页大纲" : pageScope ? $"第 {ownerPage + 1} 页" :
-            outlineFilter.Scope == OutlineScope.Deleted ? "已删除条目" : "全书";
-        OutlineCount.Text = session is null ? null : $"{entries.Count} 句";
+        OutlineTitle.Text = session is null ? Ui.Text("本页大纲") : pageScope ? Ui.Format($"第 {ownerPage + 1} 页") :
+            outlineFilter.Scope == OutlineScope.Deleted ? Ui.Text("已删除条目") : Ui.Text("全书");
+        OutlineCount.Text = session is null ? null : Ui.Format($"{entries.Count} 句");
         OutlineReturn.IsVisible = pageScope && ownerPage != page;
         OutlineList.Children.Clear();
         if (entries.Count == 0)
         {
             OutlineList.Children.Add(new TextBlock
             {
-                Text = session is null ? "打开 PDF 或工程后可查看句子。" :
-                    !pageScope ? (outlineFilter.Scope == OutlineScope.Deleted ? "没有已删除的条目。" : "没有符合筛选的句子。") :
+                Text = session is null ? Ui.Text("打开 PDF 或工程后可查看句子。") :
+                    !pageScope ? (outlineFilter.Scope == OutlineScope.Deleted ? Ui.Text("没有已删除的条目。") : Ui.Text("没有符合筛选的句子。")) :
                     index?.Entries.Any(entry => entry.Locations.Any(location => location.Page == ownerPage)) == true
-                        ? "本页的续句列在前页大纲。点击页面文字可查看。" : "识别本页后可查看句子。",
+                        ? Ui.Text("本页的续句列在前页大纲。点击页面文字可查看。") : Ui.Text("识别本页后可查看句子。"),
                 TextWrapping = TextWrapping.Wrap, Foreground = MutedText, Margin = new Thickness(8, 11, 8, 0)
             });
             return;
@@ -147,15 +147,15 @@ public sealed partial class MainWindow
         var description = new StackPanel { Spacing = 2, Children = { summary } };
         var metadata = new List<string>();
         if (outlineFilter.Scope != OutlineScope.Page)
-            metadata.Add($"第 {entry.Page + 1} 页");
+            metadata.Add(Ui.Format($"第 {entry.Page + 1} 页"));
         if (confirmed || different)
-            metadata.Add(confirmed ? "原文已确认" : "识别有差异");
+            metadata.Add(confirmed ? Ui.Text("原文已确认") : Ui.Text("识别有差异"));
         if (entry.Locations.Count > 1)
-            metadata.Add("跨页句子");
+            metadata.Add(Ui.Text("跨页句子"));
         if (assistantContextIds.Contains(entry.Id))
-            metadata.Add("AI 上下文");
+            metadata.Add(Ui.Text("AI 上下文"));
         if (mergeSentenceIds.Contains(entry.Id))
-            metadata.Add("已多选");
+            metadata.Add(Ui.Text("已多选"));
         if (metadata.Count != 0)
             description.Children.Add(new TextBlock { Text = string.Join(" · ", metadata), Classes = { "outlineMeta" } });
         if (!expanded && edit?.Tags is { Count: > 0 } tags)
@@ -177,8 +177,8 @@ public sealed partial class MainWindow
                 await NavigateSentence(entry, entry.Page, expand: true);
             }
         };
-        AutomationProperties.SetName(locate, string.IsNullOrEmpty(source) ? "原文已清空" : source);
-        string toggleLabel = expanded ? "收起句子" : "展开句子";
+        AutomationProperties.SetName(locate, string.IsNullOrEmpty(source) ? Ui.Text("原文已清空") : source);
+        string toggleLabel = expanded ? Ui.Text("收起句子") : Ui.Text("展开句子");
         var toggle = new Button
         {
             Classes = { "quiet", "outlineToggle" }, VerticalAlignment = VerticalAlignment.Top,
@@ -219,14 +219,14 @@ public sealed partial class MainWindow
         string confirmedOriginal = edit?.OriginalText ?? entry.Text;
         string confirmedTranslation = edit?.Translation ?? string.Empty;
         bool originalConfirmed = edit?.OriginalConfirmed == true;
-        var original = MakeEditor(draft?.Original ?? confirmedOriginal, "输入校订后的原文");
-        var translation = MakeEditor(draft?.Translation ?? confirmedTranslation, "输入翻译文本");
+        var original = MakeEditor(draft?.Original ?? confirmedOriginal, Ui.Text("输入校订后的原文"));
+        var translation = MakeEditor(draft?.Translation ?? confirmedTranslation, Ui.Text("输入翻译文本"));
         sentenceInput = original;
         translationInput = translation;
-        var confirmOriginal = sentenceConfirmButton = MakeConfirmation("确认原文");
-        var confirmTranslation = translationConfirmButton = MakeConfirmation("确认译文");
-        var copy = new Button { Content = "复制", Classes = { "quiet" }, FontSize = 11, Padding = new Thickness(6, 4) };
-        ToolTip.SetTip(copy, "复制原文");
+        var confirmOriginal = sentenceConfirmButton = MakeConfirmation(Ui.Text("确认原文"));
+        var confirmTranslation = translationConfirmButton = MakeConfirmation(Ui.Text("确认译文"));
+        var copy = new Button { Content = Ui.Text("复制"), Classes = { "quiet" }, FontSize = 11, Padding = new Thickness(6, 4) };
+        ToolTip.SetTip(copy, Ui.Text("复制原文"));
         copy.Click += async (_, _) => await CopyText(original.Text);
         var editor = new StackPanel { Spacing = 10 };
         if (entry.Locations.Count > 1)
@@ -234,7 +234,7 @@ public sealed partial class MainWindow
             var locations = new WrapPanel();
             foreach (SentenceLocation location in entry.Locations)
             {
-                var link = new Button { Content = $"定位到第 {location.Page + 1} 页", Classes = { "secondary" }, FontSize = 11,
+                var link = new Button { Content = Ui.Format($"定位到第 {location.Page + 1} 页"), Classes = { "secondary" }, FontSize = 11,
                     Padding = new Thickness(7, 4), Margin = new Thickness(0, 0, 4, 0) };
                 link.Click += async (_, _) => await NavigateSentence(entry, location.Page, expand: true);
                 locations.Children.Add(link);
@@ -244,7 +244,7 @@ public sealed partial class MainWindow
         bool compared = comparison.Agreement != OcrAgreement.Unchecked;
         bool showPaddle = settings.KoreanOcr || compared || !string.IsNullOrWhiteSpace(comparison.PaddleText);
         bool showSurya = settings.KoreanOcr || compared || (comparison.ShowUncomparedSurya && !string.IsNullOrWhiteSpace(comparison.SuryaText));
-        string missing = compared ? "该条目未匹配到文字" : "尚无比对结果";
+        string missing = compared ? Ui.Text("该条目未匹配到文字") : Ui.Text("尚无比对结果");
         if (showPaddle || showSurya)
         {
             (IReadOnlyList<OcrTextDifference> Paddle, IReadOnlyList<OcrTextDifference> Surya) characters =
@@ -265,17 +265,17 @@ public sealed partial class MainWindow
                 Spacing = 4,
                 Children =
                 {
-                    new TextBlock { Text = "点击结果填入原文", Classes = { "outlineMeta" } },
+                    new TextBlock { Text = Ui.Text("点击结果填入原文"), Classes = { "outlineMeta" } },
                     new Border { Classes = { "outlineReadings" }, Child = readings }
                 }
             };
             if (paddleSpacing || suryaSpacing)
-                comparisonPanel.Children.Add(new TextBlock { Text = "· 表示有差异的空格", Classes = { "outlineMeta" } });
+                comparisonPanel.Children.Add(new TextBlock { Text = Ui.Text("· 表示有差异的空格"), Classes = { "outlineMeta" } });
             editor.Children.Add(comparisonPanel);
         }
-        editor.Children.Add(EditorField("原文", original,
+        editor.Children.Add(EditorField(Ui.Text("原文"), original,
             MakeAssistantAction(owner, entry, comparison, original, translation, AssistantTask.OcrReview), copy, confirmOriginal));
-        editor.Children.Add(EditorField("译文", translation,
+        editor.Children.Add(EditorField(Ui.Text("译文"), translation,
             MakeAssistantAction(owner, entry, comparison, original, translation, AssistantTask.Translation), confirmTranslation));
         editor.Children.Add(MakeOutlineReviewActions(owner, entry, edit));
 
@@ -292,7 +292,7 @@ public sealed partial class MainWindow
             App.Log.Write("校对", "确认原文", "完成", $"工程 {owner.DiagnosticId} · 第 {entry.Page + 1} 页");
             InvalidatePageNavigator();
             originalConfirmed = true;
-            StatusText.Text = "原文已确认";
+            StatusText.Text = Ui.Text("原文已确认");
             UpdateDraft();
             SetControls();
             RefreshSentenceOutline(entry.Id);
@@ -305,7 +305,7 @@ public sealed partial class MainWindow
             owner.ConfirmSentenceTranslation(entry, confirmedTranslation);
             App.Log.Write("校对", "确认译文", "完成", $"工程 {owner.DiagnosticId} · 第 {entry.Page + 1} 页");
             InvalidatePageNavigator();
-            StatusText.Text = "译文已确认";
+            StatusText.Text = Ui.Text("译文已确认");
             UpdateDraft();
             SetControls();
         };
@@ -319,7 +319,7 @@ public sealed partial class MainWindow
             original.Text = text;
             original.Focus();
             original.CaretIndex = text.Length;
-            StatusText.Text = $"已填入 {engine} 结果";
+            StatusText.Text = Ui.Format($"已填入 {engine} 结果");
         }
 
         void UpdateDraft()
@@ -383,7 +383,7 @@ public sealed partial class MainWindow
         var entry = CurrentOutline()?.GetPage(page).FirstOrDefault(item => item.SelectionId == selection);
         if (entry is null)
         {
-            string detail = $"第 {page + 1} 页 · 已应用识别结果，但大纲没有显示选区 {selection:N}";
+            string detail = Ui.Format($"第 {page + 1} 页 · 已应用识别结果，但大纲没有显示选区 {selection:N}");
             ocrDiagnostics.Write("框选 OCR", detail);
             App.Log.Write("OCR", "定位框选条目", "大纲缺少条目", $"工程 {session?.DiagnosticId} · {detail}", LogLevel.Warning);
             return;
@@ -439,7 +439,7 @@ public sealed partial class MainWindow
             Content = row, IsEnabled = hasReading, Classes = { "quiet", "outlineReading" },
             HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch
         };
-        string label = $"将 {engine} 结果填入原文";
+        string label = Ui.Format($"将 {engine} 结果填入原文");
         AutomationProperties.SetName(button, label);
         ToolTip.SetTip(button, label);
         button.Click += (_, _) => fillOriginal(engine, reading);
@@ -456,7 +456,7 @@ public sealed partial class MainWindow
             else if (text == comparison.SuryaText)
                 differences = comparison.SuryaDifferences;
         }
-        WriteDifferences(block, text.Length == 0 ? "原文已清空" : text, differences);
+        WriteDifferences(block, text.Length == 0 ? Ui.Text("原文已清空") : text, differences);
     }
 
     private static bool WriteDifferences(TextBlock block, string text, IReadOnlyList<OcrTextDifference> differences,

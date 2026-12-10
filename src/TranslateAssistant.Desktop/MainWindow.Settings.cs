@@ -37,7 +37,7 @@ public sealed partial class MainWindow
         int? projectDpi = document?.ProjectPath is not null ? document.State.Dpi : null;
         string paddleDevice = $"PaddleOCR {DeviceLabel(worker.Device)}";
         var dialog = new SettingsWindow(settings, projectDpi,
-            $"当前设备 · {paddleDevice} · Surya {DeviceLabel(suryaWorker.Device)}", deepSeekKey, credentialError);
+            Ui.Format($"当前设备 · {paddleDevice} · Surya {DeviceLabel(suryaWorker.Device)}"), deepSeekKey, credentialError);
         if (focusShortcuts)
             dialog.Opened += (_, _) => dialog.FocusShortcutSettings();
         if (await dialog.ShowDialog<SettingsResult?>(this) is not { } result)
@@ -50,6 +50,7 @@ public sealed partial class MainWindow
         {
             bool needsRestart = result.Defaults.UseGpuAcceleration != settings.UseGpuAcceleration ||
                 result.Defaults.OcrDataDirectory != settings.OcrDataDirectory;
+            bool languageChanged = result.Defaults.UiLanguage != settings.UiLanguage;
             if (result.DeepSeekKey != deepSeekKey)
             {
                 await Task.Run(() => credentialStore.Save(result.DeepSeekKey));
@@ -71,13 +72,15 @@ public sealed partial class MainWindow
                 ProjectState view = document.State;
                 document.SetView(view.CurrentPage, view.Zoom, view.FitToWindow, dpi);
             }
-            trace.Complete($"需要重启 {needsRestart}");
-            StatusText.Text = needsRestart ? "设置已保存，设备和存储位置将在重启后应用" : "设置已保存";
+            trace.Complete($"需要重启 {needsRestart || languageChanged}");
+            StatusText.Text = languageChanged
+                ? Ui.Text("设置已保存。重启应用以切换界面语言。")
+                : needsRestart ? Ui.Text("设置已保存，设备和存储位置将在重启后应用") : Ui.Text("设置已保存");
         }
         catch (Exception error)
         {
             trace.Fail(error);
-            StatusText.Text = $"设置保存失败。{error.Message}";
+            StatusText.Text = Ui.Format($"设置保存失败。{error.Message}");
         }
         finally
         {
@@ -112,7 +115,7 @@ public sealed partial class MainWindow
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            StatusText.Text = $"无法保存外观。{error.Message}";
+            StatusText.Text = Ui.Format($"无法保存外观。{error.Message}");
         }
         finally
         {

@@ -17,30 +17,30 @@ public sealed partial class MainWindow
         catch (Exception error)
         {
             App.Log.Write("Git", "导入工程", "失败", level: LogLevel.Error, error: error);
-            StatusText.Text = $"Git 导入失败。{error.Message}";
+            StatusText.Text = Ui.Format($"Git 导入失败。{error.Message}");
         }
     }
 
     private async Task ImportGitProject()
     {
-        var remote = new TextBox { Watermark = "HTTPS、SSH 或本机仓库路径", MaxLength = 2048 };
+        var remote = new TextBox { Watermark = Ui.Text("HTTPS、SSH 或本机仓库路径"), MaxLength = 2048 };
         var branch = new TextBox { Text = "translateassistant", MaxLength = 150 };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
         var source = new SelectableTextBlock { TextWrapping = TextWrapping.Wrap };
-        var fetch = new Button { Content = "读取工程", Classes = { "primary" } };
-        var localPdf = new Button { Content = "选择本机 PDF…", IsVisible = false };
-        var download = new Button { Content = "下载 PDF 并导入…", IsVisible = false, Classes = { "primary" } };
-        var cancel = new Button { Content = "取消" };
+        var fetch = new Button { Content = Ui.Text("读取工程"), Classes = { "primary" } };
+        var localPdf = new Button { Content = Ui.Text("选择本机 PDF…"), IsVisible = false };
+        var download = new Button { Content = Ui.Text("下载 PDF 并导入…"), IsVisible = false, Classes = { "primary" } };
+        var cancel = new Button { Content = Ui.Text("取消") };
         var form = new StackPanel
         {
             Spacing = 8, Children =
             {
-                new TextBlock { Text = "Git 仓库" }, remote, new TextBlock { Text = "分支" }, branch,
+                new TextBlock { Text = Ui.Text("Git 仓库") }, remote, new TextBlock { Text = Ui.Text("分支") }, branch,
                 status, new ScrollViewer { Content = source, MaxHeight = 90, HorizontalScrollBarVisibility =
                     Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled }
             }
         };
-        var dialog = MakeDialog("从 Git 导入工程", form, cancel, fetch, localPdf, download);
+        var dialog = MakeDialog(Ui.Text("从 Git 导入工程"), form, cancel, fetch, localPdf, download);
         dialog.Width = 540;
         using var lifetime = new CancellationTokenSource();
         dialog.Closed += (_, _) => lifetime.Cancel();
@@ -66,7 +66,7 @@ public sealed partial class MainWindow
             busy = true;
             ResetProject();
             remote.IsEnabled = branch.IsEnabled = false;
-            status.Text = "正在获取工程分支…";
+            status.Text = Ui.Text("正在获取工程分支…");
             using var trace = App.Log.Begin("Git", "读取导入清单");
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
             timeout.CancelAfter(TimeSpan.FromMinutes(3));
@@ -80,8 +80,8 @@ public sealed partial class MainWindow
                 }
                 project = fetched;
                 trace.Complete($"{project.PageCount} 页 · 附有 PDF 链接 {project.PdfUrl is not null}");
-                status.Text = $"{project.PageCount} 页 · 请选择 PDF 来源";
-                source.Text = project.PdfUrl ?? "该分支未附加 PDF 链接，请选择本机原始 PDF。";
+                status.Text = Ui.Format($"{project.PageCount} 页 · 请选择 PDF 来源");
+                source.Text = project.PdfUrl ?? Ui.Text("该分支未附加 PDF 链接，请选择本机原始 PDF。");
                 localPdf.IsVisible = true;
                 download.IsVisible = project.PdfUrl is not null;
             }
@@ -90,7 +90,7 @@ public sealed partial class MainWindow
                 if (!lifetime.IsCancellationRequested)
                 {
                     trace.Fail(error);
-                    status.Text = error is OperationCanceledException ? "读取 Git 工程超时。" : error.Message;
+                    status.Text = error is OperationCanceledException ? Ui.Text("读取 Git 工程超时。") : error.Message;
                 }
             }
             finally
@@ -113,7 +113,7 @@ public sealed partial class MainWindow
             {
                 var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
                 {
-                    Title = "选择工程使用的原始 PDF", AllowMultiple = false, FileTypeFilter = [PdfFileType]
+                    Title = Ui.Text("选择工程使用的原始 PDF"), AllowMultiple = false, FileTypeFilter = [PdfFileType]
                 });
                 if (files.Count == 0)
                     return;
@@ -123,25 +123,25 @@ public sealed partial class MainWindow
             {
                 using IStorageFile? file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
                 {
-                    Title = "保存导入的工程", SuggestedFileName = Path.GetFileNameWithoutExtension(input?.Name ?? project.SuggestedName),
+                    Title = Ui.Text("保存导入的工程"), SuggestedFileName = Path.GetFileNameWithoutExtension(input?.Name ?? project.SuggestedName),
                     DefaultExtension = "taproj", FileTypeChoices = [ProjectFileType], ShowOverwritePrompt = true
                 });
                 if (file is null)
                     return;
-                string path = file.TryGetLocalPath() ?? throw new IOException("请选择本机磁盘上的工程保存位置。");
+                string path = file.TryGetLocalPath() ?? throw new IOException(Ui.Text("请选择本机磁盘上的工程保存位置。"));
                 if (Directory.Exists(path + ".git"))
-                    throw new IOException("此路径已有本地 Git 历史。请选择新的工程文件名。");
+                    throw new IOException(Ui.Text("此路径已有本地 Git 历史。请选择新的工程文件名。"));
                 await OpenDocument(async () =>
                 {
                     using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(20));
-                    StatusText.Text = input is null ? "正在下载并校验 PDF…" : "正在校验本机 PDF…";
+                    StatusText.Text = input is null ? Ui.Text("正在下载并校验 PDF…") : Ui.Text("正在校验本机 PDF…");
                     await using Stream? stream = input is null ? null : await input.OpenReadAsync();
                     DocumentSession imported = stream is null
                         ? await project.DownloadAndOpenAsync(timeout.Token)
                         : await project.OpenAsync(stream, input!.Name, timeout.Token);
                     try
                     {
-                        StatusText.Text = "正在保存工程和 Git 历史…";
+                        StatusText.Text = Ui.Text("正在保存工程和 Git 历史…");
                         imported.SetView(0, 1, settings.FitPageOnOpen, settings.PageOcrDpi);
                         await imported.SaveAsync(path, timeout.Token);
                         await project.InstallHistoryAsync(imported, timeout.Token);

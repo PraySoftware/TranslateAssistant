@@ -3,12 +3,18 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using Avalonia.Styling;
+using TranslateAssistant.Core.Diagnostics;
 using TranslateAssistant.Core.Settings;
 
 namespace TranslateAssistant.Desktop;
 
 public sealed partial class App : Application
 {
+    internal static ApplicationLog Log { get; } = new(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify)
+            is { } data && Path.IsPathFullyQualified(data) ? data : Path.GetTempPath(),
+        "TranslateAssistant", "logs"));
+
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
     internal static void SetAppearance(AppAppearance appearance)

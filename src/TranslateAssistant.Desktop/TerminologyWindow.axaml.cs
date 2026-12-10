@@ -208,6 +208,7 @@ public sealed partial class TerminologyWindow : Window
 
     private async void ScanClicked(object? sender, RoutedEventArgs e)
     {
+        using var trace = App.Log.Begin("术语", "扫描候选", $"工程 {owner.DiagnosticId} · 当前第 {CurrentPage + 1} 页");
         ScanButton.IsEnabled = false;
         StatusBarText.Text = "正在扫描当前可见范围的候选术语…";
         try
@@ -223,12 +224,14 @@ public sealed partial class TerminologyWindow : Window
             });
             RefreshList();
             onChanged?.Invoke();
+            trace.Complete($"新增或更新 {added} 条");
             StatusBarText.Text = added > 0
                 ? $"扫描完成，新增或更新 {added} 条候选术语（人工确认后生效）。"
                 : "扫描完成，当前范围没有新的高频或专名候选。";
         }
         catch (Exception error)
         {
+            trace.Fail(error);
             StatusBarText.Text = "扫描失败：" + error.Message;
         }
         finally

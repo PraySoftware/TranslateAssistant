@@ -117,18 +117,21 @@ public sealed partial class MainWindow
         DictionaryEntryScroll.Offset = default;
         SetDictionaryStatus(null);
         var preferred = SelectedDictionaryLanguage;
+        using var trace = App.Log.Begin("词典", "查询", $"工程 {session?.DiagnosticId} · 第 {CurrentPage + 1} 页 · {preferred}");
         try
         {
             string query = (await querySource(preferred, request.Token)).Trim();
             request.Token.ThrowIfCancellationRequested();
             if (query.Length == 0)
             {
+                trace.Complete("未取得文字");
                 SetDictionaryStatus("没有读到选区文字，可以手动输入单词。");
                 DictionaryQuery.Focus();
                 return;
             }
             if (query.Length > DictionaryQuery.MaxLength)
             {
+                trace.Warn("选区文字超过查词长度上限");
                 SetDictionaryStatus("选区文字太长，请缩小选区或输入要查的短语。");
                 return;
             }
@@ -138,6 +141,7 @@ public sealed partial class MainWindow
                 ? DictionaryLookup.DetectLanguages(query) : [preferred];
             if (languages.Count == 0)
             {
+                trace.Complete("未匹配词典语言");
                 SetDictionaryStatus("请输入中文、日文、韩文或英文单词。");
                 return;
             }
@@ -153,6 +157,10 @@ public sealed partial class MainWindow
             foreach (DictionaryEntry entry in entries)
                 DictionaryEntries.Children.Add(CreateDictionaryEntry(entry));
             var failed = packs.Where(pack => pack.Error is not null).ToArray();
+            if (failed.Length > 0)
+                trace.Warn($"词库准备失败 {failed.Length} 个 · 命中 {entries.Count} 条");
+            else
+                trace.Complete($"命中 {entries.Count} 条");
             string? status = failed.Length > 0
                 ? $"{string.Join("、", failed.Select(pack => DictionaryLanguageLabel(pack.Language)))}词库准备失败。点击「查找」重试。"
                 : entries.Count == 0 ? "未找到词条。可修改选中的文字或切换查词语言。" : null;
@@ -161,6 +169,7 @@ public sealed partial class MainWindow
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         catch (Exception error)
         {
+            trace.Fail(error);
             if (!request.IsCancellationRequested)
                 SetDictionaryStatus("查词失败。点击「查找」重试。", details: error.Message);
         }

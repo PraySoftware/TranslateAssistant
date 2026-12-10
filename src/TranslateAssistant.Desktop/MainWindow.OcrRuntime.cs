@@ -173,6 +173,7 @@ public sealed partial class MainWindow
         if (state.Ready)
             return;
 
+        using var trace = App.Log.Begin("OCR", "准备运行环境", state.Name);
         state.Error = null;
         state.Stage = "正在准备运行环境…";
         ShowRuntimeSetup(state, row);
@@ -197,10 +198,12 @@ public sealed partial class MainWindow
             }
             state.Device = target.Device;
             state.Ready = true;
+            trace.Complete(DeviceLabel(target.Device));
         }
         catch (OperationCanceledException) when (runtimeLifetime.IsCancellationRequested) { }
         catch (Exception error)
         {
+            trace.Fail(error);
             state.Error = error.Message;
             ocrDiagnostics.Write(state.Name, $"启动准备失败 · {error.GetType().Name}");
         }

@@ -1,3 +1,4 @@
+using TranslateAssistant.Core.Diagnostics;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
@@ -123,6 +124,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception error)
         {
+            App.Log.Write("工程", "选择文件", "失败", level: LogLevel.Error, error: error);
             StatusText.Text = $"打开失败。{error.Message}";
         }
     }
@@ -145,6 +147,7 @@ public sealed partial class MainWindow : Window
             await pending;
         if (!await ConfirmLeave())
             return;
+        using var trace = App.Log.Begin("工程", "打开文件");
         DismissDictionary();
         runningOcr?.Cancel();
         busyWithFile = true;
@@ -176,9 +179,11 @@ public sealed partial class MainWindow : Window
             StatusText.Text = next.ProjectPath is null ? "PDF 已打开" : "工程已打开";
             SetControls();
             await RenderPage(resetPage: true);
+            trace.Complete($"工程 {next.DiagnosticId} · {(next.ProjectPath is null ? "PDF" : "TAPROJ")} · {next.Document.PageCount} 页");
         }
         catch (Exception error)
         {
+            trace.Fail(error);
             StatusText.Text = $"打开失败。{error.Message}";
         }
         finally
@@ -217,6 +222,7 @@ public sealed partial class MainWindow : Window
 
     private async Task<bool> SaveProjectAsync(DocumentSession document, bool saveAs)
     {
+        using var trace = App.Log.Begin("工程", saveAs ? "另存工程" : "保存工程", $"工程 {document.DiagnosticId}");
         try
         {
             string? path = saveAs ? null : document.ProjectPath;
@@ -242,6 +248,7 @@ public sealed partial class MainWindow : Window
             });
             StatusText.Text = "正在保存工程…";
             await document.SaveAsync(path, progress: progress);
+            trace.Complete($"{document.Document.PageCount} 页 · 仍有更改 {document.IsDirty}");
             if (!ReferenceEquals(session, document))
                 return true;
             StatusText.Text = $"已保存 {Path.GetFileName(path)}";
@@ -256,6 +263,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception error)
         {
+            trace.Fail(error);
             if (ReferenceEquals(session, document))
                 StatusText.Text = $"保存失败。{error.Message}";
             return false;
@@ -386,6 +394,8 @@ public sealed partial class MainWindow : Window
         catch (Exception error) when (request.IsCancellationRequested || error is OperationCanceledException) { }
         catch (Exception error)
         {
+            App.Log.Write("阅读", "渲染页面", "失败", $"工程 {owner.DiagnosticId} · 第 {page + 1} 页",
+                LogLevel.Error, error);
             StatusText.Text = $"页面渲染失败。{error.Message}";
         }
         finally
@@ -461,6 +471,26 @@ public sealed partial class MainWindow : Window
     private void ClearOcrSelectionClicked(object? sender, RoutedEventArgs e) => ClearOcrSelection();
     private void RemoveLastOcrSelectionClicked(object? sender, RoutedEventArgs e) => RemoveLastOcrSelection();
     private void UndoRegionOcrClicked(object? sender, RoutedEventArgs e) => UndoRegionOcr();
+    private void OcrToolbarResized(object? sender, SizeChangedEventArgs e) => RefreshOcrToolbar();
+
+    private void RefreshOcrToolbar()
+    {
+        const double FullSelectionActionsWidth = 228;
+        const double FullUndoActionWidth = 122;
+        int selectedRegions = PageCanvas.OcrSelections.Count;
+        bool canRecognize = PageCanvas.Tool == PageTool.Select && selectedRegions > 0;
+        bool canUndo = selectedRegions == 0 && session?.CanUndoRegionOcr(CurrentPage) == true;
+        bool editable = session is not null && !busyWithFile && !closing && runningOcr is null;
+        double width = OcrToolbarSlot.Bounds.Width;
+
+        OcrSelectionActions.IsVisible = canRecognize && width >= FullSelectionActionsWidth;
+        CompactOcrSelection.IsVisible = canRecognize && !OcrSelectionActions.IsVisible;
+        UndoRegionOcrButton.IsVisible = canUndo && width >= FullUndoActionWidth;
+        CompactUndoRegionOcr.IsVisible = canUndo && !UndoRegionOcrButton.IsVisible;
+        OcrSelectionActions.IsEnabled = CompactOcrSelection.IsEnabled = editable;
+        UndoRegionOcrButton.IsEnabled = CompactUndoRegionOcr.IsEnabled = editable;
+        RecognizeSelectionButton.Content = selectedRegions > 1 ? $"识别 {selectedRegions} 个选区" : "识别选区";
+    }
 
     private void ClearOcrSelection()
     {
@@ -483,8 +513,9 @@ public sealed partial class MainWindow : Window
 
     private bool UndoRegionOcr()
     {
-        if (runningOcr is not null || session?.TryUndoRegionOcr(CurrentPage) != true)
+        if (runningOcr is not null || session is not { } owner || !owner.TryUndoRegionOcr(CurrentPage))
             return false;
+        App.Log.Write("OCR", "撤销框选", "完成", $"工程 {owner.DiagnosticId} · 第 {CurrentPage + 1} 页");
         ClearSelection();
         outlineDirty = true;
         InvalidatePageNavigator();
@@ -556,8 +587,10 @@ public sealed partial class MainWindow : Window
         int dpi = boxed ? settings.SelectionOcrDpi : owner.State.Dpi;
         var jobClock = Stopwatch.StartNew();
         string scope = selection is not null ? $"框选 {selection.Count} 处" : currentPageOnly ? "本页" : "整份文档";
+        using var trace = App.Log.Begin("OCR", "识别", $"工程 {owner.DiagnosticId} · {scope} · 第 {first + 1} 页起 · " +
+            $"{pages.Length} 页 · {dpi} DPI · {(compareWithSurya ? "PaddleOCR + Surya" : "PaddleOCR")}");
         ocrDiagnostics.Write("识别任务", $"{scope} · 起始页 {first + 1} · {pages.Length} 页 · {dpi} DPI · " +
-            $"{(korean ? "韩文" : "中、日、英")} · {(compareWithSurya ? "PaddleOCR + Surya" : "PaddleOCR")}");
+            $"{(korean ? "韩文" : "中、日、英")} · {(compareWithSurya ? "PaddleOCR + Surya" : "PaddleOCR")} · 追踪编号 {trace.Id}");
         if (boxed)
             backgroundBoxedOutline = null;
         OcrProgress.Maximum = pages.Length;
@@ -609,6 +642,7 @@ public sealed partial class MainWindow : Window
                     catch (Exception error) when (!job.IsCancellationRequested && error is not OperationCanceledException)
                     {
                         comparisonFailure = error.Message;
+                        trace.Note("Surya 比对失败", $"第 {page + 1} 页", LogLevel.Warning, error);
                         ocrDiagnostics.Write("Surya OCR", $"第 {page + 1} 页比对失败 · {error.GetType().Name}");
                     }
                 }
@@ -636,6 +670,7 @@ public sealed partial class MainWindow : Window
                     currentPageOnly ? "本页识别完成" :
                     !boxed ? $"整份识别完成，共 {pages.Length} 页" :
                     foundSelection ? "框选识别完成" : "选区内未识别到文字，可以重新框选";
+            FinishOcrTrace(comparisonFailure is not null, $"已处理 {OcrProgress.Value:0}/{pages.Length} 页");
         }
         catch (Exception error) when (job.IsCancellationRequested || error is OperationCanceledException)
         {
@@ -644,6 +679,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception error)
         {
+            trace.Fail(error);
             ocrDiagnostics.Write("识别任务", $"失败 · {error.GetType().Name}");
             if (ReferenceEquals(session, owner))
                 StatusText.Text = $"识别失败。{error.Message}";
@@ -710,6 +746,7 @@ public sealed partial class MainWindow : Window
                     page => RecognizePage(page, alternate: false), page => RecognizePage(page, alternate: true), job.Token,
                     (engine, error) =>
                     {
+                        trace.Note("引擎处理失败", engine.ToString(), LogLevel.Error);
                         ocrDiagnostics.Write(engine == OcrEngine.Paddle ? "PaddleOCR" : "Surya OCR", "识别中断");
                         OcrPassActivity activity = engine == OcrEngine.Paddle ? paddleActivity : suryaActivity;
                         activity.Fail(error);
@@ -740,6 +777,8 @@ public sealed partial class MainWindow : Window
                 _ when currentPageOnly => "本页双引擎比对完成",
                 _ => $"双引擎识别与比对完成，共 {pages.Length} 页"
             };
+            FinishOcrTrace(paddleFailure is not null || suryaFailure is not null,
+                $"PaddleOCR {paddlePages.Count}/{pages.Length} 页 · Surya {suryaPages.Count}/{pages.Length} 页");
 
             async Task<bool> RecognizePage(int page, bool alternate)
             {
@@ -869,8 +908,22 @@ public sealed partial class MainWindow : Window
                 RefreshOutlineDuringRecognition();
         }
 
-        void LogBoxedResult(OcrEngine engine, int lines) =>
-            ocrDiagnostics.Write("框选 OCR", $"第 {first + 1} 页 · {engine} · 已应用 {lines} 行 · 窗口{(IsActive ? "在前台" : "在后台")}");
+        void FinishOcrTrace(bool partial, string counts)
+        {
+            if (job.IsCancellationRequested || !ReferenceEquals(session, owner))
+                trace.Cancel();
+            else if (partial)
+                trace.Warn(counts);
+            else
+                trace.Complete(boxed && !foundSelection ? $"{counts} · 选区无文字" : counts);
+        }
+
+        void LogBoxedResult(OcrEngine engine, int lines)
+        {
+            string detail = $"第 {first + 1} 页 · {engine} · 已应用 {lines} 行 · 窗口{(IsActive ? "在前台" : "在后台")}";
+            ocrDiagnostics.Write("框选 OCR", detail);
+            trace.Note("应用选区结果", detail);
+        }
     }
 
     private sealed class OcrPassActivity
@@ -998,12 +1051,7 @@ public sealed partial class MainWindow : Window
         CancelOcrButton.IsVisible = hasJob;
         OcrButton.IsVisible = !hasJob;
         OcrProgress.IsVisible = hasJob;
-        int selectedRegions = PageCanvas.OcrSelections.Count;
-        OcrSelectionActions.IsVisible = PageCanvas.Tool == PageTool.Select && selectedRegions > 0;
-        OcrSelectionActions.IsEnabled = editable && !hasJob;
-        RecognizeSelectionButton.Content = selectedRegions > 1 ? $"识别 {selectedRegions} 个选区" : "识别选区";
-        UndoRegionOcrButton.IsVisible = selectedRegions == 0 && session?.CanUndoRegionOcr(page) == true;
-        UndoRegionOcrButton.IsEnabled = editable && !hasJob;
+        RefreshOcrToolbar();
         BrowseMode.IsEnabled = TextMode.IsEnabled = InkMode.IsEnabled = editable;
         DictionaryMode.IsEnabled = editable;
         AssistantContextMode.IsEnabled = AssistantContextClear.IsEnabled = editable;

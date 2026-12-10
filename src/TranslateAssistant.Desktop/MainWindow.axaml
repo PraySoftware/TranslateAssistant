@@ -285,6 +285,7 @@
             <MenuItem Name="HelpMenu" Header="帮助">
               <MenuItem Name="ManualMenu" Header="功能手册" Click="ManualClicked" />
               <MenuItem Header="快捷键" Click="ShortcutHelpClicked" />
+              <MenuItem Name="ApplicationLogMenu" Header="应用日志…" Click="ApplicationLogClicked" />
               <Separator />
               <MenuItem Name="CheckUpdateMenu" Header="检查更新…" Click="CheckUpdateClicked" />
             </MenuItem>
@@ -438,42 +439,68 @@
 
         <Border Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Name="ReaderBar" Background="{DynamicResource ReaderSurface}"
                 BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,1,0,0" Padding="10,5">
-          <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
-            <Border Background="{DynamicResource ReaderInset}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1"
-                    CornerRadius="9" Padding="3,1">
-              <StackPanel Orientation="Horizontal" Spacing="4">
-                <Button Name="PreviousButton" Classes="quiet readerNav" Click="PreviousClicked" ToolTip.Tip="上一页" AutomationProperties.Name="上一页">
-                  <PathIcon Data="{StaticResource BackIcon}" Width="15" Height="15" />
-                </Button>
-                <TextBox Name="PageNumber" Width="43" Height="31" Padding="2" TextAlignment="Center"
-                         BorderBrush="{DynamicResource ReaderInputBorder}" CornerRadius="7" KeyDown="PageNumberKeyDown" AutomationProperties.Name="页码" />
-                <TextBlock Name="PageCount" Text="/ 0" Foreground="{DynamicResource ReaderMuted}" VerticalAlignment="Center" />
-                <Button Name="NextButton" Classes="quiet readerNav" Click="NextClicked" ToolTip.Tip="下一页" AutomationProperties.Name="下一页">
-                  <PathIcon Data="{StaticResource NextIcon}" Width="15" Height="15" />
-                </Button>
-              </StackPanel>
-            </Border>
-            <Border Background="{DynamicResource ReaderInset}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1"
-                    CornerRadius="9" Padding="3,1">
-              <StackPanel Orientation="Horizontal" Spacing="3">
-                <Button Name="ZoomOutButton" Classes="quiet readerNav" Content="−" ToolTip.Tip="缩小" Click="ZoomOutClicked" />
-                <TextBlock Name="ZoomValue" Text="100%" Width="48" TextAlignment="Center" VerticalAlignment="Center" />
-                <Button Name="ZoomInButton" Classes="quiet readerNav" Content="+" ToolTip.Tip="放大" Click="ZoomInClicked" />
-                <Button Name="FitButton" Classes="quiet readerNav" ToolTip.Tip="适合窗口" AutomationProperties.Name="适合窗口" Click="FitClicked">
-                  <PathIcon Data="{StaticResource FitIcon}" Width="16" Height="16" />
-                </Button>
-              </StackPanel>
-            </Border>
-            <StackPanel Name="OcrSelectionActions" IsVisible="False" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-              <Button Name="RecognizeSelectionButton" Classes="primary" Content="识别选区" Click="RecognizeSelectionClicked" ToolTip.Tip="识别所有选区 · Enter" />
-              <Button Classes="quiet" Content="撤回一框" Click="RemoveLastOcrSelectionClicked" ToolTip.Tip="撤回最后一个选区"
-                      AutomationProperties.Name="撤回最后一个 OCR 选区" />
-              <Button Classes="quiet" Content="清除" Click="ClearOcrSelectionClicked" ToolTip.Tip="清除选区 · Esc"
-                      AutomationProperties.Name="清除 OCR 选区" />
+          <Grid Height="36">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" MinWidth="28" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+              <Border Background="{DynamicResource ReaderInset}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1"
+                      CornerRadius="9" Padding="3,1">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <Button Name="PreviousButton" Classes="quiet readerNav" Click="PreviousClicked" ToolTip.Tip="上一页" AutomationProperties.Name="上一页">
+                    <PathIcon Data="{StaticResource BackIcon}" Width="15" Height="15" />
+                  </Button>
+                  <TextBox Name="PageNumber" Width="43" Height="31" Padding="2" TextAlignment="Center"
+                           BorderBrush="{DynamicResource ReaderInputBorder}" CornerRadius="7" KeyDown="PageNumberKeyDown" AutomationProperties.Name="页码" />
+                  <TextBlock Name="PageCount" Text="/ 0" Width="44" TextTrimming="CharacterEllipsis"
+                             Foreground="{DynamicResource ReaderMuted}" VerticalAlignment="Center" />
+                  <Button Name="NextButton" Classes="quiet readerNav" Click="NextClicked" ToolTip.Tip="下一页" AutomationProperties.Name="下一页">
+                    <PathIcon Data="{StaticResource NextIcon}" Width="15" Height="15" />
+                  </Button>
+                </StackPanel>
+              </Border>
+              <Border Background="{DynamicResource ReaderInset}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1"
+                      CornerRadius="9" Padding="3,1">
+                <StackPanel Orientation="Horizontal" Spacing="3">
+                  <Button Name="ZoomOutButton" Classes="quiet readerNav" Content="−" ToolTip.Tip="缩小" Click="ZoomOutClicked" />
+                  <TextBlock Name="ZoomValue" Text="100%" Width="48" TextAlignment="Center" VerticalAlignment="Center" />
+                  <Button Name="ZoomInButton" Classes="quiet readerNav" Content="+" ToolTip.Tip="放大" Click="ZoomInClicked" />
+                  <Button Name="FitButton" Classes="quiet readerNav" ToolTip.Tip="适合窗口" AutomationProperties.Name="适合窗口" Click="FitClicked">
+                    <PathIcon Data="{StaticResource FitIcon}" Width="16" Height="16" />
+                  </Button>
+                </StackPanel>
+              </Border>
             </StackPanel>
-            <Button Name="UndoRegionOcrButton" Classes="secondary" IsVisible="False" Content="撤销框选 OCR"
-                    Click="UndoRegionOcrClicked" />
-          </StackPanel>
+            <Grid Grid.Column="2" Name="OcrToolbarSlot" SizeChanged="OcrToolbarResized" ClipToBounds="True">
+              <StackPanel Name="OcrSelectionActions" IsVisible="False" Orientation="Horizontal" Spacing="4" Margin="8,0,0,0"
+                          HorizontalAlignment="Left" VerticalAlignment="Center">
+                <Button Name="RecognizeSelectionButton" Width="100" Padding="8,7" Classes="primary" Content="识别选区"
+                        Click="RecognizeSelectionClicked" ToolTip.Tip="识别所有选区 · Enter" />
+                <Button Width="68" Padding="6,6" Classes="quiet" Content="撤回一框" Click="RemoveLastOcrSelectionClicked" ToolTip.Tip="撤回最后一个选区"
+                        AutomationProperties.Name="撤回最后一个 OCR 选区" />
+                <Button Width="44" Padding="6,6" Classes="quiet" Content="清除" Click="ClearOcrSelectionClicked" ToolTip.Tip="清除选区 · Esc"
+                        AutomationProperties.Name="清除 OCR 选区" />
+              </StackPanel>
+              <Button Name="UndoRegionOcrButton" Classes="secondary" IsVisible="False" Margin="8,0,0,0"
+                      HorizontalAlignment="Left" VerticalAlignment="Center" Content="撤销框选 OCR" Click="UndoRegionOcrClicked" />
+              <Button Name="CompactOcrSelection" Classes="quiet readerNav" Width="28" IsVisible="False"
+                      HorizontalAlignment="Left" VerticalAlignment="Center" Content="⋯" ToolTip.Tip="OCR 选区操作"
+                      AutomationProperties.Name="OCR 选区操作">
+                <Button.Flyout>
+                  <MenuFlyout Placement="TopEdgeAlignedLeft">
+                    <MenuItem Header="识别选区" Click="RecognizeSelectionClicked" />
+                    <MenuItem Header="撤回一框" Click="RemoveLastOcrSelectionClicked" />
+                    <MenuItem Header="清除" Click="ClearOcrSelectionClicked" />
+                  </MenuFlyout>
+                </Button.Flyout>
+              </Button>
+              <Button Name="CompactUndoRegionOcr" Classes="quiet readerNav" Width="28" IsVisible="False"
+                      HorizontalAlignment="Left" VerticalAlignment="Center" Content="↶" Click="UndoRegionOcrClicked"
+                      ToolTip.Tip="撤销框选 OCR" AutomationProperties.Name="撤销框选 OCR" />
+            </Grid>
+          </Grid>
         </Border>
 
       <Border Grid.Column="3" Grid.RowSpan="2" Name="Inspector" Width="356" Background="{DynamicResource ReaderSurface}"
@@ -668,6 +695,7 @@
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel Orientation="Horizontal" Spacing="4">
             <Button Name="StartupLogButton" Classes="quiet" Padding="8,5" Content="查看 OCR 日志" Click="OcrLogClicked" />
+            <Button Classes="quiet" Padding="8,5" Content="应用日志" Click="ApplicationLogClicked" />
             <Button Classes="quiet" Padding="8,5" Content="功能手册" Click="ManualClicked" />
           </StackPanel>
           <Button Grid.Column="1" Name="StartupRetry" Classes="primary" IsVisible="False" Content="重试"

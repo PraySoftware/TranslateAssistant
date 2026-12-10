@@ -1,3 +1,4 @@
+using TranslateAssistant.Core.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using TranslateAssistant.Core.Projects;
@@ -19,7 +20,10 @@ public sealed partial class MainWindow
     {
         try { deepSeekKey = credentialStore.Load(); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
-        { credentialError = error.Message; }
+        {
+            App.Log.Write("设置", "读取 AI 凭据", "失败", level: LogLevel.Error, error: error);
+            credentialError = error.Message;
+        }
     }
 
     private async void SettingsClicked(object? sender, RoutedEventArgs e) => await ShowSettings();
@@ -39,6 +43,7 @@ public sealed partial class MainWindow
         if (await dialog.ShowDialog<SettingsResult?>(this) is not { } result)
             return;
 
+        using var trace = App.Log.Begin("设置", "保存偏好");
         busyWithFile = true;
         SetControls();
         try
@@ -66,10 +71,12 @@ public sealed partial class MainWindow
                 ProjectState view = document.State;
                 document.SetView(view.CurrentPage, view.Zoom, view.FitToWindow, dpi);
             }
+            trace.Complete($"需要重启 {needsRestart}");
             StatusText.Text = needsRestart ? "设置已保存，设备和存储位置将在重启后应用" : "设置已保存";
         }
         catch (Exception error)
         {
+            trace.Fail(error);
             StatusText.Text = $"设置保存失败。{error.Message}";
         }
         finally

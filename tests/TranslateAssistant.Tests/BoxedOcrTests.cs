@@ -153,4 +153,67 @@ public sealed class BoxedOcrTests
 
     private static OcrLine Line(string text, double x, double y, double width) =>
         new(text, PageQuad.FromRect(new(x, y, width, .024)), .99, []);
+
+    [Theory]
+    [InlineData(OcrEngine.Paddle)]
+    [InlineData(OcrEngine.Surya)]
+    public async Task BroadDetectionCannotCreateAnEntryInTheGapOrOverwriteABoxWithNoResult(OcrEngine firstEngine)
+    {
+        using var files = new TestFiles();
+        using var input = File.OpenRead(files.WritePdf());
+        using var document = await DocumentSession.ImportAsync(input, "boxed-neighbors.pdf");
+        var first = Line("A", .107, .30, .020);
+        var gap = Line("X", .134, .30, .009);
+        var last = Line("B", .149, .30, .021);
+        var preserved = Line("Already reviewed.", .26, .55, .30);
+        var original = Line("A X B", .107, .30, .063) with
+        {
+            Words = [new("A", first.Region), new("X", gap.Region), new("B", last.Region)]
+        };
+        document.TryApplyOcr(0, [first, gap, last, preserved], false, default);
+        document.TryApplySurya(0, [gap, preserved], null, default);
+        PageRect[] boxes = [new(.10, .293, .030, .038), new(.146, .293, .030, .038), preserved.Region.Bounds];
+        Guid id = Guid.NewGuid();
+        OcrLine rejected = Line("This was never in a selected box.", .20, .65, .48);
+        OcrEngine secondEngine = firstEngine == OcrEngine.Paddle ? OcrEngine.Surya : OcrEngine.Paddle;
+
+        Assert.True(document.TryApplyRegionOcr(0, id, [original, rejected], firstEngine, boxes, default, comparisonPending: true));
+        Assert.True(document.TryApplyRegionOcr(0, id, [first], secondEngine, boxes, default, comparisonPending: false));
+
+        PageOcr page = document.State.Ocr[0];
+        Assert.Contains(gap, page.Automatic);
+        Assert.Contains(preserved, page.Automatic);
+        Assert.Contains(page.Surya!, line => line.Text == preserved.Text && line.Region == preserved.Region);
+        Assert.DoesNotContain(page.VisibleLines(), line => line.Text.Contains(rejected.Text, StringComparison.Ordinal));
+        SentenceOutline outline = document.CreateSentenceOutline();
+        var boxed = Assert.Single(outline.GetPage(0), entry => entry.SelectionId == id);
+        Assert.Equal("A B", boxed.Text);
+        Assert.Equal(2, boxed.Locations[0].Regions.Count);
+        Assert.All(boxed.TextRegions, item => Assert.Contains(boxes.Take(2), area => OcrSelectionScope.Contains(area, item.Region.Bounds)));
+        Assert.NotEqual(boxed, outline.Find(0, new PagePoint(.138, .312)));
+        Assert.NotEqual(OcrAgreement.Unchecked, OcrComparison.Compare(boxed, document.State.Ocr).Agreement);
+    }
+
+    [Theory]
+    [InlineData(OcrEngine.Paddle)]
+    [InlineData(OcrEngine.Surya)]
+    public async Task AllOutOfBoundsResultsLeaveTheExistingPageAndUndoHistoryAlone(OcrEngine firstEngine)
+    {
+        using var files = new TestFiles();
+        using var input = File.OpenRead(files.WritePdf());
+        using var document = await DocumentSession.ImportAsync(input, "boxed-unchanged.pdf");
+        var existing = Line("Already recognized here.", .14, .30, .35);
+        document.TryApplyOcr(0, [existing], false, default);
+        document.TryApplySurya(0, [existing], null, default);
+        PageOcr before = document.State.Ocr[0];
+        var outside = Line("Outside the box.", .21, .62, .35);
+        Guid id = Guid.NewGuid();
+        OcrEngine secondEngine = firstEngine == OcrEngine.Paddle ? OcrEngine.Surya : OcrEngine.Paddle;
+
+        Assert.True(document.TryApplyRegionOcr(0, id, [outside], firstEngine, [existing.Region.Bounds], default, comparisonPending: true));
+        Assert.True(document.TryApplyRegionOcr(0, id, [outside], secondEngine, [existing.Region.Bounds], default, comparisonPending: false));
+
+        Assert.Same(before, document.State.Ocr[0]);
+        Assert.False(document.CanUndoRegionOcr(0));
+    }
 }

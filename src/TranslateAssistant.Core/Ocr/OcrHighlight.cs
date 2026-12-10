@@ -4,6 +4,8 @@ namespace TranslateAssistant.Core.Ocr;
 
 public readonly record struct OcrHighlight(PageQuad Region, bool SingleGlyph)
 {
+    internal PageRect? SelectionBoundary { get; init; }
+
     public PageQuad FitTo(PixelRaster raster)
     {
         PageRect bounds = Region.Bounds.Intersect(PageRect.FullPage);
@@ -70,11 +72,14 @@ public readonly record struct OcrHighlight(PageQuad Region, bool SingleGlyph)
             return Region;
 
         // One pixel of padding separates the frame from the strokes at the current zoom.
-        return PageQuad.FromRect(PageRect.Between(
+        PageRect fitted = PageRect.Between(
             new PagePoint((double)Math.Max(0, selected.Min(run => run.Left) - 1) / raster.Width,
                 (double)Math.Max(0, selected.Min(run => run.Top) - 1) / raster.Height),
             new PagePoint((double)Math.Min(raster.Width, selected.Max(run => run.Right) + 1) / raster.Width,
-                (double)Math.Min(raster.Height, selected.Max(run => run.Bottom) + 1) / raster.Height)));
+                (double)Math.Min(raster.Height, selected.Max(run => run.Bottom) + 1) / raster.Height));
+        if (SelectionBoundary is { } area)
+            fitted = fitted.Intersect(area);
+        return fitted.Area > 0 ? PageQuad.FromRect(fitted) : Region;
 
         double Overlap(InkRun run) => Math.Min(right, run.Right) - Math.Max(left, run.Left);
 

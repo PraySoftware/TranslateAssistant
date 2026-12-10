@@ -68,14 +68,22 @@ public sealed record PageOcr(OcrLine[] Automatic, OcrLine[] Manual, OcrLine[]? S
     internal PageOcr WithRegionOcr(OcrLine[] lines, OcrEngine engine, IReadOnlyList<PageRect> areas, bool? comparisonPending,
         Guid? selectionId = null)
     {
-        PageOcr prior = comparisonPending == true ? this with
+        PageRect[] readAreas = [.. areas.Where(area => lines.Any(line => OcrSelectionScope.Contains(area, line.Region.Bounds)))];
+        bool replaceBoth = comparisonPending == true || selectionId.HasValue && comparisonPending == false;
+        bool replacePrimary = replaceBoth || engine == OcrEngine.Paddle;
+        bool replaceSurya = replaceBoth || engine == OcrEngine.Surya;
+        PageOcr result = this with
         {
-            Automatic = KeepOutside(Automatic, areas),
-            Manual = KeepOutside(Manual, areas),
-            Surya = Surya is null ? null : KeepOutside(Surya, areas)
-        } : this;
+            Automatic = replacePrimary ? KeepOutside(Automatic, readAreas, selectionId) : Automatic,
+            Manual = replacePrimary ? KeepOutside(Manual, readAreas, selectionId) : Manual,
+            Surya = replaceSurya && Surya is not null ? KeepOutside(Surya, readAreas, selectionId) : Surya
+        };
 
-        PageOcr result = engine == OcrEngine.Surya ? prior.WithSuryaRegions(lines, areas) : prior.WithPaddleRegions(lines, areas);
+        if (engine == OcrEngine.Surya || comparisonPending == false)
+            result = result with { Surya = result.Surya ?? [], SuryaCoverage = Cover(areas) };
+        result = engine == OcrEngine.Surya
+            ? result with { Surya = [.. result.Surya!, .. lines.Select(line => line with { Engine = OcrEngine.Surya })] }
+            : result with { Manual = [.. result.Manual, .. lines.Select(line => line with { IsManual = true })] };
         if (selectionId is { } id)
         {
             if (result.SelectionAreas?.ContainsKey(id) != true)
@@ -84,7 +92,7 @@ public sealed record PageOcr(OcrLine[] Automatic, OcrLine[] Manual, OcrLine[]? S
                 stored[id] = [.. areas];
                 result = result with { SelectionAreas = stored };
             }
-            if (engine == OcrEngine.Surya && result.ComparedSelections?.Contains(id) != true)
+            if ((comparisonPending == false || engine == OcrEngine.Surya) && result.ComparedSelections?.Contains(id) != true)
                 result = result with { ComparedSelections = [.. result.ComparedSelections ?? [], id] };
         }
         if (comparisonPending is not { } pending)
@@ -143,6 +151,13 @@ public sealed record PageOcr(OcrLine[] Automatic, OcrLine[] Manual, OcrLine[]? S
     }
 
     private PageOcr WithSuryaRegions(OcrLine[] lines, IReadOnlyList<PageRect> areas)
+        => this with
+        {
+            Surya = [.. KeepOutside(Surya ?? [], areas), .. lines.Select(line => line with { Engine = OcrEngine.Surya })],
+            SuryaCoverage = Cover(areas)
+        };
+
+    private PageRect[]? Cover(IReadOnlyList<PageRect> areas)
     {
         IReadOnlyList<PageRect>? coverage = Surya is null ? [] : SuryaCoverage;
         if (coverage is not null)
@@ -151,15 +166,12 @@ public sealed record PageOcr(OcrLine[] Automatic, OcrLine[] Manual, OcrLine[]? S
                 if (!coverage.Any(old => Covers(old, area, .99)))
                     coverage = [.. coverage.Where(old => !Covers(area, old, .99)), area];
             }
-        return this with
-        {
-            Surya = [.. KeepOutside(Surya ?? [], areas), .. lines.Select(line => line with { Engine = OcrEngine.Surya })],
-            SuryaCoverage = coverage?.ToArray()
-        };
+        return coverage?.ToArray();
     }
 
-    private static OcrLine[] KeepOutside(OcrLine[] previous, IReadOnlyList<PageRect> areas) =>
-        areas.Aggregate(previous, (lines, area) => [.. lines.SelectMany(line => OcrComparison.OutsideSelection(line, area))]);
+    private static OcrLine[] KeepOutside(OcrLine[] previous, IReadOnlyList<PageRect> areas, Guid? keepSelection = null) =>
+        areas.Aggregate(previous, (lines, area) => [.. lines.SelectMany(line =>
+            keepSelection.HasValue && line.SelectionId == keepSelection ? [line] : OcrComparison.OutsideSelection(line, area))]);
 
     private static bool Covers(OcrLine replacement, OcrLine old) => Covers(replacement.Region.Bounds, old.Region.Bounds, .72);
 

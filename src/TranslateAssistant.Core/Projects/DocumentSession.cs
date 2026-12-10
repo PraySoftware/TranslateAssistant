@@ -249,10 +249,14 @@ public sealed partial class DocumentSession : IDisposable
         {
             if (disposed || token.IsCancellationRequested)
                 return false;
-            if (areas.Count == 0 || (engine == OcrEngine.Paddle && lines.Length == 0 && comparisonPending is null))
+            if (areas.Count == 0)
                 return true;
             PageOcr? previous = State.Ocr.GetValueOrDefault(page);
-            OcrLine[] tagged = [.. lines.Select(line => line with { SelectionId = selectionId })];
+            OcrLine[] accepted = OcrSelectionScope.Constrain(lines, areas);
+            bool finishComparison = comparisonPending == false && previous?.SelectionAreas?.ContainsKey(selectionId) == true;
+            if (accepted.Length == 0 && !finishComparison)
+                return true;
+            OcrLine[] tagged = [.. accepted.Select(line => line with { SelectionId = selectionId })];
             PageOcr next = (previous ?? PageOcr.Empty).WithRegionOcr(tagged, engine, areas, comparisonPending, selectionId);
             if (!regionOcrHistory.TryGetValue(page, out var history))
                 regionOcrHistory.Add(page, history = new());

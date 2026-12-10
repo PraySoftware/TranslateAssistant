@@ -32,6 +32,7 @@ public sealed partial class MainWindow
     private Button? assistantReviewButton;
     private Button? assistantTranslationButton;
     private bool refreshOutlineAfterEdit;
+    private (int Page, Guid Selection)? backgroundBoxedOutline;
 
     private bool IsEditingSentence => sentenceInput?.IsKeyboardFocusWithin == true || translationInput?.IsKeyboardFocusWithin == true;
 
@@ -365,6 +366,36 @@ public sealed partial class MainWindow
             refreshOutlineAfterEdit = true;
         else
             RefreshSentenceOutline();
+    }
+
+    private void RevealBoxedOutline(int page, Guid selection)
+    {
+        if (closing || CurrentPage != page)
+            return;
+        if (IsEditingSentence || IsEditingTag)
+        {
+            refreshOutlineAfterEdit = true;
+            return;
+        }
+        var entry = CurrentOutline()?.GetPage(page).FirstOrDefault(item => item.SelectionId == selection);
+        if (entry is null)
+        {
+            ocrDiagnostics.Write("框选 OCR", $"第 {page + 1} 页 · 已应用识别结果，但大纲没有显示选区 {selection:N}");
+            return;
+        }
+
+        outlineFilter = PageOutlineFilter;
+        selectedSentenceId = entry.Id;
+        sentenceExpanded = false;
+        RefreshSentenceOutline(entry.Id);
+    }
+
+    private void RestoreBackgroundBoxedOutline()
+    {
+        if (backgroundBoxedOutline is not { } boxed)
+            return;
+        backgroundBoxedOutline = null;
+        RevealBoxedOutline(boxed.Page, boxed.Selection);
     }
 
     private void RefreshAfterEditorLosesFocus()

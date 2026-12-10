@@ -76,6 +76,7 @@ public sealed partial class MainWindow : Window
         AddHandler(KeyDownEvent, TrackLiveModifierDown, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(KeyUpEvent, TrackLiveModifierUp, RoutingStrategies.Tunnel, handledEventsToo: true);
         Deactivated += (_, _) => ClearLiveModifiers();
+        Activated += (_, _) => RestoreBackgroundBoxedOutline();
         AddHandler(KeyDownEvent, ConfirmSentenceShortcut, RoutingStrategies.Tunnel);
         UpdateShortcutToolTips();
         Closing += WindowClosing;
@@ -168,6 +169,7 @@ public sealed partial class MainWindow : Window
             outlineFilter = PageOutlineFilter;
             inspectorShown = settings.ShowInspectorOnOpen;
             outlineDirty = true;
+            backgroundBoxedOutline = null;
             InspectorTabs.SelectedIndex = 0;
             previous?.Dispose();
             PageCanvas.Tool = PageTool.Browse;
@@ -556,6 +558,8 @@ public sealed partial class MainWindow : Window
         string scope = selection is not null ? $"框选 {selection.Count} 处" : currentPageOnly ? "本页" : "整份文档";
         ocrDiagnostics.Write("识别任务", $"{scope} · 起始页 {first + 1} · {pages.Length} 页 · {dpi} DPI · " +
             $"{(korean ? "韩文" : "中、日、英")} · {(compareWithSurya ? "PaddleOCR + Surya" : "PaddleOCR")}");
+        if (boxed)
+            backgroundBoxedOutline = null;
         OcrProgress.Maximum = pages.Length;
         OcrProgress.Value = 0;
         OcrProgress.IsIndeterminate = pages.Length == 1;
@@ -583,6 +587,11 @@ public sealed partial class MainWindow : Window
                         ? owner.TryApplyOcr(page, primaryLines, isSelection: false, job.Token)
                         : owner.TryApplyRegionOcr(page, selectionId, primaryLines, OcrEngine.Paddle, selection, job.Token)))
                         break;
+                    if (boxed)
+                    {
+                        foundSelection = primaryLines.Length > 0;
+                        LogBoxedResult(OcrEngine.Paddle, primaryLines.Length);
+                    }
                     PublishOutlineChange(page);
                 }
 
@@ -605,8 +614,6 @@ public sealed partial class MainWindow : Window
                 }
                 OcrProgress.Value = index + 1;
                 OcrLine[] shownLines = primaryLines.Length != 0 ? primaryLines : alternateLines ?? [];
-                if (boxed)
-                    foundSelection = shownLines.Length > 0;
                 if (page != CurrentPage)
                     continue;
                 if (selection is not null)
@@ -647,7 +654,13 @@ public sealed partial class MainWindow : Window
             if (ReferenceEquals(runningOcr, job))
             {
                 runningOcr = null;
-                if (boxed && !publishedSelection && ReferenceEquals(session, owner) && CurrentPage == first)
+                if (boxed && ReferenceEquals(session, owner) && CurrentPage == first && foundSelection)
+                {
+                    if (!IsActive)
+                        backgroundBoxedOutline = (first, selectionId);
+                    RevealBoxedOutline(first, selectionId);
+                }
+                else if (boxed && !publishedSelection && ReferenceEquals(session, owner) && CurrentPage == first)
                 {
                     selectedSentenceId = previousSentence;
                     sentenceExpanded = previousExpansion;
@@ -715,7 +728,7 @@ public sealed partial class MainWindow : Window
             var (paddleFailure, suryaFailure) = failures;
             ocrDiagnostics.Write("识别任务", $"双引擎完成页数 · PaddleOCR {paddlePages.Count}/{pages.Length} · " +
                 $"Surya {suryaPages.Count}/{pages.Length}");
-            if (publishedSelection && CurrentPage == first)
+            if (boxed && CurrentPage == first && (publishedSelection || foundSelection))
                 ShowBoxedReadings(paddleFailure, suryaFailure);
             StatusText.Text = (job.IsCancellationRequested, paddleFailure, suryaFailure) switch
             {
@@ -790,19 +803,22 @@ public sealed partial class MainWindow : Window
                     suryaPages.Add(page);
                 else
                     paddlePages.Add(page);
+                if (boxed)
+                {
+                    if (alternate)
+                        boxedSurya = lines;
+                    else
+                        boxedPaddle = lines;
+                    foundSelection |= lines.Length > 0;
+                    LogBoxedResult(engine, lines.Length);
+                }
                 activity.End((alternate ? suryaPages.Count : paddlePages.Count) == pages.Length ? "已完成" : "等待下一页");
                 UpdateProgress();
                 PublishOutlineChange(page);
                 if (page == CurrentPage)
                 {
                     if (boxed)
-                    {
-                        if (alternate)
-                            boxedSurya = lines;
-                        else
-                            boxedPaddle = lines;
                         ShowBoxedReadings();
-                    }
                     SetControls();
                 }
                 return true;
@@ -812,7 +828,6 @@ public sealed partial class MainWindow : Window
             {
                 publishedSelection = true;
                 OcrLine[] shownLines = boxedPaddle is { Length: > 0 } ? boxedPaddle : boxedSurya ?? [];
-                foundSelection = shownLines.Length > 0;
                 highlight = shownLines.Select(line => line.Region).ToArray();
                 inspectorShown = true;
                 InspectorTabs.SelectedIndex = 0;
@@ -853,6 +868,9 @@ public sealed partial class MainWindow : Window
                 entry.Id == selectedSentenceId && entry.Locations.Any(location => location.Page == page)) == true)
                 RefreshOutlineDuringRecognition();
         }
+
+        void LogBoxedResult(OcrEngine engine, int lines) =>
+            ocrDiagnostics.Write("框选 OCR", $"第 {first + 1} 页 · {engine} · 已应用 {lines} 行 · 窗口{(IsActive ? "在前台" : "在后台")}");
     }
 
     private sealed class OcrPassActivity

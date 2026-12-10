@@ -96,7 +96,8 @@ public sealed record SentenceLayoutEdit(Guid Id, DateTimeOffset Created, IReadOn
                 if (exact is not null)
                     inputs.Add(exact);
                 else if (!input.Id.StartsWith("layout:", StringComparison.Ordinal))
-                    inputs.UnionWith(entries.Where(entry => !entry.HasCustomLayout && CoveredBy(entry, input)));
+                    // An explicit box is a new entry unless the layout names that exact selection.
+                    inputs.UnionWith(entries.Where(entry => entry.SelectionId is null && !entry.HasCustomLayout && CoveredBy(entry, input)));
             }
             int index = entries.FindIndex(inputs.Contains);
             entries.RemoveAll(inputs.Contains);

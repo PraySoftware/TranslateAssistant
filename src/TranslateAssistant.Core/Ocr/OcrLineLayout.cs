@@ -36,18 +36,7 @@ internal static class OcrLineLayout
 
     public static IEnumerable<OcrLine> JoinRowFragments(IEnumerable<OcrLine> lines)
     {
-        var rows = new List<List<OcrLine>>();
-        foreach (OcrLine line in lines.OrderBy(line => line.Region.Bounds.Y))
-        {
-            PageRect bounds = line.Region.Bounds;
-            List<OcrLine>? row = rows.LastOrDefault(group => SameRow(group[0].Region.Bounds, bounds));
-            if (row is null)
-                rows.Add([line]);
-            else
-                row.Add(line);
-        }
-
-        foreach (List<OcrLine> row in rows)
+        foreach (List<OcrLine> row in RowGroups(lines))
         {
             var contiguous = new List<OcrLine>();
             foreach (OcrLine line in row.OrderBy(line => line.Region.Bounds.X))
@@ -61,6 +50,24 @@ internal static class OcrLineLayout
             }
             yield return Merge(contiguous);
         }
+    }
+
+    public static IEnumerable<OcrLine> OrderRowFragments(IEnumerable<OcrLine> lines) =>
+        RowGroups(lines).SelectMany(row => row.OrderBy(line => line.Region.Bounds.X));
+
+    private static List<List<OcrLine>> RowGroups(IEnumerable<OcrLine> lines)
+    {
+        var rows = new List<List<OcrLine>>();
+        foreach (OcrLine line in lines.OrderBy(line => line.Region.Bounds.Y))
+        {
+            PageRect bounds = line.Region.Bounds;
+            List<OcrLine>? row = rows.LastOrDefault(group => SameRow(group[0].Region.Bounds, bounds));
+            if (row is null)
+                rows.Add([line]);
+            else
+                row.Add(line);
+        }
+        return rows;
     }
 
     private static bool SameRow(PageRect a, PageRect b) =>

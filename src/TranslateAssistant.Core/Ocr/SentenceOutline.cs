@@ -105,7 +105,8 @@ public sealed class SentenceOutline
                 ? [.. primaryGroup, .. group.Where(line => line.Engine == OcrEngine.Surya)
                     .SelectMany(line => OcrComparison.UnmatchedFragments(line, primaryGroup.Select(item => item.Region.Bounds).ToArray()))]
                 : primaryGroup;
-            OcrLine[] rows = [.. OcrLineLayout.JoinRowFragments(lines)];
+            // Preserve each box's geometry, including the gaps between boxes in the same row.
+            OcrLine[] rows = [.. OcrLineLayout.OrderRowFragments(lines)];
             (string text, SentenceMap.LineSpan[] spans) = SentenceMap.BuildParagraph(rows);
             var fragment = new Fragment($"{page}:box:{group.Key:N}", text, complete: true, marginal: false,
                 rows[0], rows[^1], new SentenceLocation(page, [.. lines.Select(line => line.Region)]),

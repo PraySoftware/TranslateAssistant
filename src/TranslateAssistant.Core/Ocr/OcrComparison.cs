@@ -41,8 +41,8 @@ public sealed record OcrComparison(OcrAgreement Agreement, string PaddleText, st
             {
                 bool pending = page.PendingComparisonRegions?.Any(area => regions.Any(region => IntersectsText(area, region))) == true;
                 covered &= !pending && page.ComparedSelections?.Contains(selectionId) == true;
-                ReadFragments(primary.Where(line => line.SelectionId == selectionId && line.Engine == OcrEngine.Paddle), location.Page, paddle, paddleLines);
-                ReadFragments((page.Surya ?? []).Where(line => line.SelectionId == selectionId), location.Page, surya, suryaLines);
+                ReadFragments(primary.Where(line => line.SelectionId == selectionId && line.Engine == OcrEngine.Paddle), location.Page, paddle, paddleLines, join: false);
+                ReadFragments((page.Surya ?? []).Where(line => line.SelectionId == selectionId), location.Page, surya, suryaLines, join: false);
                 showUncomparedSurya |= surya.Length > 0;
                 continue;
             }
@@ -84,6 +84,17 @@ public sealed record OcrComparison(OcrAgreement Agreement, string PaddleText, st
         var differences = OcrTextDiff.Compare(paddleLines, suryaLines);
         if (differences.Paddle.Length == 0 && differences.Surya.Length == 0)
             return comparison with { Agreement = OcrAgreement.Match };
+
+        if (entry.SelectionId is { } box)
+            foreach ((int page, OcrHighlight[] marks) in differences.Regions)
+                if (pages[page].SelectionAreas?.GetValueOrDefault(box) is { } areas)
+                    for (int index = 0; index < marks.Length; index++)
+                    {
+                        PageRect bounds = marks[index].Region.Bounds;
+                        PageRect? boundary = areas.Where(area => OcrSelectionScope.Contains(area, bounds))
+                            .OrderBy(area => area.Area).Select(area => (PageRect?)area).FirstOrDefault();
+                        marks[index] = marks[index] with { SelectionBoundary = boundary };
+                    }
 
         return comparison with
         {
@@ -232,11 +243,13 @@ public sealed record OcrComparison(OcrAgreement Agreement, string PaddleText, st
     }
 
     private static void ReadFragments(IEnumerable<OcrLine> fragments, int page, StringBuilder text,
-        List<OcrTextDiff.LocatedLine> locatedLines)
+        List<OcrTextDiff.LocatedLine> locatedLines, bool join = true)
     {
-        foreach (OcrLine fragment in OcrLineLayout.JoinRowFragments(fragments.Where(line => !string.IsNullOrWhiteSpace(line.Text)))
-            .OrderBy(line => line.Region.Bounds.Y)
-            .ThenBy(line => line.Region.Bounds.X))
+        var nonempty = fragments.Where(line => !string.IsNullOrWhiteSpace(line.Text));
+        var ordered = join
+            ? OcrLineLayout.JoinRowFragments(nonempty).OrderBy(line => line.Region.Bounds.Y).ThenBy(line => line.Region.Bounds.X)
+            : OcrLineLayout.OrderRowFragments(nonempty);
+        foreach (OcrLine fragment in ordered)
         {
             OcrLineLayout.AppendText(text, fragment.Text);
             locatedLines.Add(new OcrTextDiff.LocatedLine(page, text.Length - fragment.Text.Length, fragment));

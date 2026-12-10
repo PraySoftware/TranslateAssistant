@@ -466,7 +466,7 @@ public sealed partial class MainWindow : Window
     private async void RecognizeSelectionClicked(object? sender, RoutedEventArgs e) => await RecognizeSelection();
 
     private Task RecognizeSelection() => PageCanvas.OcrSelections.Count > 0 && !busyWithFile && !closing
-        ? Recognize(PageCanvas.OcrSelections) : Task.CompletedTask;
+        ? Recognize(PageCanvas.OcrSelections.ToArray()) : Task.CompletedTask;
 
     private void ClearOcrSelectionClicked(object? sender, RoutedEventArgs e) => ClearOcrSelection();
     private void RemoveLastOcrSelectionClicked(object? sender, RoutedEventArgs e) => RemoveLastOcrSelection();
@@ -560,9 +560,9 @@ public sealed partial class MainWindow : Window
         bool boxed = selection is not null;
         Guid selectionId = boxed ? Guid.NewGuid() : default;
         bool korean = settings.KoreanOcr;
-        bool compareCurrentPage = currentPageOnly;
+        bool compareCurrentPage = currentPageOnly && !boxed;
         bool compareWithSurya = korean || compareCurrentPage || settings.CompareWithSurya;
-        bool compareIndependently = korean || (!currentPageOnly && compareWithSurya);
+        bool compareIndependently = korean || (!compareCurrentPage && compareWithSurya);
         int first = CurrentPage;
         if (selection is null && PageCanvas.Tool == PageTool.Select)
             PageCanvas.Tool = PageTool.Browse;
@@ -629,7 +629,7 @@ public sealed partial class MainWindow : Window
                 }
 
                 OcrLine[]? alternateLines = null;
-                if (compareWithSurya && comparisonFailure is null)
+                if (!boxed && compareWithSurya && comparisonFailure is null)
                 {
                     try
                     {

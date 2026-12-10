@@ -25,7 +25,7 @@ public sealed class OcrProcessor(OcrWorker worker)
             OcrLine[] lines = await RecognizeAsync(pdf, page, regions[index], dpi, token, korean);
             combined.AddRange(lines.Select(line => new TileLine(line, NearTileEdge: false, TileIndex: index)));
         }
-        return OcrMerge.FromTiles(combined);
+        return OcrSelectionScope.Constrain(OcrMerge.FromTiles(combined), regions);
     }
 
     public async Task<OcrLine[]> RecognizeAsync(PdfDocument pdf, int page, PageRect region, int dpi, CancellationToken token,
@@ -48,6 +48,7 @@ public sealed class OcrProcessor(OcrWorker worker)
         try
         {
             var lines = new List<TileLine>();
+            int dropped = 0;
             RasterArea[] tiles = [.. Tiles(size, region, dpi, preferFullWidth: korean && !isSelection,
                 maxTileWidth: korean && isSelection ? KoreanSelectionTileWidth : TileSize)];
             if (tiles.Length == 0)
@@ -82,20 +83,30 @@ public sealed class OcrProcessor(OcrWorker worker)
                 var result = await worker.RecognizeAsync(imagePath, token, korean);
                 foreach (var line in result)
                 {
-                    if (string.IsNullOrWhiteSpace(line.Text) || !TryMap(line.Region, tile, padX, padY, out PageQuad polygon))
+                    if (string.IsNullOrWhiteSpace(line.Text) || !TryMap(line.Region, tile, padX, padY, out PageQuad polygon, clampToTile: !isSelection))
                         continue;
                     var words = new List<OcrWord>();
                     foreach (var word in line.Words)
                     {
-                        if (!string.IsNullOrWhiteSpace(word.Text) && TryMap(word.Region, tile, padX, padY, out PageQuad wordPolygon))
+                        if (!string.IsNullOrWhiteSpace(word.Text) && TryMap(word.Region, tile, padX, padY, out PageQuad wordPolygon, clampToTile: !isSelection))
                             words.Add(new OcrWord(word.Text, wordPolygon));
                     }
-                    lines.Add(new TileLine(new OcrLine(line.Text, polygon, line.Score, [.. words]),
-                        NearInternalEdge(line.Region, tile, padX, padY, left, top, right, bottom), tileIndex));
+                    var mapped = new OcrLine(line.Text, polygon, line.Score, [.. words]);
+                    OcrLine[] accepted = isSelection ? OcrSelectionScope.Constrain([mapped], [region]) : [mapped];
+                    if (isSelection && (accepted.Length != 1 || accepted[0] != mapped))
+                        dropped++;
+                    bool nearEdge = NearInternalEdge(line.Region, tile, padX, padY, left, top, right, bottom);
+                    lines.AddRange(accepted.Select(item => new TileLine(item, nearEdge, tileIndex)));
                 }
             }
             token.ThrowIfCancellationRequested();
             OcrLine[] resultLines = OcrMerge.FromTiles(lines);
+            if (isSelection)
+            {
+                resultLines = OcrSelectionScope.Constrain(resultLines, [region]);
+                if (dropped > 0)
+                    worker.Log("selection", $"page {page + 1}: rejected or trimmed {dropped} out-of-bounds detections");
+            }
             worker.Log("page", $"page {page + 1}: {resultLines.Length} lines after merging in {elapsed.ElapsedMilliseconds} ms total");
             return resultLines;
         }
@@ -178,7 +189,7 @@ public sealed class OcrProcessor(OcrWorker worker)
         }
     }
 
-    internal static bool TryMap(double[][] coordinates, RasterArea tile, int padX, int padY, out PageQuad polygon)
+    internal static bool TryMap(double[][] coordinates, RasterArea tile, int padX, int padY, out PageQuad polygon, bool clampToTile = true)
     {
         polygon = default;
         if (coordinates.Length != 4 || coordinates.Any(point => point.Length != 2 || point.Any(value => !double.IsFinite(value))))
@@ -186,9 +197,16 @@ public sealed class OcrProcessor(OcrWorker worker)
         polygon = new PageQuad(Map(coordinates[0]), Map(coordinates[1]), Map(coordinates[2]), Map(coordinates[3]));
         return polygon.Bounds.Area > 0;
 
-        PagePoint Map(double[] point) => new(
-            (tile.X + Math.Clamp(point[0] - padX, 0, tile.Width)) / tile.PageWidth,
-            (tile.Y + Math.Clamp(point[1] - padY, 0, tile.Height)) / tile.PageHeight);
+        PagePoint Map(double[] point)
+        {
+            double x = point[0] - padX, y = point[1] - padY;
+            if (clampToTile)
+            {
+                x = Math.Clamp(x, 0, tile.Width);
+                y = Math.Clamp(y, 0, tile.Height);
+            }
+            return new((tile.X + x) / tile.PageWidth, (tile.Y + y) / tile.PageHeight);
+        }
     }
 
     private static bool NearInternalEdge(double[][] coordinates, RasterArea tile, int padX, int padY,

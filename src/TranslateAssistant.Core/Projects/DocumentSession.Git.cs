@@ -5,16 +5,17 @@ namespace TranslateAssistant.Core.Projects;
 public enum GitLocalAction { Commit, CreateBranch, SwitchBranch, MergeBranch, RestoreCommit }
 public sealed record GitLocalInfo(string RepositoryPath, string Branch);
 public sealed record GitLocalResult(string Message, bool ProjectChanged);
+public sealed record GitSyncResult(string? Commit, bool CreatedCommit, bool Pushed);
 
 public sealed partial class DocumentSession
 {
     private readonly SemaphoreSlim syncGate = new(1, 1);
     private string? gitPdfSha256;
 
-    public Task SyncGitAsync(string remote, string branch, bool push, CancellationToken token = default) =>
+    public Task<GitSyncResult> SyncGitAsync(string remote, string branch, bool push, CancellationToken token = default) =>
         SyncGitAsync(remote, branch, push, "Update TranslateAssistant project", token);
 
-    public async Task SyncGitAsync(string remote, string branch, bool push, string message, CancellationToken token = default)
+    public async Task<GitSyncResult> SyncGitAsync(string remote, string branch, bool push, string message, CancellationToken token = default)
     {
         GitProjectSync.CheckRemote(remote);
         message = GitProjectRepository.ValidateMessage(message);
@@ -24,11 +25,12 @@ public sealed partial class DocumentSession
             var (local, start, path) = CaptureGitState();
             using var repository = await GitProjectRepository.OpenAsync(path, branch, job.Token).ConfigureAwait(false);
             GitProjectHeader header = await ReadGitHeader(job.Token).ConfigureAwait(false);
-            var (result, previous, commit) = await new GitProjectSync(remote, branch)
+            var (result, previous, sync) = await new GitProjectSync(remote, branch)
                 .RunAsync(repository, local, header, push, message, job.Token).ConfigureAwait(false);
-            await ApplyGitChangeAsync(start, () => commit is not null && commit != previous
+            await ApplyGitChangeAsync(start, () => sync.Commit is { } commit && commit != previous
                 ? repository.AdvanceHeadAsync(commit, previous, CancellationToken.None) : Task.CompletedTask,
                 result, job.Token).ConfigureAwait(false);
+            return sync;
         }
         finally { syncGate.Release(); }
     }
@@ -59,9 +61,15 @@ public sealed partial class DocumentSession
             string branch = await repository.ActiveBranchAsync(ct).ConfigureAwait(false);
             string? head = await repository.ReadTipAsync("HEAD", ct).ConfigureAwait(false);
             GitProjectHeader header = await ReadGitHeader(ct).ConfigureAwait(false);
+            var files = GitProjectFormat.Write(local, header);
             if (head is not null)
-                ReadGitProject(await repository.ReadTreeAsync(head, ct).ConfigureAwait(false), local, header);
-            string tree = await repository.WriteTreeAsync(GitProjectFormat.Write(local, header), ct).ConfigureAwait(false);
+            {
+                var headFiles = await repository.ReadTreeAsync(head, ct).ConfigureAwait(false);
+                ReadGitProject(headFiles, local, header);
+                if (headFiles.TryGetValue(GitProjectFormat.ReadmePath, out byte[]? readme))
+                    files[GitProjectFormat.ReadmePath] = readme;
+            }
+            string tree = await repository.WriteTreeAsync(files, ct).ConfigureAwait(false);
             bool dirty = head is null || tree != await repository.ReadTreeIdAsync(head, ct).ConfigureAwait(false);
             if (action == GitLocalAction.Commit)
             {
@@ -117,7 +125,7 @@ public sealed partial class DocumentSession
             string basis = await repository.FindMergeBaseAsync(head, tip, ct).ConfigureAwait(false)
                 ?? throw new InvalidOperationException("两个分支没有共同的工程提交。");
             var baseline = await repository.ReadTreeAsync(basis, ct).ConfigureAwait(false);
-            var merged = GitProjectFormat.Merge(baseline, GitProjectFormat.Write(local, header), incoming);
+            var merged = GitProjectFormat.Merge(baseline, files, incoming);
             ProjectState combined = ReadGitProject(merged, local, header);
             string commitId = (await repository.IntegrateAsync(head, tip, merged, $"合并 {other} 至 {branch}", ct).ConfigureAwait(false))!;
             await ApplyGitChangeAsync(start, () => repository.AdvanceHeadAsync(commitId, head, CancellationToken.None), combined, ct).ConfigureAwait(false);

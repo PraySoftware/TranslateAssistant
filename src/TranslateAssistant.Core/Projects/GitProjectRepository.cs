@@ -150,12 +150,23 @@ internal sealed class GitProjectRepository : IDisposable
         {
             if (!GitProjectSync.ProjectPathPattern().IsMatch(path) || bytes.Length > MaximumFile || (total += bytes.Length) > MaximumTree)
                 throw new InvalidDataException("工程中有无效或过大的 Git 数据文件。");
+            if (path == GitProjectFormat.ReadmePath)
+                continue;
             string fullPath = Path.Combine(work, path);
             Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
             await File.WriteAllBytesAsync(fullPath, bytes, token);
         }
         await GitProjectSync.RunGit(["--git-dir", gitDirectory, "--work-tree", work, "add", "--force", "--all", "--", "."],
             work, token, indexPath: index);
+        if (files.TryGetValue(GitProjectFormat.ReadmePath, out byte[]? readme))
+        {
+            // Preserve the README's exact bytes even when the user's Git configuration normalizes line endings.
+            string path = Path.Combine(scratch.FullName, name + ".readme");
+            await File.WriteAllBytesAsync(path, readme, token);
+            string blob = ValidateCommit((await RunAsync(["hash-object", "-w", "--no-filters", "--", path], token)).output.Trim());
+            await GitProjectSync.RunGit(["--git-dir", gitDirectory, "update-index", "--add", "--cacheinfo",
+                $"100644,{blob},{GitProjectFormat.ReadmePath}"], work, token, indexPath: index);
+        }
         var tree = await GitProjectSync.RunGit(["--git-dir", gitDirectory, "write-tree"], work, token, indexPath: index);
         return ValidateCommit(tree.output.Trim());
     }
@@ -165,8 +176,7 @@ internal sealed class GitProjectRepository : IDisposable
         ValidateCommit(commit);
         string paths = (await RunAsync(["ls-tree", "--name-only", "-rz", commit], token, outputLimit: 4_000_000)).output;
         var expected = paths.Split('\0', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
-        if (expected.Any(name => !GitProjectSync.ProjectPathPattern().IsMatch(name)))
-            throw new InvalidDataException("请选择专用于此 PDF 工程的 Git 分支。");
+        GitProjectSync.ValidateProjectTreePaths(expected);
         using Process process = GitProjectSync.Start(["--git-dir", gitDirectory, "archive", "--format=tar", commit], scratch.FullName);
         using var stop = token.Register(() => GitProjectSync.Stop(process));
         Task<string> errors = process.StandardError.ReadToEndAsync(token);

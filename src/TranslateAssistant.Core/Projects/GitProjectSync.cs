@@ -7,14 +7,19 @@ namespace TranslateAssistant.Core.Projects;
 
 internal sealed partial class GitProjectSync(string remote, string branch)
 {
-    internal async Task<(ProjectState State, string? Previous, string? Commit)> RunAsync(GitProjectRepository repository, ProjectState local,
+    internal async Task<(ProjectState State, string? Previous, GitSyncResult Sync)> RunAsync(GitProjectRepository repository, ProjectState local,
         GitProjectHeader header, bool push, string message, CancellationToken token)
     {
         string? head = await repository.ReadTipAsync("HEAD", token);
-        if (head is not null)
-            GitProjectFormat.Read(await repository.ReadTreeAsync(head, token), local, header);
-        string? tip = await repository.FetchAsync(remote, branch, required: !push, token);
         Dictionary<string, byte[]> localFiles = GitProjectFormat.Write(local, header);
+        if (head is not null)
+        {
+            var headFiles = await repository.ReadTreeAsync(head, token);
+            GitProjectFormat.Read(headFiles, local, header);
+            if (headFiles.TryGetValue(GitProjectFormat.ReadmePath, out byte[]? readme))
+                localFiles[GitProjectFormat.ReadmePath] = readme;
+        }
+        string? tip = await repository.FetchAsync(remote, branch, required: !push, token);
         Dictionary<string, byte[]> remoteFiles = tip is null ? [] : await repository.ReadTreeAsync(tip, token);
         if (tip is not null)
             GitProjectFormat.Read(remoteFiles, local, header);
@@ -32,12 +37,14 @@ internal sealed partial class GitProjectSync(string remote, string branch)
 
         // Retain existing local commits on both fetch/merge and push, while using regular fast-forward pushes.
         string? commit = await repository.IntegrateAsync(head, tip, merged, message, token);
-        if (push && commit != tip && commit is not null)
+        bool created = commit is not null && commit != head && commit != tip;
+        bool pushed = push && commit is not null && commit != tip;
+        if (pushed)
         {
             await repository.RunAsync(["push", "--", remote, $"{commit}:refs/heads/{branch}"], token);
             tip = commit;
         }
-        return (result with { GitSync = new GitSyncLink(remote, branch, tip) }, head, commit);
+        return (result with { GitSync = new GitSyncLink(remote, branch, tip) }, head, new(commit, created, pushed));
     }
 
     internal static async Task<(int code, string output)> RunGit(string[] args, string directory, CancellationToken token,
@@ -123,11 +130,21 @@ internal sealed partial class GitProjectSync(string remote, string branch)
         throw new ArgumentException("请输入 HTTPS、SSH 或本机 Git 仓库路径。登录信息请使用 Git 凭据管理器或 SSH 密钥。");
     }
 
+    internal static void ValidateProjectTreePaths(IEnumerable<string> paths)
+    {
+        if (paths.Any(path => !ProjectPathPattern().IsMatch(path)))
+        {
+            var error = new InvalidDataException("此 Git 分支含有不受支持的文件。请选择用于同步此 PDF 的工程分支。");
+            error.Data[ApplicationLog.GitProjectProblemKey] = "unsupported-project-path";
+            throw error;
+        }
+    }
+
     [GeneratedRegex(@"^[a-zA-Z0-9][a-zA-Z0-9_-]*(?:/[a-zA-Z0-9][a-zA-Z0-9_-]*)*$")]
     internal static partial Regex BranchPattern();
     [GeneratedRegex(@"^[0-9a-f]{40}(?:[0-9a-f]{24})?$")]
     internal static partial Regex CommitPattern();
-    [GeneratedRegex(@"^(?:project\.json|ocr/[0-9]{8}\.json|(?:sentences|terms)/[0-9a-f]{64}\.json|(?:notes|ink|layout|chats)/[0-9a-f]{32}\.json)$")]
+    [GeneratedRegex(@"^(?:README\.md|project\.json|ocr/[0-9]{8}\.json|(?:sentences|terms)/[0-9a-f]{64}\.json|(?:notes|ink|layout|chats)/[0-9a-f]{32}\.json)$")]
     internal static partial Regex ProjectPathPattern();
     [GeneratedRegex(@"^[a-zA-Z0-9_-]+@[a-zA-Z0-9.-]+:[a-zA-Z0-9._/~+-]+$")]
     private static partial Regex SshPattern();

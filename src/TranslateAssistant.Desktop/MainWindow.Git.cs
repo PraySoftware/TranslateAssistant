@@ -16,12 +16,26 @@ public sealed partial class MainWindow
         await window.ShowDialog(this);
         SetControls();
 
-        Task<string> SynchronizeAsync(string remote, string branch, bool push, string message, CancellationToken token) =>
-            ApplyOperation(async () =>
+        async Task<(string Message, bool CreatedCommit)> SynchronizeAsync(string remote, string branch, bool push,
+            string message, CancellationToken token)
+        {
+            GitSyncResult? result = null;
+            string status = await ApplyOperation(async () =>
             {
-                await owner.SyncGitAsync(remote, branch, push, message, token);
-                return new(push ? Ui.Text("工程已合并并推送") : Ui.Text("远程工程已合并"), true);
+                result = await owner.SyncGitAsync(remote, branch, push, message, token);
+                string commit = result.Commit is { Length: >= 9 } id ? id[..9] : "";
+                string description = (push, result.CreatedCommit, result.Pushed) switch
+                {
+                    (true, true, true) => Ui.Format($"已创建并推送提交 {commit}"),
+                    (true, _, true) => Ui.Format($"已推送已有提交 {commit}"),
+                    (true, _, false) => Ui.Text("远程分支已是最新版本。"),
+                    (false, true, _) => Ui.Format($"已拉取并创建提交 {commit}"),
+                    _ => Ui.Text("远程工程已合并")
+                };
+                return new(description, true);
             });
+            return (status, result!.CreatedCommit);
+        }
 
         Task<string> EditLocalAsync(GitLocalAction action, string value, CancellationToken token) =>
             ApplyOperation(() => owner.EditLocalGitAsync(action, value, token));

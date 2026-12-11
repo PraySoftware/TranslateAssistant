@@ -22,7 +22,7 @@ public sealed class GitProjectHistory : IDisposable
     private readonly GitProjectHeader header;
     private readonly Dictionary<string, byte[]> localFiles;
     private readonly ConcurrentDictionary<string, Dictionary<string, byte[]>> treeCache = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, GitProjectBranchView> branchViewCache = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, (GitProjectBranchView View, string? Baseline)> branchViewCache = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, IReadOnlyList<GitProjectChange>> commitChangesCache = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, string> commitMessageCache = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, string> diffCache = new(StringComparer.Ordinal);
@@ -112,10 +112,11 @@ public sealed class GitProjectHistory : IDisposable
         if (!GitProjectSync.BranchPattern().IsMatch(branch))
             throw new ArgumentException("请输入有效的工程分支名。");
 
-        if (!refreshRemote && branchViewCache.TryGetValue(branch, out GitProjectBranchView? cachedView))
+        if (!refreshRemote && branchViewCache.TryGetValue(branch, out var cached))
         {
-            loadedCommitIds = cachedView.Commits.Select(commit => commit.Id).ToHashSet(StringComparer.Ordinal);
-            return cachedView;
+            localBase = cached.Baseline;
+            loadedCommitIds = cached.View.Commits.Select(commit => commit.Id).ToHashSet(StringComparer.Ordinal);
+            return cached.View;
         }
 
         string? branchTip = null;
@@ -159,8 +160,7 @@ public sealed class GitProjectHistory : IDisposable
             if (branchTip is not null)
             {
                 string paths = await Bare(["ls-tree", "--name-only", "-rz", branchTip], token, 4_000_000).ConfigureAwait(false);
-                if (paths.Split('\0', StringSplitOptions.RemoveEmptyEntries).Any(path => !GitProjectSync.ProjectPathPattern().IsMatch(path)))
-                    throw new InvalidDataException("请选择用于 PDF 工程同步的分支。");
+                GitProjectSync.ValidateProjectTreePaths(paths.Split('\0', StringSplitOptions.RemoveEmptyEntries));
 
                 string manifest = await Bare(["show", $"{branchTip}:project.json"], token, 32_768).ConfigureAwait(false);
                 GitProjectFormat.VerifyHeader(Encoding.UTF8.GetBytes(manifest), header);
@@ -206,7 +206,7 @@ public sealed class GitProjectHistory : IDisposable
         localBase = baseline;
         loadedCommitIds = commits.Select(commit => commit.Id).ToHashSet(StringComparer.Ordinal);
         var result = new GitProjectBranchView(commits, localChanges);
-        branchViewCache[branch] = result;
+        branchViewCache[branch] = (result, baseline);
         return result;
     }
 
@@ -268,6 +268,8 @@ public sealed class GitProjectHistory : IDisposable
         {
             if (changes.Count >= 500)
                 break;
+            if (path == GitProjectFormat.ReadmePath)
+                continue;
             bool inBase = baseFiles.TryGetValue(path, out byte[]? before);
             bool inLocal = localFiles.TryGetValue(path, out byte[]? after);
             if (!inBase && inLocal)

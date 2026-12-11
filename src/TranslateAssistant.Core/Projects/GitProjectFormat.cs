@@ -14,6 +14,7 @@ internal sealed record GitProjectHeader(int Format, string PdfSha256, int PageCo
 
 internal static class GitProjectFormat
 {
+    internal const string ReadmePath = "README.md";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true, RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true
@@ -66,7 +67,9 @@ internal static class GitProjectFormat
             string folder = name.Split('/')[0];
             switch (folder)
             {
-                case "project.json": break;
+                case "project.json":
+                case ReadmePath:
+                    break;
                 case "ocr":
                     PageReading reading = Decode<PageReading>(bytes);
                     ocr.Add(reading.Page, reading.Ocr);
@@ -109,8 +112,8 @@ internal static class GitProjectFormat
         };
         state.Validate(expected.PageCount);
         ValidateLayoutIntegrity(state);
-        var nonChatKeys = files.Keys.Where(name => !name.StartsWith("chats/", StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
-        if (!Write(state, expected).Keys.ToHashSet(StringComparer.Ordinal).SetEquals(nonChatKeys))
+        var projectKeys = files.Keys.Where(name => name != ReadmePath && !name.StartsWith("chats/", StringComparison.Ordinal));
+        if (!Write(state, expected).Keys.ToHashSet(StringComparer.Ordinal).SetEquals(projectKeys))
             throw new InvalidDataException("远程分支包含命名不正确或重复的工程文件。");
         return state;
     }
@@ -158,6 +161,10 @@ internal static class GitProjectFormat
             else if (Equal(baseBytes, localBytes))
             {
                 if (haveRemote) merged[name] = remoteBytes!;
+            }
+            else if (name == ReadmePath)
+            {
+                conflicts.Add(name);
             }
             else if (haveLocal && haveRemote && TryMergeDomainFile(name, baseBytes, localBytes!, remoteBytes!, out byte[]? domainMerged))
             {

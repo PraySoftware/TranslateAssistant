@@ -14,7 +14,7 @@ permissions:
   contents: read
 jobs:
   verify-windows-updater:
-    name: Verify updater on Windows
+    name: Verify updater and Git on Windows
     runs-on: windows-2025
     timeout-minutes: 10
     steps:
@@ -25,7 +25,7 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
-      - run: dotnet test TranslateAssistant.slnx -c Release --nologo --filter FullyQualifiedName~WindowsUpdateInstallerTests
+      - run: dotnet test TranslateAssistant.slnx -c Release --nologo --filter 'FullyQualifiedName~WindowsUpdateInstallerTests|FullyQualifiedName~UpdateDownloadTests|FullyQualifiedName~GitReadsAProjectBranchWithReadme'
   package:
     name: Package ${{ matrix.rid }}
     strategy:

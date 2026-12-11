@@ -13,6 +13,7 @@ public sealed partial class MainWindow
     private readonly AppUpdateService updateService = new();
     private AppUpdateInfo? discoveredUpdate;
     private bool checkingUpdate;
+    private bool restartingForUpdate;
 
     private void StartBackgroundUpdateCheck()
     {
@@ -119,8 +120,9 @@ public sealed partial class MainWindow
         dialog.Width = 540;
 
         using var cts = new CancellationTokenSource();
+        CancellationToken dialogToken = cts.Token;
         AppUpdateInfo? activeInfo = discoveredUpdate;
-        string? downloadedZip = null;
+        DownloadedUpdate? download = null;
 
         dialog.Closed += (_, _) => cts.Cancel();
         closeButton.Click += (_, _) => dialog.Close();
@@ -134,29 +136,69 @@ public sealed partial class MainWindow
         {
             if (activeInfo is null)
                 return;
-            if (downloadedZip is not null)
+            if (download is { } package)
             {
-                if (AppUpdateService.CanApplyInPlace())
+                if (AppUpdateService.CanApplyInPlace() && package.ChecksumVerified)
                 {
-                    using var install = App.Log.Begin("更新", "启动安装程序");
-                    try
-                    {
-                        AppUpdateService.LaunchWindowsInPlaceUpdater(downloadedZip);
-                        install.Complete();
-                        dialog.Close();
-                        Close();
-                    }
-                    catch (Exception error)
-                    {
-                        install.Fail(error);
-                        statusLabel.Text = Ui.Text("启动更新失败：") + error.Message;
-                    }
+                    await InstallAsync(package);
                 }
                 else
-                {
-                    OpenExternalTarget(Path.GetDirectoryName(downloadedZip)!);
-                }
+                    OpenExternalTarget(Path.GetDirectoryName(package.ZipPath)!);
                 return;
+            }
+
+            async Task InstallAsync(DownloadedUpdate package)
+            {
+                if (busyWithFile || runningOcr is not null || closing || IsSaving)
+                {
+                    statusLabel.Text = Ui.Text("请等当前识别或保存完成后再安装更新。");
+                    return;
+                }
+                downloadButton.IsEnabled = false;
+                WindowsUpdatePlan? plan = null;
+                using var install = App.Log.Begin("更新", "准备安装程序");
+                try
+                {
+                    progress.IsVisible = true;
+                    progress.Value = 0;
+                    statusLabel.Text = Ui.Text("正在解包更新…");
+                    var reporter = new Progress<double>(fraction =>
+                    {
+                        if (!dialogToken.IsCancellationRequested && !progress.IsIndeterminate)
+                        {
+                            progress.Value = fraction;
+                            statusLabel.Text = Ui.Format($"正在解包更新… {fraction:P0}");
+                        }
+                    });
+                    plan = await WindowsUpdateInstaller.PrepareAsync(package, reporter, dialogToken);
+                    if (!await ConfirmLeave(dialog) || dialogToken.IsCancellationRequested)
+                        return;
+                    dialogToken.ThrowIfCancellationRequested();
+                    progress.IsIndeterminate = true;
+                    statusLabel.Text = Ui.Text("正在启动更新程序…");
+                    await WindowsUpdateInstaller.LaunchAsync(plan with { ProjectPath = session?.ProjectPath }, dialogToken);
+                    restartingForUpdate = true;
+                    install.Complete();
+                    dialog.Close();
+                    Close();
+                }
+                catch (OperationCanceledException) when (dialogToken.IsCancellationRequested) { }
+                catch (Exception error)
+                {
+                    install.Fail(error);
+                    statusLabel.Text = Ui.Text("启动更新失败：") + error.Message;
+                }
+                finally
+                {
+                    if (!restartingForUpdate)
+                    {
+                        if (plan is not null)
+                            await Task.Run(() => WindowsUpdateInstaller.Discard(plan));
+                        progress.IsVisible = false;
+                        progress.IsIndeterminate = false;
+                        downloadButton.IsEnabled = true;
+                    }
+                }
             }
 
             downloadButton.IsEnabled = false;
@@ -174,13 +216,13 @@ public sealed partial class MainWindow
                         ? Ui.Format($"正在下载 {activeInfo.AssetName}… {fraction:P0}")
                         : Ui.Text("正在校验 SHA-256 完整性…");
                 });
-                DownloadedUpdate result = await updateService.DownloadAndVerifyAsync(activeInfo, reporter, cts.Token);
-                downloadedZip = result.ZipPath;
+                DownloadedUpdate result = await updateService.DownloadAndVerifyAsync(activeInfo, reporter, dialogToken);
+                download = result;
                 trace.Complete($"SHA-256 已校验 {result.ChecksumVerified}");
                 progress.IsVisible = false;
                 string verifyText = result.ChecksumVerified ? Ui.Text("（SHA-256 校验通过）") : "";
 
-                if (AppUpdateService.CanApplyInPlace())
+                if (AppUpdateService.CanApplyInPlace() && result.ChecksumVerified)
                 {
                     statusLabel.Text = Ui.Format($"下载完成{verifyText}，点击下方按钮将关闭当前程序、自动覆盖更新并重启。");
                     downloadButton.Content = Ui.Text("立即安装并重启");
@@ -188,7 +230,9 @@ public sealed partial class MainWindow
                 }
                 else
                 {
-                    statusLabel.Text = Ui.Format($"已下载到本机{verifyText}：{result.ZipPath}");
+                    statusLabel.Text = AppUpdateService.CanApplyInPlace() && !result.ChecksumVerified
+                        ? Ui.Text("安装包已下载，但未能取得 SHA-256 校验值。自动安装暂不可用。")
+                        : Ui.Format($"已下载到本机{verifyText}：{result.ZipPath}");
                     downloadButton.Content = Ui.Text("打开下载目录");
                     downloadButton.IsEnabled = true;
                 }
@@ -209,7 +253,7 @@ public sealed partial class MainWindow
             checkingUpdate = true;
             try
             {
-                activeInfo = await updateService.CheckForUpdateAsync(currentVersion, cts.Token);
+                activeInfo = await updateService.CheckForUpdateAsync(currentVersion, dialogToken);
                 trace.Complete(activeInfo.IsUpdateAvailable ? $"发现版本 {activeInfo.LatestVersion}" : "已是最新版本");
                 progress.IsVisible = false;
                 latestPill.IsVisible = true;

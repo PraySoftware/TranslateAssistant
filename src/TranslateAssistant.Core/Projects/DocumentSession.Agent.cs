@@ -55,9 +55,7 @@ public sealed partial class DocumentSession
                     throw new InvalidOperationException("拟修改的句子已有其他修改，请重新运行 Pi Agent。");
             }
 
-            ProjectState before = State.Snapshot();
-            long previousRevision = revision;
-            try
+            GroupUndo(ProjectUndoKind.AgentEdits, () =>
             {
                 foreach (AgentProjectEdit edit in edits)
                 {
@@ -69,14 +67,7 @@ public sealed partial class DocumentSession
                         case "tag": SetSentenceTags(entry, [.. GetSentenceEdit(entry)?.Tags ?? [], edit.Text.Trim()]); break;
                     }
                 }
-            }
-            catch
-            {
-                State = before;
-                revision = previousRevision;
-                sentenceEditsByPage = null;
-                throw;
-            }
+            });
         }
     }
 }

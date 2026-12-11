@@ -12,6 +12,7 @@ public sealed partial class MainWindow
         if (session is not { } owner || busyWithFile || closing || runningOcr is not null || IsSaving)
             return;
         var window = new GitWorkspaceWindow(owner, SynchronizeAsync, EditLocalAsync);
+        ConnectProjectUndo(window);
         await window.ShowDialog(this);
         SetControls();
 

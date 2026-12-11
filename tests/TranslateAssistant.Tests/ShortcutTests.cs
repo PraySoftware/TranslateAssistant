@@ -5,6 +5,16 @@ namespace TranslateAssistant.Tests;
 
 public sealed class ShortcutTests
 {
+    [Fact]
+    public void ProjectUndoKeepsThePreviousOcrUndoBinding()
+    {
+        var custom = new ReaderChord(Key.F8);
+        var overrides = new Dictionary<string, string> { ["UndoRegion"] = custom.Encode() };
+        Assert.Equal(custom, ReaderShortcuts.Get(ShortcutAction.UndoProject, overrides));
+        overrides[nameof(ShortcutAction.UndoProject)] = ReaderChord.None.Encode();
+        Assert.False(ReaderShortcuts.Get(ShortcutAction.UndoProject, overrides).IsBound);
+    }
+
     private static readonly Dictionary<string, string> NoOverrides = new(StringComparer.Ordinal);
 
     [Fact]

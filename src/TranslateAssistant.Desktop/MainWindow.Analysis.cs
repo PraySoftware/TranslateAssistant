@@ -32,6 +32,7 @@ public sealed partial class MainWindow
             page => _ = GoTo(page),
             SetControls);
         terminologyWindow = window;
+        ConnectProjectUndo(window);
         window.Closed += (_, _) =>
         {
             if (ReferenceEquals(terminologyWindow, window))
@@ -86,6 +87,7 @@ public sealed partial class MainWindow
             analysisDictionaries, query => _ = ShowDictionaryQuery(query), CreateCjkNlpSegmenter(),
             (src, tgt) => OpenTerminologyWorkbench(src, tgt), settings.UseGlossaryInAnalysis);
         analysisWindow = window;
+        ConnectProjectUndo(window);
         window.Closed += (_, _) =>
         {
             if (ReferenceEquals(analysisWindow, window))

@@ -12,25 +12,30 @@ public sealed partial class MainWindow
     {
         if (sentenceInput is null && SelectedEntry() is { } entry)
             SelectSentence(entry, expand: true);
-        if (sentenceInput is null || sentenceConfirmButton is null)
+        if (sentenceInput is null || sentenceConfirmButton is null || session is not { } owner)
         {
             StatusText.Text = Ui.Text("请先展开句子，再快速确认");
             return;
         }
 
         bool confirmed = false;
-        if (sentenceConfirmButton.IsEnabled)
+        owner.GroupSentenceConfirmations(() =>
         {
-            sentenceConfirmButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            confirmed = true;
-        }
-        // Confirming the original rebuilds the editor, so read the field again for the translation.
-        if (translationConfirmButton is { IsEnabled: true } translation)
-        {
-            translation.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            confirmed = true;
-        }
-        if (!confirmed)
+            if (sentenceConfirmButton is { IsEnabled: true } original)
+            {
+                original.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                confirmed = true;
+            }
+            // Confirming the original can rebuild the editor.
+            if (translationConfirmButton is { IsEnabled: true } translation)
+            {
+                translation.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                confirmed = true;
+            }
+        });
+        if (confirmed)
+            SetControls();
+        else
             StatusText.Text = Ui.Text("没有待确认的原文或译文");
     }
 

@@ -1,11 +1,8 @@
-using System.Diagnostics;
-using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -234,6 +231,7 @@ public sealed partial class AppUpdateService
                 }
             }
 
+            progress?.Report(.99);
             bool verified = false;
             if (!string.IsNullOrWhiteSpace(update.ChecksumsDownloadUrl))
             {
@@ -272,45 +270,6 @@ public sealed partial class AppUpdateService
         if (dir.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
             return false;
         return true;
-    }
-
-    public static void LaunchWindowsInPlaceUpdater(string zipPath, string? targetDirectory = null, int? currentPid = null)
-    {
-        if (!OperatingSystem.IsWindows())
-            throw new PlatformNotSupportedException("自动原地更新目前仅支持 Windows 便携包。");
-        string installDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(targetDirectory ?? AppContext.BaseDirectory));
-        string stageDir = Path.Combine(Path.GetDirectoryName(zipPath)!, "stage-" + Guid.NewGuid().ToString("N")[..8]);
-        if (Directory.Exists(stageDir))
-            Directory.Delete(stageDir, recursive: true);
-        ZipFile.ExtractToDirectory(zipPath, stageDir, overwriteFiles: true);
-
-        int pid = currentPid ?? Environment.ProcessId;
-        string scriptPath = Path.Combine(Path.GetDirectoryName(zipPath)!, "apply-update.ps1");
-        string escapedStage = stageDir.Replace("'", "''");
-        string escapedInstall = installDir.Replace("'", "''");
-        string exePath = Path.Combine(installDir, "TranslateAssistant.Desktop.exe").Replace("'", "''");
-        string script = $$"""
-            $ErrorActionPreference = 'Stop'
-            $targetPid = {{pid}}
-            for ($i = 0; $i -lt 60; $i++) {
-                if (-not (Get-Process -Id $targetPid -ErrorAction SilentlyContinue)) { break }
-                Start-Sleep -Milliseconds 500
-            }
-            Copy-Item -Path '{{escapedStage}}\*' -Destination '{{escapedInstall}}' -Recurse -Force
-            Remove-Item -Path '{{escapedStage}}' -Recurse -Force -ErrorAction SilentlyContinue
-            Start-Process -FilePath '{{exePath}}' -WorkingDirectory '{{escapedInstall}}'
-            """;
-        File.WriteAllText(scriptPath, script, new UTF8Encoding(false));
-
-        string shell = File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe"))
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe")
-            : "pwsh";
-        Process.Start(new ProcessStartInfo(shell)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            ArgumentList = { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath }
-        });
     }
 
     private async Task<string?> TryFetchExpectedSha256Async(string url, string assetName, CancellationToken token)

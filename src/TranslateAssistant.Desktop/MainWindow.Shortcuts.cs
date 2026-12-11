@@ -78,6 +78,7 @@ public sealed partial class MainWindow
         OcrLayerMenu.InputGesture = Gesture(ShortcutAction.OcrBounds);
         TranslationLayerMenu.InputGesture = Gesture(ShortcutAction.HoverTranslation);
         ExportTranslationButton.InputGesture = Gesture(ShortcutAction.ExportTranslation);
+        UndoProjectMenu.InputGesture = Gesture(ShortcutAction.UndoProject);
 
         KeyGesture? Gesture(ShortcutAction action)
         {
@@ -197,8 +198,8 @@ public sealed partial class MainWindow
                 Hint(ShortcutAction.Assistant, Ui.Text("AI 助手"), lit: true),
                 Hint(ShortcutAction.Sync, "Git", lit: true)
             };
-            if (PageCanvas.OcrSelections.Count > 0 || session.CanUndoRegionOcr(CurrentPage))
-                cmdHints.Insert(1, Hint(ShortcutAction.UndoRegion, Ui.Text("撤回选区"), lit: true));
+            if (CanUndoProject)
+                cmdHints.Insert(1, Hint(ShortcutAction.UndoProject, PageCanvas.OcrSelections.Count > 0 ? Ui.Text("撤回一框") : null, lit: true));
             return (Ui.Format($"{CommandKeyLabel} 快捷键"), cmdHints);
         }
 
@@ -222,7 +223,7 @@ public sealed partial class MainWindow
             return (Ui.Text("待识别选区"), [
                 new("Enter", Ui.Text("识别选区")),
                 new("", Ui.Text("继续追加选框"), BlenderHintKind.MouseLeft),
-                Hint(ShortcutAction.UndoRegion, Ui.Text("撤回一框")),
+                Hint(ShortcutAction.UndoProject, Ui.Text("撤回一框")),
                 new("Esc", Ui.Text("清除选区"))
             ]);
         }
@@ -282,8 +283,8 @@ public sealed partial class MainWindow
             Hint(ShortcutAction.Lookup, Ui.Text("查词")),
             new(CommandKeyLabel, Ui.Text("缩放"), BlenderHintKind.MouseWheel)
         };
-        if (session.CanUndoRegionOcr(CurrentPage))
-            browseHints.Insert(2, Hint(ShortcutAction.UndoRegion, Ui.Text("撤回选区")));
+        if (CanUndoProject)
+            browseHints.Insert(2, Hint(ShortcutAction.UndoProject));
         else if (session.IsDirty)
             browseHints.Add(SaveShortcut);
         browseHints.AddRange(NavigationHints());

@@ -117,6 +117,7 @@ public sealed partial class MainWindow
     {
         window.ShowInTaskbar = true;
         assistantWindows.Add(window);
+        ConnectProjectUndo(window);
         window.Closed += (_, _) => assistantWindows.Remove(window);
         window.Show(this);
     }

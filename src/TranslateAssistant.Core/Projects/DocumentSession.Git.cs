@@ -135,6 +135,8 @@ public sealed partial class DocumentSession
             ObjectDisposedException.ThrowIf(disposed, this);
             if (State.GitPdfUrl == url)
                 return;
+            string? prior = State.GitPdfUrl;
+            RecordUndo(ProjectUndoKind.PdfLink, () => State = State with { GitPdfUrl = prior });
             State = State with { GitPdfUrl = url };
             revision++;
         }
@@ -214,7 +216,7 @@ public sealed partial class DocumentSession
     {
         State = result with { CurrentPage = State.CurrentPage, Zoom = State.Zoom, FitToWindow = State.FitToWindow, Dpi = State.Dpi };
         sentenceEditsByPage = null;
-        regionOcrHistory.Clear();
+        undoHistory.Clear();
         revision++;
     }
 

@@ -316,6 +316,16 @@ public sealed partial class TerminologyWindow : Window
         }
     }
 
+    internal void RefreshAfterProjectUndo(ProjectUndoKind kind)
+    {
+        if (kind == ProjectUndoKind.Terminology)
+        {
+            if (!detailDirty)
+                RefreshList();
+            StatusBarText.Text = Ui.Text("已撤销术语修改");
+        }
+    }
+
     private void RefreshList()
     {
         IReadOnlyList<TermConcept> visible = owner.GetTerms(VisibleMaxPage);

@@ -62,8 +62,7 @@ public sealed partial class DocumentSession
                 ? new(existing, StringComparer.Ordinal)
                 : new(StringComparer.Ordinal);
             map[term.Id] = term with { UpdatedAt = DateTimeOffset.UtcNow };
-            State = State with { Terminology = map };
-            revision++;
+            ApplyTerminology(map);
         }
     }
 
@@ -84,10 +83,7 @@ public sealed partial class DocumentSession
                 changed++;
             }
             if (changed > 0)
-            {
-                State = State with { Terminology = map };
-                revision++;
-            }
+                ApplyTerminology(map);
         }
         return changed;
     }
@@ -101,8 +97,7 @@ public sealed partial class DocumentSession
                 return false;
             Dictionary<string, TermConcept> map = new(existing, StringComparer.Ordinal);
             map.Remove(id);
-            State = State with { Terminology = map.Count > 0 ? map : null };
-            revision++;
+            ApplyTerminology(map.Count > 0 ? map : null);
             return true;
         }
     }
@@ -152,10 +147,17 @@ public sealed partial class DocumentSession
             Dictionary<string, TermConcept> map = new(existing, StringComparer.Ordinal);
             map.Remove(mergeId);
             map[keepId] = combined;
-            State = State with { Terminology = map };
-            revision++;
+            ApplyTerminology(map);
             return combined;
         }
+    }
+
+    private void ApplyTerminology(Dictionary<string, TermConcept>? terms)
+    {
+        var before = State.Terminology;
+        RecordUndo(ProjectUndoKind.Terminology, () => State = State with { Terminology = before });
+        State = State with { Terminology = terms };
+        revision++;
     }
 
     /// <summary>Resolves a display target language (e.g. "简体中文") or ISO code into a normalized code.</summary>

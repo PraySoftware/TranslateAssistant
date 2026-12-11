@@ -8,9 +8,8 @@ public sealed record SentenceLayoutInput(string Id, IReadOnlyList<SentenceLocati
 public sealed record SentenceLayoutEdit(Guid Id, DateTimeOffset Created, IReadOnlyList<SentenceLayoutInput> Inputs,
     IReadOnlyList<SentenceOutlineEntry> Outputs)
 {
-    internal static SentenceLayoutEdit Split(SentenceOutlineEntry entry, int character)
+    internal static SentenceLayoutEdit Split(SentenceOutlineEntry entry, string text, int character)
     {
-        string text = entry.Text;
         if (character <= 0 || character >= text.Length || !StringInfo.ParseCombiningCharacters(text).Contains(character))
             throw new ArgumentException("请把光标放在两个字之间。");
         Guid id = Guid.NewGuid();
@@ -18,12 +17,19 @@ public sealed record SentenceLayoutEdit(Guid Id, DateTimeOffset Created, IReadOn
         int secondStart = text.Length - text[character..].TrimStart().Length;
         if (firstEnd == 0 || secondStart == text.Length)
             throw new ArgumentException("拆分后的两段都需要有文字。");
+        var textRegions = entry.TextRegions;
+        if (text != entry.Text)
+        {
+            int[] offsets = OcrCharacterDiff.MapTextOffsets(entry.Text, text);
+            textRegions = [.. textRegions.Select(span => span with { Start = offsets[span.Start], End = offsets[span.End] })
+                .Where(span => span.Start < span.End)];
+        }
         return new(id, DateTimeOffset.UtcNow, [new(entry.Id, entry.Locations)],
             [Part(0, firstEnd, 0), Part(secondStart, text.Length, 1)]);
 
         SentenceOutlineEntry Part(int start, int end, int index)
         {
-            SentenceTextRegion[] regions = [.. entry.TextRegions.Where(span => span.Start < end && span.End > start).Select(span =>
+            SentenceTextRegion[] regions = [.. textRegions.Where(span => span.Start < end && span.End > start).Select(span =>
             {
                 int left = Math.Max(start, span.Start);
                 int right = Math.Min(end, span.End);

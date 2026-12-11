@@ -119,7 +119,7 @@ public sealed partial class MainWindow
         {
             SelectSentence(entry, expand: true);
             await ShowSplitSelectedSentence();
-        }, CanEditLayout && mergeSentenceIds.Count < 2), ShortcutAction.Split));
+        }, CanEditLayout && mergeSentenceIds.Count < 2 && owner.GetSentenceEdit(entry)?.OriginalConfirmed == true), ShortcutAction.Split));
         bool inMulti = mergeSentenceIds.Contains(entry.Id);
         menu.Items.Add(MenuAction(inMulti ? Ui.Text("移出多选") : Ui.Text("加入多选（用于合并）"), () =>
         {

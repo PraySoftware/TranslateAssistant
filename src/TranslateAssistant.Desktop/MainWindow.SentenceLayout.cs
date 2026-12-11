@@ -152,7 +152,13 @@ public sealed partial class MainWindow
             StatusText.Text = Ui.Text("请先确认编辑过的原文或译文");
             return;
         }
-        var text = new TextBox { Text = entry.Text, IsReadOnly = true, AcceptsReturn = true,
+        if (owner.GetSentenceEdit(entry) is not { OriginalConfirmed: true } confirmed)
+        {
+            StatusText.Text = Ui.Text("请先确认原文，再拆分句子。");
+            return;
+        }
+        string original = confirmed.OriginalText ?? entry.Text;
+        var text = new TextBox { Text = original, IsReadOnly = true, AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap, MaxHeight = 165, Classes = { "outlineInput" } };
         var split = new Button { Content = Ui.Text("在光标处拆分"), Classes = { "primary" } };
         var cancel = new Button { Content = Ui.Text("取消") };
@@ -161,20 +167,20 @@ public sealed partial class MainWindow
             new TextBlock { Text = Ui.Text("将光标放在两段文字之间。"), TextWrapping = TextWrapping.Wrap },
             text
         } };
-        if (owner.GetSentenceEdit(entry) is { OriginalConfirmed: true } or { Translation.Length: > 0 })
-            form.Children.Add(new TextBlock { Text = Ui.Text("拆分可撤销。原条目的确认状态和译文保留在原条目中。"),
+        if (confirmed.Translation is { Length: > 0 })
+            form.Children.Add(new TextBlock { Text = Ui.Text("撤销拆分可恢复原条目和整句译文。"),
                 TextWrapping = TextWrapping.Wrap, Foreground = MutedText });
         var message = new TextBlock { Foreground = OutlineDifference, TextWrapping = TextWrapping.Wrap };
         form.Children.Add(message);
         Window dialog = MakeDialog(Ui.Text("拆分 OCR 条目"), form, cancel, split);
         cancel.Click += (_, _) => dialog.Close();
         text.GetObservable(TextBox.CaretIndexProperty).Subscribe(new SplitPositionObserver(index =>
-            split.IsEnabled = index > 0 && index < entry.Text.Length));
+            split.IsEnabled = index > 0 && index < original.Length));
         dialog.Opened += (_, _) => text.Focus();
         split.Click += (_, _) =>
         {
             try { dialog.Close(owner.SplitSentence(entry.Id, text.CaretIndex)[0]); }
-            catch (Exception error) when (error is ArgumentException or InvalidOperationException) { message.Text = error.Message; }
+            catch (Exception error) when (error is ArgumentException or InvalidOperationException) { message.Text = Ui.Text(error.Message); }
         };
         if (await dialog.ShowDialog<SentenceOutlineEntry?>(this) is { } first)
             PublishSentenceLayoutChange(Ui.Text("已拆分 OCR 条目"), first);

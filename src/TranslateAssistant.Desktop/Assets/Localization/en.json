@@ -20,7 +20,7 @@
   "2. 填写「提交说明」，点「提交」。点击一条提交可查看完整说明、文件列表与差异。": "2. Fill in the \"Submission Instructions\" and click \"Submit\". Click on a commit to see the full description, file list and differences.",
   "2. 打开扫描件后，点右侧「识别整份 PDF」。要重新识别并比对当前页，在「文字识别」区域点「比对本页」。": "2. After opening the scan, click \"Recognize entire PDF\" on the right. To re-recognize and compare the current page, click \"Compare this page\" in the \"Text Recognition\" area.",
   "2. 点击大纲条目，或点 PDF 上已经识别的句子。被选中的句子会变绿，旁边显示「已选 N 句」。可以翻页继续选，再点同一句可取消。": "2. Click on the outline entry, or click on the recognized sentence on the PDF. The selected sentence will turn green and \"N sentences selected\" will be displayed next to it. You can turn the page to continue selecting, and click the same sentence again to cancel.",
-  "2. 跨行句子可分别框住上一行的末尾和下一行的开头。只框该句的文字，识别时会分别裁图，再把结果按阅读顺序合成一条。": "2. Cross-line sentences can frame the end of the previous line and the beginning of the next line respectively. Only the text of the sentence is framed, and the images are cropped separately during recognition, and then the results are combined into one text in reading order.",
+  "2. 每个框只框住一行里的文字。跨行句子可分别框住上一行末尾和下一行开头。两个引擎直接识别每个框的图像，结果按阅读顺序合成一条。": "2. Keep each box on a single line. For a sentence spanning two lines, box the end of the first line and the start of the next. Both engines read each crop directly, and the results are combined in reading order.",
   "3. 可创建分支。在列表中选择目标分支后，点「切换分支」或「合并到当前分支」。切换或合并前请先提交当前改动。": "3. Branches can be created. After selecting the target branch in the list, click \"Switch Branch\" or \"Merge to Current Branch\". Please commit your current changes before switching or merging.",
   "3. 在 PDF 上点一句，右侧「句子大纲」会展开对应条目。修改后点「确认原文」，填写翻译后点「确认译文」。": "3. Click on a sentence on the PDF, and the \"Sentence Outline\" on the right will expand the corresponding entry. After modification, click \"Confirm Original Text\", fill in the translation and click \"Confirm Translation\".",
   "3. 点「完成选择」，再点真正要翻译或校对的句子。点「辅助翻译」或「辅助判断」开启对话，已选的参考句会随请求发送。": "3. Click \"Complete Selection\", then click on the sentence you really want to translate or proofread. Click \"Assisted Translation\" or \"Assisted Judgment\" to start the conversation, and the selected reference sentences will be sent with the request.",
@@ -352,7 +352,7 @@
   "右侧大纲收起来时，用「视图 → 显示或隐藏右侧栏」打开。也可以点右上角的侧栏图标。": "When the right outline is collapsed, use \"View → Show or Hide Right Column\" to open it. You can also click the sidebar icon in the upper right corner.",
   "右侧检查器把「词典命中」「AI 推断」「歧义」「未解析」分开标注。词典候选保留原词条、释义、来源和许可；模型只负责选择义项或给出语境解释。": "The inspector on the right labels \"dictionary hit\", \"AI inference\", \"ambiguity\" and \"unresolved\" separately. Dictionary candidates retain the original entry, meaning, source and license; the model is only responsible for selecting meanings or giving contextual explanations.",
   "右键": "Right click",
-  "右键大纲条目或 PDF 上的句子，选「拆分句子…」。在对话框把光标放在要断开的两个字之间，再确认。": "Right-click on the outline entry or sentence on the PDF and select \"Split Sentence...\". In the dialog box, place the cursor between the two words you want to disconnect, and then confirm.",
+  "先确认原文，再右键大纲条目或 PDF 上的句子，选「拆分句子…」。把光标放在已确认原文中要断开的位置，两段都会保留确认状态。": "Confirm the source text, then right-click the sentence in the outline or PDF and choose Split Sentence. Place the cursor where you want to split the confirmed text. Both parts stay confirmed.",
   "右键快速加入": "Right click to join quickly",
   "右键直接合并": "Right-click to merge directly",
   "右键菜单": "Right-click menu",
@@ -698,7 +698,7 @@
   "拆分 OCR 条目": "Split OCR entries",
   "拆分句子": "Split sentences",
   "拆分句子…": "Split sentences…",
-  "拆分可撤销。原条目的确认状态和译文保留在原条目中。": "Split can be undone. The confirmation status and translation of the original entry remain in the original entry.",
+  "撤销拆分可恢复原条目和整句译文。": "Undo the split to restore the original entry and its full translation.",
   "拆分或合并": "Split or merge",
   "拆分或合并句子": "sentence split or merge",
   "拉取合并": "Pull merge",
@@ -1407,5 +1407,6 @@
   "＋ 添加": "+ Add",
   "＋ 附件": "+ Attachment",
   "🔒 锁定 {0}": "🔒 Lock {0}",
-  "🔒 锁定译名": "🔒 Lock translation"
+  "🔒 锁定译名": "🔒 Lock translation",
+  "请先确认原文，再拆分句子。": "Confirm the source text before splitting the sentence."
 }

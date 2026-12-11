@@ -271,6 +271,25 @@ def recognize(engine, image_path):
     return {"lines": lines}
 
 
+
+def recognize_selection(engine, image_path):
+    import numpy as np
+    from paddlex.inference.pipelines.components import cal_ocr_word_box
+
+    image = load_image(image_path)
+    height, width = image.shape[:2]
+    region = np.array([[0, 0], [width, 0], [width, height], [0, height]], dtype=np.float32)
+    lines = []
+    for result in engine.paddlex_pipeline.text_rec_model([image], return_word_box=True):
+        text, word_info = result["rec_text"]
+        if not text.strip():
+            continue
+        word_texts, word_boxes = cal_ocr_word_box(text, region, word_info)
+        words = [{"text": str(word), "region": points(polygon)}
+                 for word, polygon in zip(word_texts, word_boxes, strict=True)]
+        lines.append({"text": text, "score": float(result["rec_score"]), "region": points(region), "words": words})
+    return {"lines": lines}
+
 def serve(protocol):
     def report(stage):
         print(json.dumps({"progress": stage}, ensure_ascii=False), file=protocol, flush=True)
@@ -297,7 +316,12 @@ def serve(protocol):
                     engine = create_engine()
                 engine_is_korean = korean
             stage = "preparation" if prepare else "inference"
-            reply = {"ready": True} if prepare else recognize(engine, image_path)
+            if prepare:
+                reply = {"ready": True}
+            elif request.get("selection") is True:
+                reply = recognize_selection(engine, image_path)
+            else:
+                reply = recognize(engine, image_path)
             response = json.dumps(reply, ensure_ascii=False, allow_nan=False)
         except Exception as error:
             frames = [{"function": frame.f_code.co_name, "line": line}

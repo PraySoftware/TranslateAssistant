@@ -17,22 +17,43 @@ public sealed class ProjectWorkflowTests
         SentenceOutlineEntry[] original = [.. source.CreateSentenceOutline().Entries];
         source.ConfirmSentenceTranslation(original[0], "已保存的旧译文");
         source.ConfirmSentenceOriginal(original[1], "Leave the neighbor alone.");
+        Assert.Throws<InvalidOperationException>(() => source.SplitSentence(original[0].Id, 6));
+        Assert.False(source.HasLayoutEdits);
 
-        var split = source.SplitSentence(original[0].Id, 6);
-        Assert.Equal(["Alpha", "beta."], split.Select(entry => entry.Text));
+        const string corrected = "Long corrected alpha beta.";
+        source.ConfirmSentenceOriginal(original[0], corrected);
+        source.SetSentenceTags(original[0], ["章节"]);
+        var split = source.SplitSentence(original[0].Id, corrected.IndexOf("beta", StringComparison.Ordinal));
+        Assert.Equal(["Long corrected alpha", "beta."], split.Select(entry => entry.Text));
+        Assert.All(split, entry =>
+        {
+            Assert.True(source.GetSentenceEdit(entry)?.OriginalConfirmed);
+            Assert.Contains("章节", source.GetSentenceEdit(entry)!.Tags!);
+        });
+        var review = source.GetPageReviewSummaries()[0];
+        Assert.Equal(0, review.NeedsConfirmation);
+        Assert.Equal(0, review.NeedsCorrection);
         Assert.True(split[0].Locations[0].Regions[^1].Bounds.Right < split[1].Locations[0].Regions[0].Bounds.X);
         Assert.Equal("Leave the neighbor alone.", source.GetSentenceEdit(original[1])?.OriginalText);
         Assert.Empty(source.BuildConfirmedTranslationExport());
+
+        Assert.Equal(ProjectUndoKind.Layout, source.UndoLastChange());
+        Assert.Equal("已保存的旧译文", source.GetSentenceEdit(original[0])?.Translation);
+        Assert.Equal(original.Select(entry => entry.Id), source.CreateSentenceOutline().Entries.Select(entry => entry.Id));
+        split = source.SplitSentence(original[0].Id, corrected.IndexOf("beta", StringComparison.Ordinal));
         var merged = source.MergeSentences([split[1].Id, split[0].Id]);
-        Assert.Equal("Alpha beta.", merged.Text);
+        Assert.Equal(corrected, merged.Text);
 
         string archive = files.PathFor("layout.taproj");
         await source.SaveAsync(archive);
         using var reopened = await DocumentSession.OpenProjectAsync(archive);
         Assert.Equal([merged.Id, original[1].Id], reopened.CreateSentenceOutline().Entries.Select(entry => entry.Id));
         Assert.True(reopened.UndoSentenceLayout());
+        Assert.All(reopened.CreateSentenceOutline().Entries.Take(2),
+            entry => Assert.True(reopened.GetSentenceEdit(entry)?.OriginalConfirmed));
         Assert.True(reopened.UndoSentenceLayout());
         Assert.Equal("已保存的旧译文", reopened.GetSentenceEdit(original[0])?.Translation);
+        Assert.Equal(corrected, reopened.GetSentenceEdit(original[0])?.OriginalText);
         Assert.Equal("Leave the neighbor alone.", reopened.GetSentenceEdit(original[1])?.OriginalText);
     }
 

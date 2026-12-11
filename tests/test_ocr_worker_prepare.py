@@ -20,6 +20,23 @@ class WorkerPreparationTests(unittest.TestCase):
                 create.assert_called_once_with()
                 recognize.assert_called_once_with(engine, "café.bmp")
 
+    def test_selection_requests_use_the_recognition_only_path(self):
+        lines = {"lines": [{"text": "마법을"}]}
+        engine = object()
+        with (
+            patch.object(worker, "create_engine", return_value=engine),
+            patch.object(worker, "recognize", side_effect=AssertionError("detection should not run")),
+            patch.object(worker, "recognize_selection", return_value=lines) as select,
+        ):
+            self.assertEqual([lines], self.serve(worker, {"path": "crop.bmp", "selection": True}))
+            select.assert_called_once_with(engine, "crop.bmp")
+        with (
+            patch.object(surya_worker, "create_engine", return_value=engine),
+            patch.object(surya_worker, "recognize", return_value=lines) as recognize,
+        ):
+            self.assertEqual([lines], self.serve(surya_worker, {"path": "crop.bmp", "selection": True}))
+            recognize.assert_called_once_with(engine, "crop.bmp", selection=True)
+
     def test_failed_preparation_reports_the_error_and_can_retry(self):
         for module in (worker, surya_worker):
             with self.subTest(worker=module.__name__):

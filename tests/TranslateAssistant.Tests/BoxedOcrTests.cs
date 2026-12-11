@@ -171,6 +171,7 @@ public sealed class BoxedOcrTests
         OcrLine original = Line("먼저 확인한 문장입니다.", .10, .30, .46);
         document.TryApplyOcr(0, [original], false, default);
         var entry = Assert.Single(document.CreateSentenceOutline().GetPage(0));
+        document.ConfirmSentenceOriginal(entry, original.Text);
         var parts = document.SplitSentence(entry.Id, original.Text.IndexOf(' ') + 1);
         foreach (var part in parts)
             document.SetSentenceDeleted(part, deleted: true);
@@ -190,6 +191,7 @@ public sealed class BoxedOcrTests
         Assert.Equal(parts.Select(part => part.Id), document.CreateSentenceOutline(includeDeleted: true).GetPage(0)
             .Where(item => document.GetSentenceEdit(item)?.IsDeleted == true).Select(item => item.Id));
 
+        document.ConfirmSentenceOriginal(boxed, replacement.Text);
         var newParts = document.SplitSentence(boxed.Id, replacement.Text.IndexOf(' ') + 1);
         Assert.Equal(newParts.Select(part => part.Id), document.CreateSentenceOutline().GetPage(0).Select(item => item.Id));
         Assert.True(document.UndoSentenceLayout());

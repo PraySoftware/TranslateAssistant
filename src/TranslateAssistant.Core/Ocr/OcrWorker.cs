@@ -44,8 +44,8 @@ public sealed class OcrWorker(string scriptPath, string? pythonPath = null, stri
             ? true : throw new InvalidDataException($"{engineName} 没有确认模型已就绪。"), token, progress);
     }
 
-    internal Task<WorkerLine[]> RecognizeAsync(string bitmapPath, CancellationToken token, bool korean = false) =>
-        SendAsync("inference", korean ? new { path = bitmapPath, korean = true } : new { path = bitmapPath }, reply => reply.Lines
+    internal Task<WorkerLine[]> RecognizeAsync(string bitmapPath, CancellationToken token, bool korean = false, bool selection = false) =>
+        SendAsync(selection ? "selection inference" : "inference", new { path = bitmapPath, korean, selection }, reply => reply.Lines
             ?? throw new InvalidDataException($"{engineName} 响应缺少识别结果。"), token);
 
     private async Task<T> SendAsync<T>(string operation, object request, Func<WorkerReply, T> readResult, CancellationToken token,

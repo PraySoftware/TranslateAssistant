@@ -194,66 +194,162 @@ public sealed partial class AppUpdateService
             IsUpdateAvailable: latest > current);
     }
 
-    public async Task<DownloadedUpdate> DownloadAndVerifyAsync(AppUpdateInfo update, IProgress<double>? progress,
-        CancellationToken token = default)
+    public Task<DownloadedUpdate> DownloadAndVerifyAsync(AppUpdateInfo update, IProgress<double>? progress,
+        CancellationToken token = default) => DownloadAndVerifyAsync(update, Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "TranslateAssistant", "updates", SanitizeTag(update.TagName)), progress, token);
+
+    internal async Task<DownloadedUpdate> DownloadAndVerifyAsync(AppUpdateInfo update, string root, IProgress<double>? progress,
+        CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(update.AssetDownloadUrl) || string.IsNullOrWhiteSpace(update.AssetName))
             throw new InvalidOperationException("该版本暂未上传当前系统的压缩包，请稍后重试或前往 GitHub 查看构建进度。");
-
-        string root = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "TranslateAssistant", "updates", SanitizeTag(update.TagName));
         Directory.CreateDirectory(root);
         string targetPath = Path.Combine(root, Path.GetFileName(update.AssetName));
         string tempPath = targetPath + "." + Guid.NewGuid().ToString("N")[..8] + ".part";
 
         try
         {
-            using HttpResponseMessage response = await http.GetAsync(update.AssetDownloadUrl, HttpCompletionOption.ResponseHeadersRead, token)
-                .ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode)
-                throw new IOException($"下载安装包失败（HTTP {(int)response.StatusCode}）。");
+            string? expectedHash = string.IsNullOrWhiteSpace(update.ChecksumsDownloadUrl) ? null :
+                await TryFetchExpectedSha256Async(update.ChecksumsDownloadUrl, update.AssetName, token).ConfigureAwait(false);
 
-            long? totalBytes = response.Content.Headers.ContentLength ?? update.AssetSizeBytes;
-            await using (Stream remote = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false))
-            await using (FileStream local = new(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 131072, useAsync: true))
+            var progressLock = new object();
+            double lastProgress = 0;
+            void ReportBytes(long read, long? total)
             {
+                if (total is not > 0 || progress is null)
+                    return;
+                double fraction = Math.Min((double)read / total.Value, .99);
+                lock (progressLock)
+                {
+                    if (fraction <= lastProgress)
+                        return;
+                    lastProgress = fraction;
+                    progress.Report(fraction);
+                }
+            }
+
+            bool downloaded = expectedHash is not null && update.AssetSizeBytes is >= 8 * 1024 * 1024 &&
+                await TryDownloadRangesAsync(update.AssetDownloadUrl, tempPath, update.AssetSizeBytes.Value, ReportBytes, token)
+                    .ConfigureAwait(false);
+            if (!downloaded)
+            {
+                File.Delete(tempPath);
+                using var response = await http.GetAsync(update.AssetDownloadUrl, HttpCompletionOption.ResponseHeadersRead, token)
+                    .ConfigureAwait(false);
+                if (response.StatusCode != HttpStatusCode.OK)
+                    throw new IOException($"下载安装包失败（HTTP {(int)response.StatusCode}）。");
+                long? total = response.Content.Headers.ContentLength ?? update.AssetSizeBytes;
+                await using Stream remote = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+                await using FileStream local = new(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 131072, useAsync: true);
                 byte[] buffer = new byte[131072];
-                long readTotal = 0;
+                long received = 0;
                 int read;
                 while ((read = await remote.ReadAsync(buffer, token).ConfigureAwait(false)) > 0)
                 {
                     await local.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);
-                    readTotal += read;
-                    if (totalBytes is > 0)
-                        progress?.Report(Math.Clamp((double)readTotal / totalBytes.Value, 0, 0.99));
+                    ReportBytes(received += read, total);
                 }
+                if (total is { } length && received != length)
+                    throw new IOException("安装包下载不完整，请重试。");
             }
 
             progress?.Report(.99);
-            bool verified = false;
-            if (!string.IsNullOrWhiteSpace(update.ChecksumsDownloadUrl))
+            if (expectedHash is not null)
             {
-                string? expectedHash = await TryFetchExpectedSha256Async(update.ChecksumsDownloadUrl, update.AssetName, token)
-                    .ConfigureAwait(false);
-                if (!string.IsNullOrWhiteSpace(expectedHash))
-                {
-                    await using FileStream check = File.OpenRead(tempPath);
-                    string actualHash = Convert.ToHexStringLower(await SHA256.HashDataAsync(check, token).ConfigureAwait(false));
-                    if (!actualHash.Equals(expectedHash, StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidDataException("下载的安装包 SHA-256 校验失败，已自动丢弃，请重试。");
-                    verified = true;
-                }
+                await using FileStream check = File.OpenRead(tempPath);
+                string actualHash = Convert.ToHexStringLower(await SHA256.HashDataAsync(check, token).ConfigureAwait(false));
+                if (!actualHash.Equals(expectedHash, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("下载的安装包 SHA-256 校验失败，已自动丢弃，请重试。");
             }
 
             File.Move(tempPath, targetPath, overwrite: true);
             progress?.Report(1.0);
-            return new DownloadedUpdate(targetPath, verified);
+            return new DownloadedUpdate(targetPath, expectedHash is not null);
         }
         finally
         {
             try { if (File.Exists(tempPath)) File.Delete(tempPath); }
             catch (IOException) { }
+        }
+    }
+
+    private async Task<bool> TryDownloadRangesAsync(string url, string path, long total,
+        Action<long, long?> report, CancellationToken token)
+    {
+        const int parts = 4;
+        using var attempt = CancellationTokenSource.CreateLinkedTokenSource(token);
+        using var probeTimeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        probeTimeout.CancelAfter(TimeSpan.FromSeconds(12));
+        try
+        {
+            using var probe = await RequestRangeAsync(0, 0, null, probeTimeout.Token).ConfigureAwait(false);
+            if (!IsExactRange(probe, 0, 0))
+                return false;
+            Uri? resolved = probe.RequestMessage?.RequestUri;
+            string source = resolved is { Scheme: "https" } ? resolved.AbsoluteUri : url;
+            EntityTagHeaderValue? validator = probe.Headers.ETag is { IsWeak: false } tag ? tag : null;
+
+            await using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 1,
+                FileOptions.Asynchronous | FileOptions.RandomAccess);
+            file.SetLength(total);
+            long received = 0;
+            long chunkSize = total / parts;
+            await Task.WhenAll(Enumerable.Range(0, parts).Select(index => ReadPartAsync(index))).ConfigureAwait(false);
+            return true;
+
+            async Task ReadPartAsync(int index)
+            {
+                try
+                {
+                    long from = index * chunkSize;
+                    long end = index == parts - 1 ? total - 1 : from + chunkSize - 1;
+                    using var response = await RequestRangeAsync(from, end, validator, attempt.Token, source).ConfigureAwait(false);
+                    if (!IsExactRange(response, from, end))
+                        throw new IOException("服务器未返回请求的安装包分段。");
+
+                    await using Stream stream = await response.Content.ReadAsStreamAsync(attempt.Token).ConfigureAwait(false);
+                    byte[] buffer = new byte[131072];
+                    long position = from;
+                    int count;
+                    while ((count = await stream.ReadAsync(buffer, attempt.Token).ConfigureAwait(false)) > 0)
+                    {
+                        if (count > end - position + 1)
+                            throw new IOException("安装包分段的长度无效。");
+                        await RandomAccess.WriteAsync(file.SafeFileHandle, buffer.AsMemory(0, count), position, attempt.Token)
+                            .ConfigureAwait(false);
+                        position += count;
+                        report(Interlocked.Add(ref received, count), total);
+                    }
+                    if (position != end + 1)
+                        throw new IOException("安装包分段下载不完整。");
+                }
+                catch
+                {
+                    attempt.Cancel();
+                    throw;
+                }
+            }
+        }
+        catch (Exception error) when (!token.IsCancellationRequested && error is HttpRequestException or IOException or OperationCanceledException)
+        {
+            return false;
+        }
+
+        bool IsExactRange(HttpResponseMessage response, long from, long to) =>
+            response.StatusCode == HttpStatusCode.PartialContent &&
+            response.Content.Headers.ContentRange is { Unit: "bytes", From: var first, To: var last, Length: var size } &&
+            first == from && last == to && size == total &&
+            (response.Content.Headers.ContentLength is not { } length || length == to - from + 1);
+
+        async Task<HttpResponseMessage> RequestRangeAsync(long from, long to, EntityTagHeaderValue? validator,
+            CancellationToken ct, string? source = null)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, source ?? url);
+            request.Headers.Range = new RangeHeaderValue(from, to);
+            if (validator is not null)
+                request.Headers.IfRange = new RangeConditionHeaderValue(validator);
+            return await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         }
     }
 
@@ -273,15 +369,17 @@ public sealed partial class AppUpdateService
 
     private async Task<string?> TryFetchExpectedSha256Async(string url, string assetName, CancellationToken token)
     {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(12));
         try
         {
-            using HttpResponseMessage response = await http.GetAsync(url, token).ConfigureAwait(false);
+            using HttpResponseMessage response = await http.GetAsync(url, timeout.Token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
                 return null;
-            string text = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
+            string text = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
             return ParseChecksum(text, assetName);
         }
-        catch (Exception error) when (error is HttpRequestException or IOException)
+        catch (Exception error) when (!token.IsCancellationRequested && error is HttpRequestException or IOException or OperationCanceledException)
         {
             return null;
         }

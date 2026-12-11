@@ -23,21 +23,6 @@
       <Setter Property="Padding" Value="8,2" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
-    <Style Selector="Button.gitSegment">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="18" />
-      <Setter Property="Padding" Value="14,6" />
-      <Setter Property="FontSize" Value="12" />
-      <Setter Property="Foreground" Value="{DynamicResource ReaderMuted}" />
-    </Style>
-    <Style Selector="Button.gitSegment.active /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource MdTonalContainer}" />
-      <Setter Property="Foreground" Value="{DynamicResource MdOnTonalContainer}" />
-    </Style>
-    <Style Selector="Button.gitSegment.active">
-      <Setter Property="FontWeight" Value="SemiBold" />
-    </Style>
     <Style Selector="Button.gitChangesCard">
       <Setter Property="HorizontalAlignment" Value="Stretch" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -51,7 +36,7 @@
       <Setter Property="Background" Value="{DynamicResource ReaderSelected}" />
       <Setter Property="BorderBrush" Value="{DynamicResource ReaderAccent}" />
     </Style>
-    <Style Selector="Button.gitSegment /template/ ContentPresenter, Button.gitChangesCard /template/ ContentPresenter">
+    <Style Selector="Button.gitChangesCard /template/ ContentPresenter">
       <Setter Property="Transitions">
         <Transitions>
           <BrushTransition Property="Background" Duration="0:0:0.16" Easing="CubicEaseOut" />
@@ -105,16 +90,6 @@
           </StackPanel>
         </StackPanel>
 
-        <!-- Segmented Scope Switch -->
-        <Border Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center"
-                Background="{DynamicResource ReaderInset}" BorderBrush="{DynamicResource ReaderDivider}"
-                BorderThickness="1" CornerRadius="22" Padding="3">
-          <StackPanel Orientation="Horizontal" Spacing="2">
-            <Button Name="LocalScopeButton" Classes="gitSegment active" Content="{l:Tr '本地仓库'}" Click="LocalScopeClicked" />
-            <Button Name="RemoteScopeButton" Classes="gitSegment" Content="{l:Tr '远程同步'}" Click="RemoteScopeClicked" />
-          </StackPanel>
-        </Border>
-
         <!-- Action Buttons -->
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
           <Button Name="RefreshLocalButton" Classes="secondary" Content="{l:Tr '刷新'}" Padding="10,6" FontSize="12" Click="RefreshLocalClicked" />
@@ -127,9 +102,9 @@
       </Grid>
     </Border>
 
-    <!-- Remote Configuration Bar (Remote mode only) -->
+    <!-- Remote configuration -->
     <Border Grid.Row="1" Name="RemoteFields" Background="{DynamicResource ReaderInset}"
-            BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1" Padding="16,8" IsVisible="False">
+            BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1" Padding="16,8">
       <Grid ColumnDefinitions="Auto,*,Auto,190" ColumnSpacing="10">
         <TextBlock Text="{l:Tr '远程仓库'}" Classes="gitSection" VerticalAlignment="Center" />
         <TextBox Grid.Column="1" Name="Remote" Classes="outlineInput" Watermark="{l:Tr 'HTTPS、SSH 或本机仓库路径'}"
@@ -160,16 +135,18 @@
             </Button>
           </StackPanel>
 
-          <!-- Branch List -->
-          <Grid Grid.Row="1" RowDefinitions="Auto,*,Auto" Margin="6,2,6,4">
+          <Grid Grid.Row="1" RowDefinitions="Auto,*,Auto,*,Auto" Margin="6,2,6,4">
             <Grid ColumnDefinitions="*,Auto" Margin="6,4,4,4">
-              <TextBlock Name="BranchesLabel" Text="{l:Tr '本地分支'}" Classes="gitSection" VerticalAlignment="Center" />
+              <TextBlock Text="{l:Tr '本地分支'}" Classes="gitSection" VerticalAlignment="Center" />
               <Button Grid.Column="1" Name="NewBranch" Classes="quiet" Content="{l:Tr '＋ 新建'}" FontSize="11" Padding="6,2"
                       Click="NewBranchClicked" />
             </Grid>
             <ListBox Grid.Row="1" Name="Branches" Classes="gitList" SelectionChanged="BranchSelected"
-                     AutomationProperties.Name="{l:Tr '分支'}" />
-            <StackPanel Grid.Row="2" Name="LocalActions" Orientation="Horizontal" Spacing="6" Margin="4,4,4,4">
+                     AutomationProperties.Name="{l:Tr '本地分支'}" />
+            <TextBlock Grid.Row="2" Text="{l:Tr '远程分支'}" Classes="gitSection" Margin="6,7,4,2" />
+            <ListBox Grid.Row="3" Name="RemoteBranches" Classes="gitList" SelectionChanged="BranchSelected"
+                     AutomationProperties.Name="{l:Tr '远程分支'}" />
+            <StackPanel Grid.Row="4" Orientation="Horizontal" Spacing="6" Margin="4,4,4,4">
               <Button Name="SwitchBranch" Classes="secondary" Content="{l:Tr '切换分支'}" FontSize="11" Padding="8,4"
                       Click="SwitchBranchClicked" />
               <Button Name="MergeBranch" Classes="secondary" Content="{l:Tr '合并到当前'}" FontSize="11" Padding="8,4"
@@ -182,7 +159,7 @@
                   BorderThickness="0,1,0,0" Padding="10,10">
             <StackPanel Spacing="7">
               <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Name="CommitBoxTitle" Text="{l:Tr '提交说明'}" Classes="gitSection" VerticalAlignment="Center" />
+                <TextBlock Text="{l:Tr '提交说明'}" Classes="gitSection" VerticalAlignment="Center" />
                 <TextBlock Text="{l:Tr 'Ctrl+Enter 提交'}" Classes="gitMeta" VerticalAlignment="Center" />
               </Grid>
               <TextBox Name="Message" Classes="outlineInput" AcceptsReturn="True" MinHeight="64" MaxHeight="110"
@@ -190,6 +167,7 @@
                        AutomationProperties.Name="{l:Tr '提交说明'}" />
               <Button Name="CommitLocal" Classes="primary" Content="{l:Tr '提交到本地仓库'}" HorizontalAlignment="Stretch"
                       HorizontalContentAlignment="Center" Click="CommitLocalClicked" />
+              <TextBlock Text="{l:Tr '说明用于新提交。推送已有提交会沿用原说明。'}" Classes="gitMeta" TextWrapping="Wrap" />
             </StackPanel>
           </Border>
         </Grid>
@@ -201,8 +179,8 @@
       <Border Grid.Column="2" Classes="mdCard" ClipToBounds="True">
         <Grid RowDefinitions="Auto,*">
           <Border BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1" Padding="12,9">
-            <Grid ColumnDefinitions="Auto,*,180" ColumnSpacing="8">
-              <TextBlock Text="{l:Tr '提交历史'}" Classes="gitSection" VerticalAlignment="Center" />
+            <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
+              <TextBlock Name="HistoryTitle" Text="{l:Tr '提交历史'}" Classes="gitSection" VerticalAlignment="Center" />
               <Border Grid.Column="1" Classes="gitPill" HorizontalAlignment="Left">
                 <TextBlock Name="CommitCountLabel" Text="{l:Tr '0 条'}" FontSize="11" Foreground="{DynamicResource ReaderMuted}" />
               </Border>

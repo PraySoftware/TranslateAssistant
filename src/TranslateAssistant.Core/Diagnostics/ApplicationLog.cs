@@ -14,6 +14,7 @@ public sealed record ApplicationLogEntry(DateTimeOffset Timestamp, string Sessio
 
 public sealed class ApplicationLog
 {
+    internal const string GitProjectProblemKey = "Git.ProjectProblem";
     internal const string GitExitCodeKey = "Git.ExitCode";
     internal const string GitCredentialsRequiredKey = "Git.CredentialsRequired";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -122,6 +123,7 @@ public sealed class ApplicationLog
         {
             string code = cause switch
             {
+                _ when cause.Data[GitProjectProblemKey] is "unsupported-project-path" => "Git 工程分支含有不受支持的文件",
                 _ when cause.Data[GitExitCodeKey] is int exitCode => cause.Data[GitCredentialsRequiredKey] is true
                     ? $"Git 退出码 {exitCode}，需要配置凭据" : $"Git 退出码 {exitCode}",
                 HttpRequestException { StatusCode: { } status } => $"HTTP {(int)status}",

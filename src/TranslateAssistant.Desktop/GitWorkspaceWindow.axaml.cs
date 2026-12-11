@@ -42,6 +42,7 @@ public sealed record GitFileRow(string Path, string Status, string Label)
         string shortId = stem.Length >= 8 ? stem[..8] : stem;
         string label = folder switch
         {
+            "README.md" => item.Path,
             "ocr" when int.TryParse(stem, out int page) => Ui.Format($"第 {page} 页 · OCR"),
             "sentences" => Ui.Format($"句子校订 / 译文 · {shortId}"),
             "notes" => Ui.Format($"文本批注 · {shortId}"),
@@ -58,24 +59,26 @@ public sealed record GitFileRow(string Path, string Status, string Label)
 public sealed partial class GitWorkspaceWindow : Window
 {
     private readonly DocumentSession owner = null!;
-    private readonly Func<string, string, bool, string, CancellationToken, Task<string>> sync = null!;
+    private readonly Func<string, string, bool, string, CancellationToken, Task<(string Message, bool CreatedCommit)>> sync = null!;
     private readonly Func<GitLocalAction, string, CancellationToken, Task<string>> edit = null!;
     private GitLocalInfo? local;
+    private GitProjectHistory? localHistory;
+    private GitProjectHistory? remoteHistory;
     private GitProjectHistory? history;
+    private GitProjectBranchView? localView;
     private GitProjectBranchView? view;
     private IReadOnlyList<GitProjectCommit> allCommits = [];
     private CancellationTokenSource? operation;
-    private bool localScope = true;
     private bool changingSelection;
     private bool closed;
-    private string? displayedRemote;
+    private string? loadedRemote;
     private string? displayedBranch;
     private GitProjectCommit? selectedCommit;
     private string currentDiff = "";
 
     public GitWorkspaceWindow() => InitializeComponent();
 
-    internal GitWorkspaceWindow(DocumentSession owner, Func<string, string, bool, string, CancellationToken, Task<string>> sync,
+    internal GitWorkspaceWindow(DocumentSession owner, Func<string, string, bool, string, CancellationToken, Task<(string Message, bool CreatedCommit)>> sync,
         Func<GitLocalAction, string, CancellationToken, Task<string>> edit) : this()
     {
         this.owner = owner;
@@ -91,21 +94,14 @@ public sealed partial class GitWorkspaceWindow : Window
         GitDocument.Text = owner.State.OriginalName;
         Remote.Text = owner.State.GitSync?.Remote;
         Branch.Text = owner.State.GitSync?.Branch ?? "translateassistant";
-        localScope = owner.ProjectPath is not null;
-        GitStatus.Text = localScope ? Ui.Text("正在加载本地仓库…") : Ui.Text("填写远程地址后可从本地缓存或远程获取提交历史。");
+        GitStatus.Text = Ui.Text("正在读取 Git 工作区…");
         RenderDiff(Ui.Text("选择一项改动查看差异。"));
         Message.TextChanged += (_, _) => UpdateControls();
         Remote.TextChanged += (_, _) => UpdateControls();
         Branch.TextChanged += (_, _) => UpdateControls();
         AddHandler(KeyDownEvent, CommitShortcut, RoutingStrategies.Tunnel);
         ActualThemeVariantChanged += (_, _) => RenderDiff(currentDiff);
-        Opened += async (_, _) =>
-        {
-            if (localScope)
-                await RefreshLocalView();
-            else if (RemoteAddress.Length > 0 && BranchName.Length > 0)
-                await LoadRemoteCachedAsync();
-        };
+        Opened += async (_, _) => await RefreshWorkspaceAsync(refreshRemote: false);
         UpdateControls();
     }
 
@@ -115,20 +111,20 @@ public sealed partial class GitWorkspaceWindow : Window
         if (operation is { } active)
             active.Cancel();
         else
-            history?.Dispose();
+            DisposeHistories();
         base.OnClosed(e);
     }
 
     private string RemoteAddress => Remote.Text?.Trim() ?? "";
     private string BranchName => Branch.Text?.Trim() ?? "";
     private string Note => Message.Text?.Trim() ?? "";
-    private bool ViewingCurrentBranch => history is not null && (localScope
-        ? local is not null && displayedRemote == local.RepositoryPath
-        : displayedRemote == RemoteAddress && displayedBranch == BranchName);
+    private bool ViewingRemote => remoteHistory is not null && ReferenceEquals(history, remoteHistory);
+    private bool ViewingActiveLocalBranch => localHistory is not null && ReferenceEquals(history, localHistory) &&
+        displayedBranch == local?.Branch;
 
     private async void CommitShortcut(object? sender, KeyEventArgs e)
     {
-        if (!e.Handled && localScope && Message.IsKeyboardFocusWithin && e.Key == Key.Enter &&
+        if (!e.Handled && Message.IsKeyboardFocusWithin && e.Key == Key.Enter &&
             e.KeyModifiers == (OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control) &&
             CommitLocal.IsEnabled)
         {
@@ -141,121 +137,87 @@ public sealed partial class GitWorkspaceWindow : Window
     {
         bool active = operation is not null;
         bool valid = RemoteAddress.Length > 0 && BranchName.Length > 0;
-        bool hasLocal = localScope && local is not null;
-        bool browsesAnotherBranch = hasLocal && displayedBranch is not null && displayedBranch != local!.Branch;
+        bool hasLocal = local is not null;
+        bool browsesAnotherBranch = hasLocal && !ViewingRemote && displayedBranch is not null && displayedBranch != local!.Branch;
         bool hasCommit = view?.Commits.Count > 0;
 
-        LocalScopeButton.Classes.Set("active", localScope);
-        RemoteScopeButton.Classes.Set("active", !localScope);
-        LocalScopeButton.IsEnabled = RemoteScopeButton.IsEnabled = !active;
-
-        RefreshLocalButton.IsVisible = CommitLocal.IsVisible = LocalActions.IsVisible = localScope;
-        RefreshLocalButton.IsEnabled = !active && owner.ProjectPath is not null;
-        Fetch.IsVisible = Pull.IsVisible = Push.IsVisible = RemoteFields.IsVisible = !localScope;
-        Fetch.IsEnabled = Pull.IsEnabled = Push.IsEnabled = !active && valid;
+        RefreshLocalButton.IsEnabled = !active && (owner.ProjectPath is not null || valid);
+        Fetch.IsEnabled = !active && RemoteAddress.Length > 0;
+        Pull.IsEnabled = Push.IsEnabled = !active && valid;
         Message.IsEnabled = Remote.IsEnabled = Branch.IsEnabled = PdfLinkButton.IsEnabled = !active;
-        CommitBoxTitle.Text = localScope ? Ui.Text("提交说明") : Ui.Text("同步提交说明");
-        CommitLocal.IsEnabled = !active && hasLocal && Note.Length > 0;
-
-        BranchesLabel.Text = localScope ? Ui.Text("本地分支") : Ui.Text("远程分支");
-        CurrentBranchLabel.Text = localScope
-            ? (hasLocal ? Ui.Format($"分支 · {local!.Branch}") : Ui.Text("未保存工程"))
-            : (string.IsNullOrEmpty(BranchName) ? Ui.Text("远程未配置") : Ui.Format($"远程 · {BranchName}"));
-        NewBranch.IsVisible = localScope;
-        NewBranch.IsEnabled = !active && hasLocal && Branches.Items.Count > 0;
+        CommitLocal.IsEnabled = !active && hasLocal && Note.Length > 0 && localView?.LocalChanges.Count > 0;
+        CurrentBranchLabel.Text = hasLocal ? Ui.Format($"分支 · {local!.Branch}") : Ui.Text("未保存工程");
+        NewBranch.IsEnabled = !active && hasLocal && Branches.ItemCount > 0;
         SwitchBranch.IsEnabled = MergeBranch.IsEnabled = !active && browsesAnotherBranch && hasCommit;
-        RestoreCommit.IsVisible = hasLocal && !browsesAnotherBranch && selectedCommit is not null;
+        RestoreCommit.IsVisible = ViewingActiveLocalBranch && selectedCommit is not null;
         RestoreCommit.IsEnabled = !active;
-        Branches.IsEnabled = !active && (localScope ? hasLocal : displayedRemote == RemoteAddress);
-        Commits.IsEnabled = Files.IsEnabled = LocalChangesButton.IsEnabled = !active && ViewingCurrentBranch;
-        LocalChangesButton.Classes.Set("active", selectedCommit is null && ViewingCurrentBranch);
+        Branches.IsEnabled = !active && hasLocal;
+        RemoteBranches.IsEnabled = !active && loadedRemote == RemoteAddress;
+        Commits.IsEnabled = Files.IsEnabled = !active && history is not null;
+        LocalChangesButton.IsEnabled = !active && hasLocal;
+        LocalChangesButton.Classes.Set("active", selectedCommit is null && ViewingActiveLocalBranch);
         Cancel.IsVisible = GitBusyBar.IsVisible = active;
         UpdateCacheBadge();
     }
 
     private void UpdateCacheBadge()
     {
-        if (history is null)
-        {
-            CacheBadge.IsVisible = false;
+        CacheBadge.IsVisible = remoteHistory is not null && loadedRemote == RemoteAddress;
+        if (!CacheBadge.IsVisible || remoteHistory is not { } remote)
             return;
-        }
-        CacheBadge.IsVisible = true;
-        if (localScope)
-            CacheBadgeText.Text = Ui.Text("本地直读");
-        else if (history.UsedCache)
-            CacheBadgeText.Text = history.LastFetchedAt is { } at ? Ui.Format($"本地缓存 · {at:MM-dd HH:mm}") : Ui.Text("本地缓存");
-        else
-            CacheBadgeText.Text = history.LastFetchedAt is { } at ? Ui.Format($"已同步 · {at:HH:mm}") : Ui.Text("已获取最新");
+        CacheBadgeText.Text = remote.UsedCache
+            ? remote.LastFetchedAt is { } at ? Ui.Format($"本地缓存 · {at:MM-dd HH:mm}") : Ui.Text("本地缓存")
+            : remote.LastFetchedAt is { } fetched ? Ui.Format($"已获取 · {fetched:HH:mm}") : Ui.Text("已获取最新");
     }
 
-    private async void LocalScopeClicked(object? sender, RoutedEventArgs e)
-    {
-        if (localScope || operation is not null)
-            return;
-        localScope = true;
-        ClearHistory();
-        UpdateControls();
-        await RefreshLocalView();
-    }
+    private async void RefreshLocalClicked(object? sender, RoutedEventArgs e) => await RefreshWorkspaceAsync(refreshRemote: false);
 
-    private async void RemoteScopeClicked(object? sender, RoutedEventArgs e)
+    private Task RefreshWorkspaceAsync(bool refreshRemote) => WithOperation(async token =>
     {
-        if (!localScope || operation is not null)
-            return;
-        localScope = false;
-        ClearHistory();
-        UpdateControls();
-        if (RemoteAddress.Length > 0 && BranchName.Length > 0)
-            await LoadRemoteCachedAsync();
-        else
-            GitStatus.Text = Ui.Text("填写远程地址和分支后，点击「获取远程」同步历史（后续打开会自动使用本地缓存）。");
-    }
-
-    private async void RefreshLocalClicked(object? sender, RoutedEventArgs e) => await RefreshLocalView();
-
-    private Task RefreshLocalView() => WithOperation(async token =>
-    {
-        if (owner.ProjectPath is null)
-        {
-            GitStatus.Text = Ui.Text("先保存 .taproj 工程，即可使用本地 Git 版本管理。");
-            return;
-        }
-        await RefreshLocalAsync(token);
-        int localCount = view?.LocalChanges.Count ?? 0;
-        GitStatus.Text = Ui.Format($"本地仓库就绪 · 分支 {local!.Branch} · {view?.Commits.Count ?? 0} 条提交 · {localCount} 项未提交改动");
-    }, Ui.Text("正在读取本地仓库…"));
-
-    private Task LoadRemoteCachedAsync() => WithOperation(async token =>
-    {
-        await RefreshAsync(RemoteAddress, BranchName, token, refreshRemote: false);
-        string source = history?.UsedCache == true ? Ui.Text("已从本地缓存秒开") : Ui.Text("已获取远程历史");
-        GitStatus.Text = Ui.Format($"{source} · {Branches.ItemCount} 个分支 · {view?.Commits.Count ?? 0} 条提交");
-    }, Ui.Text("正在加载远程缓存…"));
+        if (owner.ProjectPath is not null)
+            await RefreshLocalAsync(token);
+        if (RemoteAddress.Length > 0)
+            await RefreshRemoteAsync(RemoteAddress, BranchName, token, refreshRemote, show: local is null);
+        GitStatus.Text = local is null && RemoteAddress.Length == 0
+            ? Ui.Text("先保存 .taproj 工程，即可使用本地 Git 版本管理。")
+            : Ui.Text("已刷新 Git 工作区。");
+    }, Ui.Text("正在读取 Git 工作区…"));
 
     private async Task RefreshLocalAsync(CancellationToken token)
     {
         local = await owner.GetLocalGitAsync(token);
-        await RefreshAsync(local.RepositoryPath, local.Branch, token, refreshRemote: false);
+        GitProjectHistory candidate = await owner.OpenGitHistoryAsync(local.RepositoryPath, token, refreshRemote: false);
+        try
+        {
+            localView = await candidate.BrowseBranchAsync(local.Branch, token, refreshRemote: false);
+            if (closed)
+                return;
+            localHistory?.Dispose();
+            localHistory = candidate;
+            UpdateLocalChanges();
+            changingSelection = true;
+            Branches.ItemsSource = candidate.Branches;
+            changingSelection = false;
+            ShowBranch(candidate, local.Branch, localView);
+        }
+        finally
+        {
+            if (candidate != localHistory)
+                candidate.Dispose();
+        }
     }
 
-    private void ClearHistory()
+    private void UpdateLocalChanges()
     {
-        changingSelection = true;
-        history?.Dispose();
-        history = null;
-        view = null;
-        allCommits = [];
-        displayedRemote = displayedBranch = null;
-        Branches.ItemsSource = null;
-        Commits.ItemsSource = null;
-        CommitCountLabel.Text = Ui.Text("0 条");
-        LocalChangesBadge.Text = "0";
-        LocalChangesSubtext.Text = Ui.Text("查看当前工作区差异");
-        LogEmpty.IsVisible = true;
-        LogEmpty.Text = localScope ? Ui.Text("填写提交说明后即可提交当前工程。") : Ui.Text("点击「获取远程」后查看分支与提交历史。");
-        ShowChanges([], null);
-        changingSelection = false;
+        int count = localView?.LocalChanges.Count ?? 0;
+        LocalChangesBadge.Text = count.ToString(CultureInfo.InvariantCulture);
+        LocalChangesSubtext.Text = count == 0 ? Ui.Text("工作区干净，暂无未提交改动") : Ui.Format($"共 {count} 项改动待提交");
+    }
+
+    private void DisposeHistories()
+    {
+        localHistory?.Dispose();
+        remoteHistory?.Dispose();
     }
 
     private async void CommitLocalClicked(object? sender, RoutedEventArgs e) =>
@@ -324,10 +286,8 @@ public sealed partial class GitWorkspaceWindow : Window
         await WithOperation(async token =>
         {
             owner.SetGitPdfUrl(url);
-            if (localScope && owner.ProjectPath is not null)
+            if (owner.ProjectPath is not null)
                 await RefreshLocalAsync(token);
-            else if (ViewingCurrentBranch)
-                await RefreshAsync(RemoteAddress, BranchName, token, refreshRemote: false);
             GitStatus.Text = Ui.Text("PDF 链接已更新。提交后可随工程同步。");
         }, Ui.Text("正在更新 PDF 链接…"));
     }
@@ -340,27 +300,41 @@ public sealed partial class GitWorkspaceWindow : Window
         if (action == GitLocalAction.Commit)
             Message.Text = "";
         GitStatus.Text = result;
-        await RefreshLocalAsync(token);
+        try
+        {
+            await RefreshLocalAsync(token);
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException)
+        {
+            App.Log.Write("Git", "刷新本地历史", "失败", $"工程 {owner.DiagnosticId}", LogLevel.Warning, error);
+            GitStatus.Text = Ui.Format($"{result} 历史刷新失败。{error.Message}");
+        }
     }, Ui.Text("正在处理本地 Git 操作…"), action.ToString());
 
     private async void FetchClicked(object? sender, RoutedEventArgs e) => await WithOperation(async token =>
     {
-        await RefreshAsync(RemoteAddress, BranchName, token, refreshRemote: true);
-        GitStatus.Text = Ui.Format($"已增量获取远程 · {Branches.ItemCount} 个分支 · {view?.Commits.Count ?? 0} 条提交");
+        await RefreshRemoteAsync(RemoteAddress, BranchName, token, refreshRemote: true, show: true);
+        GitStatus.Text = ViewingRemote
+            ? Ui.Format($"已增量获取远程 · {RemoteBranches.ItemCount} 个分支 · {view?.Commits.Count ?? 0} 条提交")
+            : Ui.Format($"已获取远程 · {RemoteBranches.ItemCount} 个分支");
     }, Ui.Text("正在增量获取远程分支与提交…"), Ui.Text("获取远程历史"));
 
     private async void BranchSelected(object? sender, SelectionChangedEventArgs e)
     {
-        if (changingSelection || Branches.SelectedItem is not string branch || history is not { } active)
+        if (changingSelection || sender is not ListBox { SelectedItem: string branch } list)
             return;
-        if (!localScope)
+        bool remote = ReferenceEquals(list, RemoteBranches);
+        GitProjectHistory? active = remote ? remoteHistory : localHistory;
+        if (active is null)
+            return;
+        if (remote)
             Branch.Text = branch;
         await WithOperation(async token =>
         {
             GitProjectBranchView found = await active.BrowseBranchAsync(branch, token, refreshRemote: false);
             if (closed)
                 return;
-            ShowBranch(branch, found);
+            ShowBranch(active, branch, found);
             GitStatus.Text = Ui.Format($"已切换视图至 {branch} · {found.Commits.Count} 条提交");
         }, Ui.Format($"正在读取 {branch}…"));
     }
@@ -399,15 +373,16 @@ public sealed partial class GitWorkspaceWindow : Window
         changingSelection = false;
     }
 
-    private void LocalClicked(object? sender, RoutedEventArgs e)
+    private async void LocalClicked(object? sender, RoutedEventArgs e)
     {
-        if (view is not { } loaded)
+        if (localHistory is not { } active || local is not { } info)
             return;
-        changingSelection = true;
-        Commits.SelectedItem = null;
-        changingSelection = false;
-        ShowChanges(loaded.LocalChanges, null);
-        UpdateControls();
+        await WithOperation(async token =>
+        {
+            localView = await active.BrowseBranchAsync(info.Branch, token, refreshRemote: false);
+            if (!closed)
+                ShowBranch(active, info.Branch, localView);
+        }, Ui.Text("正在读取本地改动…"));
     }
 
     private async void FileSelected(object? sender, SelectionChangedEventArgs e)
@@ -431,14 +406,16 @@ public sealed partial class GitWorkspaceWindow : Window
     {
         string remote = RemoteAddress;
         string branch = BranchName;
-        string status = await sync(remote, branch, push, Note.Length == 0 ? Ui.Text("保存同步前的工程改动") : Note, token);
+        var (status, createdCommit) = await sync(remote, branch, push, Note.Length == 0 ? Ui.Text("保存同步前的工程改动") : Note, token);
         if (closed)
             return;
+        if (createdCommit)
+            Message.Text = "";
         try
         {
-            await RefreshAsync(remote, branch, token, refreshRemote: true);
-            if (push)
-                Message.Text = "";
+            if (owner.ProjectPath is not null)
+                await RefreshLocalAsync(token);
+            await RefreshRemoteAsync(remote, branch, token, refreshRemote: true, show: true);
             GitStatus.Text = status;
         }
         catch (Exception error) when (error is IOException or InvalidOperationException or InvalidDataException)
@@ -448,43 +425,64 @@ public sealed partial class GitWorkspaceWindow : Window
         }
     }, push ? Ui.Text("正在合并本地与远程改动并推送…") : Ui.Text("正在拉取并合并远程工程…"), push ? Ui.Text("合并并推送") : Ui.Text("拉取并合并"));
 
-    private async Task RefreshAsync(string remote, string branch, CancellationToken token, bool refreshRemote)
+    private async Task RefreshRemoteAsync(string remote, string branch, CancellationToken token, bool refreshRemote, bool show)
     {
         GitProjectHistory candidate = await owner.OpenGitHistoryAsync(remote, token, refreshRemote);
-        try
+        if (closed)
         {
-            GitProjectBranchView found = await candidate.BrowseBranchAsync(branch, token, refreshRemote);
-            if (closed)
-                return;
-            changingSelection = true;
-            history?.Dispose();
-            history = candidate;
-            displayedRemote = remote;
-            Branches.ItemsSource = candidate.Branches;
-            Branches.SelectedItem = candidate.Branches.FirstOrDefault(item => item == branch);
-            ShowBranch(branch, found);
+            candidate.Dispose();
+            return;
         }
-        finally
+        if (ViewingRemote)
         {
-            if (history != candidate)
-                candidate.Dispose();
-            changingSelection = false;
+            show = true;
+            if (localHistory is { } active && local is { } info && localView is { } changes)
+                ShowBranch(active, info.Branch, changes);
+            else
+            {
+                history = null;
+                view = null;
+                allCommits = [];
+                ApplyCommitFilter();
+                ShowChanges([], null);
+            }
+        }
+        remoteHistory?.Dispose();
+        remoteHistory = candidate;
+        loadedRemote = remote;
+        changingSelection = true;
+        RemoteBranches.ItemsSource = candidate.Branches;
+        changingSelection = false;
+        if (show && branch.Length > 0)
+        {
+            var found = await candidate.BrowseBranchAsync(branch, token, refreshRemote);
+            if (!closed)
+                ShowBranch(candidate, branch, found);
         }
     }
 
-    private void ShowBranch(string branch, GitProjectBranchView found)
+    private void ShowBranch(GitProjectHistory selectedHistory, string branch, GitProjectBranchView found)
     {
         changingSelection = true;
+        history = selectedHistory;
         displayedBranch = branch;
         view = found;
         allCommits = found.Commits;
-        LocalChangesBadge.Text = found.LocalChanges.Count.ToString(CultureInfo.InvariantCulture);
-        LocalChangesSubtext.Text = found.LocalChanges.Count == 0 ? Ui.Text("工作区干净，暂无未提交改动") : Ui.Format($"共 {found.LocalChanges.Count} 项改动待提交");
+        Branches.SelectedItem = ViewingRemote ? null : Branches.Items.Cast<string>().FirstOrDefault(item => item == branch);
+        RemoteBranches.SelectedItem = ViewingRemote ? RemoteBranches.Items.Cast<string>().FirstOrDefault(item => item == branch) : null;
+        HistoryTitle.Text = ViewingRemote ? Ui.Text("远程提交") : Ui.Text("本地提交");
         LogEmpty.IsVisible = found.Commits.Count == 0;
-        LogEmpty.Text = localScope ? Ui.Text("暂无提交记录。在左下角填写说明即可创建首次提交。") : Ui.Text("此分支还没有提交。首次推送会创建分支。");
+        LogEmpty.Text = ViewingRemote ? Ui.Text("此分支还没有提交。首次推送会创建分支。") :
+            Ui.Text("暂无提交记录。在左下角填写说明即可创建首次提交。");
         changingSelection = false;
         ApplyCommitFilter();
-        ShowChanges(found.LocalChanges, null);
+        ShowChanges(ViewingActiveLocalBranch ? found.LocalChanges : [], null);
+        if (!ViewingActiveLocalBranch)
+        {
+            ChangeHeading.Text = Ui.Text("提交详情");
+            ChangeSummary.Text = "";
+            RenderDiff(Ui.Text("选择一项提交查看差异。"));
+        }
     }
 
     private void ShowChanges(IReadOnlyList<GitProjectChange> changes, GitProjectCommit? commit)
@@ -603,7 +601,7 @@ public sealed partial class GitWorkspaceWindow : Window
         {
             operation = null;
             if (closed)
-                history?.Dispose();
+                DisposeHistories();
             else
                 UpdateControls();
         }

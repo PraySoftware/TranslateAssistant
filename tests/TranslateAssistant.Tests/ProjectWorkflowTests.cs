@@ -93,6 +93,45 @@ public sealed class ProjectWorkflowTests
     }
 
     [Fact]
+    public async Task GitReadsAProjectBranchWithReadmeAndPreservesItsBytesAndExistingCommitMessage()
+    {
+        using var files = new TestFiles();
+        using var project = await Open(files.WritePdf());
+        project.TryApplyOcr(0, [Line("Original.", .20)], false, default);
+        await project.SaveAsync(files.PathFor("local.taproj"));
+        string remote = files.PathFor("remote.git");
+        const string branch = "Korean";
+        await Git("init", "--bare", remote);
+        await project.SyncGitAsync(remote, branch, push: true, "Publish project");
+
+        string external = files.PathFor("external");
+        await Git("clone", "--branch", branch, "--", remote, external);
+        const string readme = "# Translation project\r\nKeep this line.\r\n";
+        await File.WriteAllTextAsync(Path.Combine(external, "README.md"), readme);
+        await Git("-C", external, "-c", "core.autocrlf=false", "add", "--", "README.md");
+        await Git("-C", external, "-c", "user.name=Reviewer", "-c", "user.email=reviewer@example.test",
+            "-c", "commit.gpgSign=false", "commit", "-m", "Document the branch");
+        await Git("-C", external, "push", "origin", branch);
+
+        using (var history = await project.OpenGitHistoryAsync(remote, default))
+        {
+            var view = await history.BrowseBranchAsync(branch);
+            Assert.Equal("Document the branch", view.Commits[0].Subject);
+            Assert.DoesNotContain(view.LocalChanges, change => change.Path == "README.md");
+            Assert.Contains("Keep this line.", await history.ReadDiffAsync(view.Commits[0].Id, "README.md", default));
+        }
+
+        await project.SyncGitAsync(remote, branch, push: false);
+        project.ConfirmSentenceOriginal(project.CreateSentenceOutline().Entries.Single(), "Confirmed original.");
+        await project.EditLocalGitAsync(GitLocalAction.Commit, "Confirm locally", default);
+        GitSyncResult result = await project.SyncGitAsync(remote, branch, push: true, "Unused for an existing commit");
+        Assert.True(result.Pushed);
+        Assert.False(result.CreatedCommit);
+        Assert.Equal("Confirm locally", (await Git("--git-dir", remote, "log", "-1", "--format=%s", branch)).Trim());
+        Assert.Equal(readme, await Git("--git-dir", remote, "show", $"{branch}:README.md"));
+    }
+
+    [Fact]
     public async Task GitHistorySeparatesLocalChangesFromPublishedCommitDiffs()
     {
         using var files = new TestFiles();

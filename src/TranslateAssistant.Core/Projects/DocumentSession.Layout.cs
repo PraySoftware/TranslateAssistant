@@ -22,8 +22,19 @@ public sealed partial class DocumentSession
         {
             SentenceOutlineEntry entry = CreateSentenceOutline().Entries.FirstOrDefault(item => item.Id == id) ??
                 throw new InvalidOperationException("该 OCR 条目已发生变化，请重新选择。");
-            SentenceLayoutEdit layout = SentenceLayoutEdit.Split(entry, character);
-            ApplyLayout(layout);
+            if (GetSentenceEdit(entry) is not { OriginalConfirmed: true } confirmed)
+                throw new InvalidOperationException("请先确认原文，再拆分句子。");
+            SentenceLayoutEdit layout = SentenceLayoutEdit.Split(entry, confirmed.OriginalText ?? entry.Text, character);
+            GroupUndo(ProjectUndoKind.Layout, () =>
+            {
+                ApplyLayout(layout);
+                foreach (SentenceOutlineEntry part in layout.Outputs)
+                {
+                    ConfirmSentenceOriginal(part, part.Text);
+                    if (confirmed.Tags is { Count: > 0 } tags)
+                        SetSentenceTags(part, tags);
+                }
+            }, layout.Id);
             return layout.Outputs;
         }
     }

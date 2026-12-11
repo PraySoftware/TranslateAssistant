@@ -21,6 +21,54 @@ internal static class OcrCharacterDiff
         return (first, second);
     }
 
+    internal static int[] MapTextOffsets(string source, string edited)
+    {
+        var ids = new Dictionary<string, int>(StringComparer.Ordinal);
+        Grapheme[] raw = GetGraphemes(source, ids, surya: false);
+        Grapheme[] corrected = GetGraphemes(edited, ids, surya: false);
+        var sourceDifferences = new List<OcrTextDifference>();
+        var editedDifferences = new List<OcrTextDifference>();
+        Align(raw, corrected, sourceDifferences, editedDifferences);
+
+        // Keep matched glyphs aligned and distribute the intervening edits between them.
+        var anchors = new List<(double Source, double Edited)> { (0, 0) };
+        anchors.AddRange(Unchanged(raw, sourceDifferences).Zip(Unchanged(corrected, editedDifferences),
+            (before, after) => ((before.Start + before.End) / 2.0, (after.Start + after.End) / 2.0)));
+        anchors.Add((source.Length, edited.Length));
+
+        int[] offsets = new int[source.Length + 1];
+        int[] editedBoundaries = [.. corrected.Select(glyph => glyph.Start), edited.Length];
+        int next = 1;
+        for (int index = 1; index < source.Length; index++)
+        {
+            while (anchors[next].Source < index)
+                next++;
+            var before = anchors[next - 1];
+            var after = anchors[next];
+            double fraction = (index - before.Source) / (after.Source - before.Source);
+            double position = before.Edited + (after.Edited - before.Edited) * fraction;
+            int boundary = Array.BinarySearch(editedBoundaries, (int)Math.Ceiling(position));
+            if (boundary < 0)
+                boundary = Math.Min(~boundary, editedBoundaries.Length - 1);
+            offsets[index] = boundary > 0 && position - editedBoundaries[boundary - 1] < editedBoundaries[boundary] - position
+                ? editedBoundaries[boundary - 1] : editedBoundaries[boundary];
+        }
+        offsets[^1] = edited.Length;
+        return offsets;
+
+        static IEnumerable<Grapheme> Unchanged(Grapheme[] glyphs, List<OcrTextDifference> changes)
+        {
+            int change = 0;
+            foreach (Grapheme glyph in glyphs)
+            {
+                while (change < changes.Count && changes[change].Start + changes[change].Length <= glyph.Start)
+                    change++;
+                if (change == changes.Count || glyph.Start < changes[change].Start)
+                    yield return glyph;
+            }
+        }
+    }
+
     private static Grapheme[] GetGraphemes(string text, Dictionary<string, int> ids, bool surya)
     {
         int[] boundaries = [.. StringInfo.ParseCombiningCharacters(text), text.Length];

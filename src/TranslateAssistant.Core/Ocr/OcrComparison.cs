@@ -276,6 +276,9 @@ public sealed record OcrComparison(OcrAgreement Agreement, string PaddleText, st
 
     private static (int Start, int End) Slice(OcrLine line, SentenceMap.WordSpan[] words, double left, double right)
     {
+        if (words is [var span] && span.Start == 0 && span.End == line.Text.Length)
+            return StrictSlice(line, words, left, right);
+
         var selected = words.Where(word =>
         {
             PageRect bounds = word.Region.Bounds;

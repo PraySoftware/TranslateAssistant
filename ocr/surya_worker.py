@@ -74,14 +74,15 @@ def create_engine(report=None):
     return engine
 
 
-def recognize(engine, image_path):
+def recognize(engine, image_path, *, selection=False):
     from PIL import Image
 
     detector, recognizer = engine
     with Image.open(image_path) as source, source.convert("RGB") as image:
+        source_boxes = {"bboxes": [[[0, 0, image.width, image.height]]]} if selection else {"det_predictor": detector}
         results = recognizer(
             [image],
-            det_predictor=detector,
+            **source_boxes,
             sort_lines=True,
             math_mode=False,
             return_words=True,
@@ -128,7 +129,12 @@ def serve(protocol):
                 else:
                     engine = create_engine()
             stage = "prepare" if prepare else "recognize"
-            reply = {"ready": True} if prepare else recognize(engine, image_path)
+            if prepare:
+                reply = {"ready": True}
+            elif request.get("selection") is True:
+                reply = recognize(engine, image_path, selection=True)
+            else:
+                reply = recognize(engine, image_path)
             response = json.dumps(reply, ensure_ascii=False, allow_nan=False)
         except Exception as error:
             print(json.dumps({

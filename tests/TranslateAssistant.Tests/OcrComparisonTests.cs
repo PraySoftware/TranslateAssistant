@@ -22,6 +22,26 @@ public class OcrComparisonTests
         Assert.Equal("First sentence.", result.SuryaText);
     }
 
+    [Theory]
+    [InlineData("오늘 아침 책을 읽었다.")]
+    [InlineData("오늘 아침 책을 정말 열심히 읽었다.")]
+    public void UsesTheSameTextBoundsToSliceAWholeRowWordWhenBuildingAndComparingASentence(string sentence)
+    {
+        var paddle = Line(sentence + " 또 편지를 썼다.", .10, .80) with
+        {
+            Words = [new(sentence + " 또 편지를 썼다.", Area(.135, .73))]
+        };
+        var surya = Line(sentence, .12, .46);
+        var pages = new Dictionary<int, PageOcr> { [0] = new([paddle], [], [surya]) };
+        var entry = Assert.Single(SentenceOutline.Create(pages).Entries, item => item.Text == sentence);
+
+        OcrComparison result = OcrComparison.Compare(entry, pages);
+
+        Assert.Equal(sentence, result.PaddleText);
+        Assert.Equal(sentence, result.SuryaText);
+        Assert.Equal(OcrAgreement.Match, result.Agreement);
+    }
+
     [Fact]
     public void SegmentationAndWidthDifferencesAloneDoNotMarkARowRed()
     {

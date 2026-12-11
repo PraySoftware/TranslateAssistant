@@ -17,15 +17,50 @@ public sealed class OcrProcessor(OcrWorker worker)
     public async Task<OcrLine[]> RecognizeRegionsAsync(PdfDocument pdf, int page, IReadOnlyList<PageRect> regions,
         int dpi, CancellationToken token, bool korean = false, Action<int>? regionStarted = null)
     {
-        var combined = new List<TileLine>();
-        for (int index = 0; index < regions.Count; index++)
+        token.ThrowIfCancellationRequested();
+        PageSize size = await Task.Run(() => pdf.GetPageSize(page), token);
+        DirectoryInfo directory = worker.Storage?.CreateTemporarySubdirectory("translate-assistant-ocr-")
+            ?? Directory.CreateTempSubdirectory("translate-assistant-ocr-");
+        string imagePath = Path.Combine(directory.FullName, "region.bmp");
+        var lines = new List<OcrLine>();
+        try
         {
-            token.ThrowIfCancellationRequested();
-            regionStarted?.Invoke(index + 1);
-            OcrLine[] lines = await RecognizeAsync(pdf, page, regions[index], dpi, token, korean);
-            combined.AddRange(lines.Select(line => new TileLine(line, NearTileEdge: false, TileIndex: index)));
+            for (int index = 0; index < regions.Count; index++)
+            {
+                token.ThrowIfCancellationRequested();
+                regionStarted?.Invoke(index + 1);
+                PageRect selection = regions[index].Intersect(PageRect.FullPage);
+                RasterArea crop = RasterBounds(size, selection, dpi);
+                if (crop.Width <= 0 || crop.Height <= 0)
+                    continue;
+
+                worker.Log("selection", $"page {page + 1}: recognizing box {index + 1}/{regions.Count} directly ({crop.Width}×{crop.Height} pixels, {dpi} DPI)");
+                await Task.Run(() =>
+                {
+                    token.ThrowIfCancellationRequested();
+                    PixelRaster raster = pdf.Render(page, crop);
+                    using var file = File.Create(imagePath);
+                    raster.WriteBmp(file);
+                }, token);
+                var readings = await worker.RecognizeAsync(imagePath, token, korean, selection: true);
+                foreach (var reading in readings)
+                {
+                    if (string.IsNullOrWhiteSpace(reading.Text))
+                        continue;
+                    var words = new List<OcrWord>();
+                    foreach (var word in reading.Words)
+                        if (!string.IsNullOrWhiteSpace(word.Text) && TryMap(word.Region, crop, 0, 0, out PageQuad quad))
+                            words.Add(new(word.Text, quad));
+                    lines.Add(new(reading.Text, PageQuad.FromRect(selection), reading.Score, [.. words]));
+                }
+            }
+            return [.. lines];
         }
-        return OcrSelectionScope.Constrain(OcrMerge.FromTiles(combined), regions);
+        finally
+        {
+            try { directory.Delete(recursive: true); }
+            catch (IOException) when (token.IsCancellationRequested) { }
+        }
     }
 
     public async Task<OcrLine[]> RecognizeAsync(PdfDocument pdf, int page, PageRect region, int dpi, CancellationToken token,
@@ -155,20 +190,11 @@ public sealed class OcrProcessor(OcrWorker worker)
     public static IEnumerable<RasterArea> Tiles(PageSize size, PageRect region, int dpi, bool preferFullWidth = false,
         int maxTileWidth = TileSize)
     {
-        if (dpi is not (300 or 600))
-            throw new ArgumentOutOfRangeException(nameof(dpi));
-        int pageWidth = checked((int)Math.Ceiling(size.Width * dpi / 72));
-        int pageHeight = checked((int)Math.Ceiling(size.Height * dpi / 72));
-        region = region.Intersect(PageRect.FullPage);
-        if (region.Area <= 0)
+        RasterArea bounds = RasterBounds(size, region, dpi);
+        if (bounds.Width <= 0 || bounds.Height <= 0)
             yield break;
-        int left = (int)Math.Ceiling(region.X * pageWidth);
-        int top = (int)Math.Ceiling(region.Y * pageHeight);
-        int right = (int)Math.Floor(region.Right * pageWidth);
-        int bottom = (int)Math.Floor(region.Bottom * pageHeight);
-        if (left >= right || top >= bottom)
-            yield break;
-        int regionWidth = right - left;
+        int left = bounds.X, top = bounds.Y, right = left + bounds.Width, bottom = top + bounds.Height;
+        int regionWidth = bounds.Width;
         // The Korean recognizer uses line crops. Wide strips avoid cutting lines across columns at 600 DPI on full pages,
         // while boxed selections use narrower tiles so text_det_limit_side_len=1280 preserves Hangul stroke resolution.
         int baseWidth = Math.Clamp(maxTileWidth, Overlap * 2, TileSize);
@@ -180,13 +206,26 @@ public sealed class OcrProcessor(OcrWorker worker)
             for (int x = left; x < right; x += tileWidth - Overlap)
             {
                 int width = Math.Min(tileWidth, right - x);
-                yield return new RasterArea(pageWidth, pageHeight, x, y, width, height);
+                yield return new RasterArea(bounds.PageWidth, bounds.PageHeight, x, y, width, height);
                 if (x + width == right)
                     break;
             }
             if (y + height == bottom)
                 break;
         }
+    }
+
+    internal static RasterArea RasterBounds(PageSize size, PageRect region, int dpi)
+    {
+        if (dpi is not (300 or 600))
+            throw new ArgumentOutOfRangeException(nameof(dpi));
+        int pageWidth = checked((int)Math.Ceiling(size.Width * dpi / 72));
+        int pageHeight = checked((int)Math.Ceiling(size.Height * dpi / 72));
+        region = region.Intersect(PageRect.FullPage);
+        int left = (int)Math.Ceiling(region.X * pageWidth);
+        int top = (int)Math.Ceiling(region.Y * pageHeight);
+        return new(pageWidth, pageHeight, left, top, (int)Math.Floor(region.Right * pageWidth) - left,
+            (int)Math.Floor(region.Bottom * pageHeight) - top);
     }
 
     internal static bool TryMap(double[][] coordinates, RasterArea tile, int padX, int padY, out PageQuad polygon, bool clampToTile = true)

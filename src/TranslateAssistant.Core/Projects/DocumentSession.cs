@@ -11,7 +11,6 @@ public sealed partial class DocumentSession : IDisposable
     private readonly object gate = new();
     private readonly OpenedProject source;
     private readonly CancellationTokenSource lifetime = new();
-    private readonly Dictionary<int, Stack<(Guid Id, PageOcr? Before)>> regionOcrHistory = [];
     private readonly Dictionary<Guid, AssistantConversation> sessionConversations = [];
     private long revision;
     private long savedRevision;
@@ -197,7 +196,7 @@ public sealed partial class DocumentSession : IDisposable
     }
 
     public bool TryApplyOcr(int page, OcrLine[] lines, bool isSelection, CancellationToken token,
-        OcrEngine engine = OcrEngine.Paddle, bool comparisonPending = false, PageRect? selection = null)
+        OcrEngine engine = OcrEngine.Paddle, bool comparisonPending = false, PageRect? selection = null, Guid? undoOperation = null)
     {
         lock (gate)
         {
@@ -219,14 +218,15 @@ public sealed partial class DocumentSession : IDisposable
                         ComparedSelections = null
                     };
             }
+            RecordOcrUndo(page, ProjectUndoKind.Ocr, undoOperation);
             State.Ocr[page] = isSelection ? prior.WithSelection(lines, selection) : prior with { Automatic = lines, ComparisonPending = comparisonPending };
-            regionOcrHistory.Remove(page);
             revision++;
             return true;
         }
     }
 
-    public bool TryApplySurya(int page, OcrLine[] lines, PageRect? selection, CancellationToken token, bool comparisonPending = false)
+    public bool TryApplySurya(int page, OcrLine[] lines, PageRect? selection, CancellationToken token,
+        bool comparisonPending = false, Guid? undoOperation = null)
     {
         lock (gate)
         {
@@ -235,8 +235,8 @@ public sealed partial class DocumentSession : IDisposable
             PageOcr prior = State.Ocr.GetValueOrDefault(page, PageOcr.Empty);
             if (selection is null)
                 prior = prior with { ComparisonPending = comparisonPending };
+            RecordOcrUndo(page, ProjectUndoKind.Ocr, undoOperation);
             State.Ocr[page] = prior.WithSurya(lines, selection);
-            regionOcrHistory.Remove(page);
             revision++;
             return true;
         }
@@ -258,10 +258,7 @@ public sealed partial class DocumentSession : IDisposable
                 return true;
             OcrLine[] tagged = [.. accepted.Select(line => line with { SelectionId = selectionId })];
             PageOcr next = (previous ?? PageOcr.Empty).WithRegionOcr(tagged, engine, areas, comparisonPending, selectionId);
-            if (!regionOcrHistory.TryGetValue(page, out var history))
-                regionOcrHistory.Add(page, history = new());
-            if (!history.TryPeek(out var latest) || latest.Id != selectionId)
-                history.Push((selectionId, previous));
+            RecordOcrUndo(page, ProjectUndoKind.BoxedOcr, selectionId);
             State.Ocr[page] = next;
             revision++;
             return true;
@@ -271,34 +268,32 @@ public sealed partial class DocumentSession : IDisposable
     public bool CanUndoRegionOcr(int page)
     {
         lock (gate)
-            return !disposed && regionOcrHistory.TryGetValue(page, out var history) && history.Count > 0;
+            return !disposed && undoHistory.LastOrDefault(entry => entry.OcrBefore.ContainsKey(page))?.Kind == ProjectUndoKind.BoxedOcr;
     }
 
     public bool TryUndoRegionOcr(int page)
     {
         lock (gate)
         {
-            if (disposed || !regionOcrHistory.TryGetValue(page, out var history) || !history.TryPop(out var latest))
+            if (disposed || undoHistory.LastOrDefault(entry => entry.OcrBefore.ContainsKey(page)) is not { Kind: ProjectUndoKind.BoxedOcr } latest)
                 return false;
-            if (latest.Before is { } before)
-                State.Ocr[page] = before;
-            else
-                State.Ocr.Remove(page);
+            RestoreUndo(latest);
+            undoHistory.Remove(latest);
             revision++;
             return true;
         }
     }
 
     public bool TryApplyKoreanComparison(int page, OcrLine[] lines, OcrEngine engine, PageRect? selection,
-        bool comparisonPending, CancellationToken token)
+        bool comparisonPending, CancellationToken token, Guid? undoOperation = null)
     {
         lock (gate)
         {
             if (disposed || token.IsCancellationRequested)
                 return false;
             PageOcr prior = State.Ocr.GetValueOrDefault(page, PageOcr.Empty);
+            RecordOcrUndo(page, ProjectUndoKind.Ocr, undoOperation);
             State.Ocr[page] = prior.WithKoreanComparison(lines, engine, selection, comparisonPending);
-            regionOcrHistory.Remove(page);
             revision++;
             return true;
         }
@@ -413,16 +408,16 @@ public sealed partial class DocumentSession : IDisposable
             { SelectionId = edit.SelectionId };
 
     public void SetSentenceDeleted(SentenceOutlineEntry entry, bool deleted) =>
-        UpdateSentenceReview(entry, prior => prior.IsDeleted == deleted ? prior : prior with { IsDeleted = deleted });
+        UpdateSentenceReview(entry, ProjectUndoKind.Deletion, prior => prior.IsDeleted == deleted ? prior : prior with { IsDeleted = deleted });
 
     public void SetSentenceTags(SentenceOutlineEntry entry, IReadOnlyList<string> tags)
     {
         IReadOnlyList<string>? cleaned = SentenceEdit.NormalizeTags(tags);
-        UpdateSentenceReview(entry, prior => (prior.Tags ?? []).SequenceEqual(cleaned ?? []) ? prior :
+        UpdateSentenceReview(entry, ProjectUndoKind.Tags, prior => (prior.Tags ?? []).SequenceEqual(cleaned ?? []) ? prior :
             prior with { Tags = cleaned });
     }
 
-    private void UpdateSentenceReview(SentenceOutlineEntry sentence, Func<SentenceEdit, SentenceEdit> update)
+    private void UpdateSentenceReview(SentenceOutlineEntry sentence, ProjectUndoKind kind, Func<SentenceEdit, SentenceEdit> update)
     {
         lock (gate)
         {
@@ -438,7 +433,7 @@ public sealed partial class DocumentSession : IDisposable
                 Anchor = sentence.Locations[0].Regions[0],
                 Locations = [.. sentence.Locations],
                 OriginalRecognition = changed.OriginalRecognition ?? sentence.Text
-            });
+            }, kind);
         }
     }
 
@@ -475,7 +470,7 @@ public sealed partial class DocumentSession : IDisposable
             };
             bool keep = originalText is not null || translation is not null || HasReview(changed) ||
                 matches.Any(match => match.Key != existing?.Key);
-            WriteSentenceEdit(sentence, existing?.Key, keep ? changed : null);
+            WriteSentenceEdit(sentence, existing?.Key, keep ? changed : null, ProjectUndoKind.Sentence);
         }
     }
 
@@ -485,17 +480,22 @@ public sealed partial class DocumentSession : IDisposable
 
     private static bool HasReview(SentenceEdit edit) => edit.OriginalConfirmed || edit.IsDeleted || edit.Tags is { Count: > 0 };
 
-    private void WriteSentenceEdit(SentenceOutlineEntry sentence, string? existingKey, SentenceEdit? changed)
+    private void WriteSentenceEdit(SentenceOutlineEntry sentence, string? existingKey, SentenceEdit? changed, ProjectUndoKind kind)
     {
+        if (changed is null && existingKey is null)
+            return;
+        bool hadEdits = State.SentenceEdits is not null;
         Dictionary<string, SentenceEdit> edits = State.SentenceEdits ?? new(StringComparer.Ordinal);
-        if (changed is not null)
+        string id = ReviewKey(sentence);
+        string key = existingKey ?? (edits.ContainsKey(id) ? $"{id}/{Guid.NewGuid():N}" : id);
+        SentenceEdit? prior = edits.GetValueOrDefault(key);
+        RecordUndo(kind, () =>
         {
-            string id = ReviewKey(sentence);
-            string key = existingKey ?? (edits.ContainsKey(id) ? $"{id}/{Guid.NewGuid():N}" : id);
-            edits[key] = changed;
-        }
-        else if (existingKey is not null)
-            edits.Remove(existingKey);
+            Dictionary<string, SentenceEdit> current = State.SentenceEdits ?? new(StringComparer.Ordinal);
+            RestoreItem(current, key, prior);
+            State = State with { SentenceEdits = hadEdits || current.Count != 0 ? current : null };
+        });
+        RestoreItem(edits, key, changed);
         State = State with { SentenceEdits = edits };
         sentenceEditsByPage = null;
         revision++;
@@ -631,6 +631,10 @@ public sealed partial class DocumentSession : IDisposable
     {
         lock (gate)
         {
+            PageAnnotations? prior = State.Annotations.GetValueOrDefault(page);
+            if (prior == annotations)
+                return;
+            RecordUndo(ProjectUndoKind.Annotations, () => RestoreItem(State.Annotations, page, prior));
             State.Annotations[page] = annotations;
             revision++;
         }
@@ -643,7 +647,11 @@ public sealed partial class DocumentSession : IDisposable
             if (State.CurrentPage == page && State.Zoom == zoom && State.FitToWindow == fit && State.Dpi == dpi)
                 return;
             if (ProjectPath is not null && State.Dpi != dpi)
+            {
+                int prior = State.Dpi;
+                RecordUndo(ProjectUndoKind.OcrResolution, () => State = State with { Dpi = prior });
                 revision++;
+            }
             State = State with { CurrentPage = page, Zoom = zoom, FitToWindow = fit, Dpi = dpi };
         }
     }

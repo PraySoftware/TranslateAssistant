@@ -13,6 +13,19 @@ on:
 permissions:
   contents: read
 jobs:
+  verify-windows-updater:
+    name: Verify updater on Windows
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.verify_only && github.sha || format('refs/tags/{0}', inputs.tag) }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet test TranslateAssistant.slnx -c Release --nologo --filter FullyQualifiedName~WindowsUpdateInstallerTests
   package:
     name: Package ${{ matrix.rid }}
     strategy:
@@ -59,7 +72,7 @@ jobs:
           compression-level: 0
   upload:
     if: ${{ !inputs.verify_only }}
-    needs: package
+    needs: [package, verify-windows-updater]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

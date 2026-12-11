@@ -260,6 +260,9 @@
               <MenuItem Name="SaveAsButton" Header="{l:Tr '另存为…'}" Click="SaveAsClicked" />
               <MenuItem Name="ExportTranslationButton" Header="{l:Tr '导出译文…'}" Click="ExportTranslationClicked" />
             </MenuItem>
+            <MenuItem Header="{l:Tr '编辑'}">
+              <MenuItem Name="UndoProjectMenu" Header="{l:Tr '撤销'}" Click="UndoProjectClicked" />
+            </MenuItem>
             <MenuItem Name="ReaderLayersButton" Header="{l:Tr '视图'}">
               <MenuItem Header="{l:Tr '页面导航'}" Click="TogglePageNavigatorClicked" />
               <MenuItem Header="{l:Tr '适合窗口'}" Click="FitClicked" />

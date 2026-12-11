@@ -5,6 +5,7 @@ using Avalonia.Media;
 using Avalonia.Styling;
 using TranslateAssistant.Core.Diagnostics;
 using TranslateAssistant.Core.Settings;
+using TranslateAssistant.Core.Updates;
 
 namespace TranslateAssistant.Desktop;
 
@@ -36,8 +37,21 @@ public sealed partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            Ui.Initialize(new AppSettingsStore().Load().UiLanguage);
-            desktop.MainWindow = new MainWindow(desktop.Args?.FirstOrDefault(path => File.Exists(path)));
+            AppSettings preferences = new AppSettingsStore().Load();
+            Ui.Initialize(preferences.UiLanguage);
+            SetAppearance(preferences.Appearance);
+            string[] arguments = desktop.Args ?? [];
+            if (arguments is [WindowsUpdateInstaller.InstallArgument, var stage])
+                desktop.MainWindow = new UpdateInstallerWindow(stage);
+            else
+            {
+                if (arguments is [WindowsUpdateInstaller.CleanupArgument, var root, var pid, ..] && int.TryParse(pid, out int installer))
+                {
+                    _ = WindowsUpdateInstaller.CleanupAsync(root, installer);
+                    arguments = arguments[3..];
+                }
+                desktop.MainWindow = new MainWindow(arguments.FirstOrDefault(File.Exists));
+            }
         }
         base.OnFrameworkInitializationCompleted();
     }

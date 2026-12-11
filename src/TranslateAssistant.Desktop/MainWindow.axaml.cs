@@ -79,6 +79,7 @@ public sealed partial class MainWindow : Window
         Deactivated += (_, _) => ClearLiveModifiers();
         Activated += (_, _) => RestoreBackgroundBoxedOutline();
         AddHandler(KeyDownEvent, ConfirmSentenceShortcut, RoutingStrategies.Tunnel);
+        ConnectProjectUndo(this);
         UpdateShortcutToolTips();
         Closing += WindowClosing;
         SetControls();
@@ -195,7 +196,7 @@ public sealed partial class MainWindow : Window
 
     private bool IsSaving => saveTask is not null;
 
-    private async Task<bool> SaveProject(bool saveAs)
+    private async Task<bool> SaveProject(bool saveAs, Window? pickerOwner = null)
     {
         if (session is not { } document || busyWithFile || IsSaving)
         {
@@ -206,7 +207,7 @@ public sealed partial class MainWindow : Window
 
         // Saving runs on the thread pool and leaves the reader interactive. Keep one save at a
         // time; the window's close and open paths wait for it, then check for newer changes.
-        Task<bool> work = SaveProjectAsync(document, saveAs);
+        Task<bool> work = SaveProjectAsync(document, saveAs, pickerOwner?.StorageProvider ?? StorageProvider);
         saveTask = work;
         SetControls();
         try
@@ -220,7 +221,7 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async Task<bool> SaveProjectAsync(DocumentSession document, bool saveAs)
+    private async Task<bool> SaveProjectAsync(DocumentSession document, bool saveAs, IStorageProvider storageProvider)
     {
         using var trace = App.Log.Begin("工程", saveAs ? "另存工程" : "保存工程", $"工程 {document.DiagnosticId}");
         try
@@ -228,7 +229,7 @@ public sealed partial class MainWindow : Window
             string? path = saveAs ? null : document.ProjectPath;
             if (path is null)
             {
-                using IStorageFile? file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+                using IStorageFile? file = await storageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
                 {
                     Title = Ui.Text("保存压缩工程"),
                     SuggestedFileName = Path.GetFileNameWithoutExtension(document.State.OriginalName),
@@ -281,7 +282,10 @@ public sealed partial class MainWindow : Window
         if (int.TryParse(PageNumber.Text, out int number) && number > 0 && number <= session.Document.PageCount)
             await GoTo(number - 1);
         else
+        {
             PageNumber.Text = (CurrentPage + 1).ToString(CultureInfo.CurrentCulture);
+            ResetTextUndo(PageNumber);
+        }
     }
 
     private async Task GoTo(int index)
@@ -559,6 +563,7 @@ public sealed partial class MainWindow : Window
         PageCanvas.ShowOcrSelections([]);
         bool boxed = selection is not null;
         Guid selectionId = boxed ? Guid.NewGuid() : default;
+        Guid undoOperation = Guid.NewGuid();
         bool korean = settings.KoreanOcr;
         bool compareCurrentPage = currentPageOnly && !boxed;
         bool compareWithSurya = korean || compareCurrentPage || settings.CompareWithSurya;
@@ -617,7 +622,7 @@ public sealed partial class MainWindow : Window
                         await paddle.RecognizeRegionsAsync(owner.Document, page, selection, dpi, job.Token,
                             regionStarted: number => StatusText.Text = Ui.Format($"PaddleOCR 正在识别选区 {number}/{selection.Count}（{dpi} DPI）…"));
                     if (!ReferenceEquals(session, owner) || !(selection is null
-                        ? owner.TryApplyOcr(page, primaryLines, isSelection: false, job.Token)
+                        ? owner.TryApplyOcr(page, primaryLines, isSelection: false, job.Token, undoOperation: undoOperation)
                         : owner.TryApplyRegionOcr(page, selectionId, primaryLines, OcrEngine.Paddle, selection, job.Token)))
                         break;
                     if (boxed)
@@ -635,7 +640,7 @@ public sealed partial class MainWindow : Window
                     {
                         StatusText.Text = Ui.Format($"Surya 正在比对第 {page + 1} 页（{index + 1}/{pages.Length}，{dpi} DPI）…");
                         alternateLines = await surya.RecognizeAsync(owner.Document, page, PageRect.FullPage, dpi, job.Token);
-                        if (!ReferenceEquals(session, owner) || !owner.TryApplySurya(page, alternateLines, null, job.Token))
+                        if (!ReferenceEquals(session, owner) || !owner.TryApplySurya(page, alternateLines, null, job.Token, undoOperation: undoOperation))
                             break;
                         PublishOutlineChange(page);
                     }
@@ -832,9 +837,9 @@ public sealed partial class MainWindow : Window
                 bool pending = !(alternate ? paddlePages : suryaPages).Contains(page);
                 OcrEngine engine = alternate ? OcrEngine.Surya : OcrEngine.Paddle;
                 bool applied = selection is not null ? owner.TryApplyRegionOcr(page, selectionId, lines, engine, selection, job.Token, pending) :
-                    korean ? owner.TryApplyKoreanComparison(page, lines, engine, null, pending, job.Token) :
-                    alternate ? owner.TryApplySurya(page, lines, null, job.Token, comparisonPending: pending) :
-                    owner.TryApplyOcr(page, lines, isSelection: false, job.Token, comparisonPending: pending);
+                    korean ? owner.TryApplyKoreanComparison(page, lines, engine, null, pending, job.Token, undoOperation) :
+                    alternate ? owner.TryApplySurya(page, lines, null, job.Token, comparisonPending: pending, undoOperation: undoOperation) :
+                    owner.TryApplyOcr(page, lines, isSelection: false, job.Token, comparisonPending: pending, undoOperation: undoOperation);
                 if (!applied)
                     return false;
 
@@ -1052,6 +1057,7 @@ public sealed partial class MainWindow : Window
         OcrButton.IsVisible = !hasJob;
         OcrProgress.IsVisible = hasJob;
         RefreshOcrToolbar();
+        UndoProjectMenu.IsEnabled = CanUndoProject;
         BrowseMode.IsEnabled = TextMode.IsEnabled = InkMode.IsEnabled = editable;
         DictionaryMode.IsEnabled = editable;
         AssistantContextMode.IsEnabled = AssistantContextClear.IsEnabled = editable;
@@ -1060,7 +1066,12 @@ public sealed partial class MainWindow : Window
         DictionaryMode.IsChecked = PageCanvas.Tool == PageTool.Lookup;
         TextMode.IsChecked = PageCanvas.Tool == PageTool.Text;
         InkMode.IsChecked = PageCanvas.Tool == PageTool.Ink;
-        PageNumber.Text = hasDocument ? (page + 1).ToString(CultureInfo.CurrentCulture) : "—";
+        string displayedPage = hasDocument ? (page + 1).ToString(CultureInfo.CurrentCulture) : "—";
+        if (PageNumber.Text != displayedPage)
+        {
+            PageNumber.Text = displayedPage;
+            ResetTextUndo(PageNumber);
+        }
         PageCount.Text = $"/ {pages}";
         DocumentName.Text = session?.State.OriginalName ?? "TranslateAssistant";
         ToolTip.SetTip(DocumentName, DocumentName.Text);
@@ -1096,9 +1107,9 @@ public sealed partial class MainWindow : Window
             // While a text box has focus, only command chords may run; the sentence editors keep
             // F2/F3 and the explicit confirm shortcut so review can start without leaving the field.
             bool blockedWhileEditing = editing &&
-                (!HasCommandModifier(e.KeyModifiers) || action == ShortcutAction.UndoRegion) &&
+                !HasCommandModifier(e.KeyModifiers) &&
                 action is not (ShortcutAction.AssistReview or ShortcutAction.AssistTranslation);
-            if (action == ShortcutAction.Confirm || blockedWhileEditing || !Chord(action).Matches(e))
+            if (action is ShortcutAction.Confirm or ShortcutAction.UndoProject || blockedWhileEditing || !Chord(action).Matches(e))
                 continue;
             e.Handled = true;
             await RunShortcut(action);
@@ -1177,11 +1188,6 @@ public sealed partial class MainWindow : Window
                 if (session is { } agentOwner)
                     OpenPiAgent(agentOwner, null);
                 break;
-            case ShortcutAction.UndoRegion:
-                if (PageCanvas.OcrSelections.Count == 0)
-                    return UndoRegionOcr();
-                RemoveLastOcrSelection();
-                break;
             default: return false;
         }
         return true;
@@ -1198,24 +1204,41 @@ public sealed partial class MainWindow : Window
         // Finish any background write first so the document is not disposed mid-save.
         if (saveTask is { } pending)
             await pending;
-        if (!await ConfirmLeave())
+        if (!restartingForUpdate && !await ConfirmLeave())
         {
             closing = false;
             SetControls();
             return;
         }
-        runningOcr?.Cancel();
-        rendering?.Cancel();
-        DismissDictionary();
-        await StopDictionary();
-        await StopOcrSetup();
-        CloseAssistantWindows();
-        session?.Dispose();
-        session = null;
-        PageCanvas.ShowImage(null);
-        await worker.DisposeAsync();
-        await suryaWorker.DisposeAsync();
+        Task cleanup = StopApplicationResources();
+        if (restartingForUpdate)
+        {
+            try { await cleanup.WaitAsync(TimeSpan.FromSeconds(12)); }
+            catch (Exception error)
+            {
+                App.Log.Write("更新", "退出应用", "后台任务未正常退出", level: LogLevel.Warning, error: error);
+                // The user's save/discard decision has already completed and the installer is waiting.
+                Environment.Exit(0);
+            }
+        }
+        else
+            await cleanup;
         canClose = true;
         Close();
+
+        async Task StopApplicationResources()
+        {
+            runningOcr?.Cancel();
+            rendering?.Cancel();
+            DismissDictionary();
+            await StopDictionary();
+            await StopOcrSetup();
+            CloseAssistantWindows();
+            session?.Dispose();
+            session = null;
+            PageCanvas.ShowImage(null);
+            await worker.DisposeAsync();
+            await suryaWorker.DisposeAsync();
+        }
     }
 }

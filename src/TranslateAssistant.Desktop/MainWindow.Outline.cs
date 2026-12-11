@@ -221,6 +221,8 @@ public sealed partial class MainWindow
         bool originalConfirmed = edit?.OriginalConfirmed == true;
         var original = MakeEditor(draft?.Original ?? confirmedOriginal, Ui.Text("输入校订后的原文"));
         var translation = MakeEditor(draft?.Translation ?? confirmedTranslation, Ui.Text("输入翻译文本"));
+        ResetTextUndo(original);
+        ResetTextUndo(translation);
         sentenceInput = original;
         translationInput = translation;
         var confirmOriginal = sentenceConfirmButton = MakeConfirmation(Ui.Text("确认原文"));
@@ -303,6 +305,7 @@ public sealed partial class MainWindow
                 return;
             confirmedTranslation = translation.Text ?? string.Empty;
             owner.ConfirmSentenceTranslation(entry, confirmedTranslation);
+            ResetTextUndo(translation);
             App.Log.Write("校对", "确认译文", "完成", $"工程 {owner.DiagnosticId} · 第 {entry.Page + 1} 页");
             InvalidatePageNavigator();
             StatusText.Text = Ui.Text("译文已确认");

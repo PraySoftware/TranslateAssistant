@@ -39,19 +39,22 @@ public sealed partial class DocumentSession
                 throw new InvalidOperationException("请选择至少两个仍存在的 OCR 条目。");
             SentenceEdit?[] previous = [.. entries.Select(GetSentenceEdit)];
             SentenceLayoutEdit layout = SentenceLayoutEdit.Merge(entries);
-            ApplyLayout(layout);
             SentenceOutlineEntry merged = layout.Outputs[0];
-            var originalText = new StringBuilder();
-            for (int index = 0; index < entries.Length; index++)
-                OcrLineLayout.AppendText(originalText, previous[index]?.OriginalText ?? entries[index].Text);
-            string original = originalText.ToString();
-            string? translation = previous.All(edit => !string.IsNullOrWhiteSpace(edit?.Translation))
-                ? string.Join("\n", previous.Select(edit => edit!.Translation)) : null;
-            if (previous.All(edit => edit?.OriginalConfirmed == true))
-                SetSentenceEdit(merged, original, translation);
-            else
-                UpdateSentenceEdit(merged, _ => (previous.Any(edit => edit?.OriginalText is not null) ? original : null, translation, false));
-            SetSentenceTags(merged, [.. previous.SelectMany(edit => edit?.Tags ?? []).Distinct(StringComparer.OrdinalIgnoreCase)]);
+            GroupUndo(ProjectUndoKind.Layout, () =>
+            {
+                ApplyLayout(layout);
+                var originalText = new StringBuilder();
+                for (int index = 0; index < entries.Length; index++)
+                    OcrLineLayout.AppendText(originalText, previous[index]?.OriginalText ?? entries[index].Text);
+                string original = originalText.ToString();
+                string? translation = previous.All(edit => !string.IsNullOrWhiteSpace(edit?.Translation))
+                    ? string.Join("\n", previous.Select(edit => edit!.Translation)) : null;
+                if (previous.All(edit => edit?.OriginalConfirmed == true))
+                    SetSentenceEdit(merged, original, translation);
+                else
+                    UpdateSentenceEdit(merged, _ => (previous.Any(edit => edit?.OriginalText is not null) ? original : null, translation, false));
+                SetSentenceTags(merged, [.. previous.SelectMany(edit => edit?.Tags ?? []).Distinct(StringComparer.OrdinalIgnoreCase)]);
+            }, layout.Id);
             return merged;
         }
     }
@@ -63,6 +66,20 @@ public sealed partial class DocumentSession
             if (disposed || State.SentenceLayouts is not { Count: > 0 } layouts)
                 return false;
             SentenceLayoutEdit last = SentenceLayoutEdit.InOrder(layouts.Values).Last();
+            if (undoHistory.LastOrDefault() is { Kind: ProjectUndoKind.Layout } latest && latest.Operation == last.Id)
+                return UndoLastChange() is not null;
+
+            var removedEdits = last.Outputs.Select(entry => (entry.Id, Edit: State.SentenceEdits?.GetValueOrDefault(entry.Id))).ToArray();
+            RecordUndo(ProjectUndoKind.Layout, () =>
+            {
+                var currentLayouts = State.SentenceLayouts ?? [];
+                currentLayouts[last.Id] = last;
+                var currentEdits = State.SentenceEdits;
+                foreach (var (id, edit) in removedEdits)
+                    if (edit is not null)
+                        (currentEdits ??= new(StringComparer.Ordinal))[id] = edit;
+                State = State with { SentenceLayouts = currentLayouts, SentenceEdits = currentEdits };
+            });
             layouts.Remove(last.Id);
             foreach (SentenceOutlineEntry entry in last.Outputs)
                 State.SentenceEdits?.Remove(entry.Id);
@@ -75,8 +92,15 @@ public sealed partial class DocumentSession
     private void ApplyLayout(SentenceLayoutEdit layout)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
+        bool hadLayouts = State.SentenceLayouts is not null;
         Dictionary<Guid, SentenceLayoutEdit> edits = State.SentenceLayouts ?? [];
         edits.Add(layout.Id, layout);
+        RecordUndo(ProjectUndoKind.Layout, () =>
+        {
+            State.SentenceLayouts?.Remove(layout.Id);
+            if (!hadLayouts && State.SentenceLayouts?.Count == 0)
+                State = State with { SentenceLayouts = null };
+        }, layout.Id);
         State = State with { SentenceLayouts = edits };
         revision++;
     }

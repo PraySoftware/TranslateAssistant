@@ -145,7 +145,7 @@ public sealed partial class MainWindow
             PageScroll.Offset += target - new Point(PageScroll.Viewport.Width / 2, PageScroll.Viewport.Height / 2);
     }
 
-    private async Task<bool> ConfirmLeave()
+    private async Task<bool> ConfirmLeave(Window? dialogOwner = null)
     {
         if (session?.IsDirty != true)
             return true;
@@ -157,11 +157,11 @@ public sealed partial class MainWindow
         cancel.Click += (_, _) => dialog.Close(LeaveChoice.Cancel);
         discard.Click += (_, _) => dialog.Close(LeaveChoice.Discard);
         save.Click += (_, _) => dialog.Close(LeaveChoice.Save);
-        LeaveChoice choice = await dialog.ShowDialog<LeaveChoice>(this);
+        LeaveChoice choice = await dialog.ShowDialog<LeaveChoice>(dialogOwner ?? this);
         if (choice == LeaveChoice.Cancel)
             return false;
         runningOcr?.Cancel();
-        return choice == LeaveChoice.Discard || (choice == LeaveChoice.Save && await SaveProject(saveAs: false));
+        return choice == LeaveChoice.Discard || (choice == LeaveChoice.Save && await SaveProject(saveAs: false, dialogOwner));
     }
 
     internal static Window MakeDialog(string title, Control body, params Button[] buttons)

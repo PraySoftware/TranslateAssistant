@@ -224,6 +224,7 @@ public sealed record AnalysisRequest(
     IReadOnlyDictionary<string, string>? LockedSenses = null,
     AnalysisDocument? PreviousDocument = null)
 {
+    public bool Refresh { get; init; }
     public IReadOnlyList<AnalysisTermHint> ProjectTerms { get; init; } = [];
     public IReadOnlyList<string> KiwiUserWords { get; init; } = [];
 }

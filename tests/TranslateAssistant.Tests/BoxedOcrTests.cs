@@ -65,6 +65,53 @@ public sealed class BoxedOcrTests
         Assert.Contains(document.State.SentenceEdits!.Values, edit => edit.Translation == "框选后确认的译文");
     }
 
+    [Theory]
+    [InlineData(OcrEngine.Paddle)]
+    [InlineData(OcrEngine.Surya)]
+    public async Task StaggeredCropsDoNotResegmentAnExistingParagraphOrCreateOutsideDifferences(OcrEngine firstEngine)
+    {
+        using var files = new TestFiles();
+        using var input = File.OpenRead(files.WritePdf());
+        using var document = await DocumentSession.ImportAsync(input, "paragraph.pdf");
+        OcrLine firstRow = Line("조용히 기다렸다.아이는 고개를", .10, .32, .72) with
+        {
+            Words = [new("조용히 기다렸다.", PageQuad.FromRect(new(.10, .32, .31, .024))),
+                new("아이는 고개를", PageQuad.FromRect(new(.43, .32, .39, .024)))]
+        };
+        OcrLine secondRow = Line("돌렸다.그 모습이 어둠 속으로 사라졌다.", .10, .36, .72) with
+        {
+            Words = [new("돌렸다.", PageQuad.FromRect(new(.10, .36, .16, .024))),
+                new("그 모습이 어둠 속으로 사라졌다.", PageQuad.FromRect(new(.28, .36, .54, .024)))]
+        };
+        document.TryApplyOcr(0, [firstRow, secondRow], false, default);
+        document.TryApplySurya(0, [firstRow, secondRow with { Text = "돌렸다.그 모습이 어둠 속으로 사라진다.", Words = [] }], null, default);
+        var before = document.CreateSentenceOutline().GetPage(0);
+        var outsideMarks = before.SelectMany(item => OcrComparison.Compare(item, document.State.Ocr).DifferenceRegions(0)).ToHashSet();
+        var original = Assert.Single(before);
+        Assert.NotEmpty(outsideMarks);
+        var firstCrop = Line("아이는 고개를", .43, .32, .39);
+        var secondCrop = Line("돌렸다.", .10, .36, .16);
+        PageRect[] boxes = [firstCrop.Region.Bounds, secondCrop.Region.Bounds];
+        Guid id = Guid.NewGuid();
+        var secondEngine = firstEngine == OcrEngine.Paddle ? OcrEngine.Surya : OcrEngine.Paddle;
+
+        Assert.True(document.TryApplyRegionOcr(0, id, [firstCrop, secondCrop], firstEngine, boxes, default, comparisonPending: true));
+        Assert.True(document.TryApplyRegionOcr(0, id, [firstCrop, secondCrop with { Text = "돌렸다!" }], secondEngine,
+            boxes, default, comparisonPending: false));
+
+        var after = document.CreateSentenceOutline().GetPage(0);
+        Assert.Equal(2, after.Count);
+        var remainder = Assert.Single(after, item => item.SelectionId is null);
+        Assert.Equal(original.Id, remainder.Id);
+        Assert.Equal("조용히 기다렸다. 그 모습이 어둠 속으로 사라졌다.", remainder.Text);
+        Assert.All(OcrComparison.Compare(remainder, document.State.Ocr).DifferenceRegions(0),
+            mark => Assert.Contains(mark, outsideMarks));
+        var boxed = Assert.Single(after, item => item.SelectionId == id);
+        var boxedMarks = OcrComparison.Compare(boxed, document.State.Ocr).DifferenceRegions(0);
+        Assert.All(boxed.Locations.SelectMany(location => location.Regions).Concat(boxedMarks),
+            region => Assert.Contains(boxes, box => OcrSelectionScope.Contains(box, region.Bounds)));
+    }
+
     [Fact]
     public async Task UndoRemovesNewOcrWhenThePageHadNoResults()
     {

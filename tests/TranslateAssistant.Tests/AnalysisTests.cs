@@ -156,6 +156,29 @@ public sealed class AnalysisTests
     }
 
     [Fact]
+    public async Task RefreshRetriesMissingTreeAndKeepsDependencyResultsAvailable()
+    {
+        using var files = new TestFiles();
+        var model = new FakeAnalysisModel { OmitConstituents = true };
+        var cache = new AnalysisCache(files.PathFor("analysis-cache"));
+        var coordinator = new AnalysisCoordinator(model, new FakeDictionarySource(), cache);
+        var request = SampleRequest();
+
+        var incomplete = await coordinator.AnalyzeAsync(request, null, default);
+        Assert.Empty(incomplete.Document.Constituents);
+        Assert.NotEmpty(incomplete.Document.Dependencies);
+        Assert.Equal(AnalysisStageStatus.Partial, incomplete.Document.StageStatus[AnalysisStage.Syntax]);
+        Assert.Equal(AnalysisStageStatus.Skipped, incomplete.Document.StageStatus[AnalysisStage.Alignment]);
+
+        model.OmitConstituents = false;
+        var refreshed = await coordinator.AnalyzeAsync(request with { PreviousDocument = incomplete.Document, Refresh = true }, null, default);
+        Assert.False(refreshed.FromCache);
+        Assert.NotEmpty(refreshed.Document.Constituents);
+        Assert.Equal(AnalysisStageStatus.Complete, refreshed.Document.StageStatus[AnalysisStage.Syntax]);
+        Assert.True((await coordinator.AnalyzeAsync(request, null, default)).FromCache);
+    }
+
+    [Fact]
     public async Task CoordinatorKeepsFallbackSegmentationPartial()
     {
         var model = new FakeAnalysisModel { SkipWord = true };
@@ -468,6 +491,7 @@ public sealed class AnalysisTests
         public int Calls { get; private set; }
         public int SegmentCalls { get; private set; }
         public bool FabricateSense { get; init; }
+        public bool OmitConstituents { get; set; }
         public bool SkipWord { get; init; }
         public string ModelName => "test-model";
         public string PromptVersion => "test-prompt";
@@ -514,7 +538,7 @@ public sealed class AnalysisTests
                 ? []
                 : [.. ids.Skip(1).Select((id, index) =>
                     new DependencyProposal(ids[index], id, "dep", "测试依存"))];
-            return Task.FromResult(new SyntaxStageResponse(
+            return Task.FromResult(new SyntaxStageResponse(OmitConstituents ? [] :
             [
                 new("s0", "S", "root", ids, [], "测试成分树")
             ], dependencies, []));

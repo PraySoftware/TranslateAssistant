@@ -13,8 +13,8 @@ public static class OcrSelectionText
         if (!(region.Area > 0))
             return string.Empty;
 
-        var primary = page.PrimaryLines();
-        var surya = page.SuryaLines(primary.Where(line => line.Engine == OcrEngine.Surya).ToArray());
+        var primary = page.PrimaryLines(maskBoxed: true);
+        var surya = page.SuryaLines(primary.Where(line => line.Engine == OcrEngine.Surya).ToArray(), maskBoxed: true);
         string text = ReadLines(preferSurya ? surya : primary, region);
         return text.Length > 0 ? text : ReadLines(preferSurya ? primary : surya, region);
     }

@@ -152,7 +152,7 @@ public sealed partial class AnalysisWindow : Window
     private AnalysisLanguage SelectedTargetLanguage =>
         Languages[Math.Clamp(TargetLanguageChoice.SelectedIndex, 0, Languages.Length - 1)];
 
-    private void AnalyzeClicked(object? sender, RoutedEventArgs e) => _ = AnalyzeAsync();
+    private void AnalyzeClicked(object? sender, RoutedEventArgs e) => _ = AnalyzeAsync(refresh: document is not null);
 
     private async void AlternativeClicked(object? sender, RoutedEventArgs e) =>
         await ToggleAlternativeAsync();
@@ -164,6 +164,7 @@ public sealed partial class AnalysisWindow : Window
         if (alternativeTree is not null)
         {
             showingAlternative = !showingAlternative;
+            Views.SelectedItem = AnalysisDefaultView();
             RenderTree();
             RenderDependencies();
             RenderInspector();
@@ -190,6 +191,7 @@ public sealed partial class AnalysisWindow : Window
             }
             alternativeTree = tree;
             showingAlternative = true;
+            Views.SelectedItem = SyntaxView;
             RenderTree();
             RenderDependencies();
             RenderInspector();
@@ -321,7 +323,7 @@ public sealed partial class AnalysisWindow : Window
         StatusText.Text = Ui.Format($"目标语言已改为{SelectedTargetLanguage.DisplayName()}，点击「重新分析」。");
     }
 
-    private async Task AnalyzeAsync()
+    private async Task AnalyzeAsync(bool refresh = false)
     {
         if (closed || job is not null)
             return;
@@ -387,6 +389,7 @@ public sealed partial class AnalysisWindow : Window
             lockedSenses.Count == 0 ? null : new Dictionary<string, string>(lockedSenses, StringComparer.Ordinal),
             previousDocument)
         {
+            Refresh = refresh,
             ProjectTerms = projectTerms,
             KiwiUserWords = kiwiWords
         };
@@ -452,7 +455,13 @@ public sealed partial class AnalysisWindow : Window
                 return;
             }
             Apply(outcome, latest.Sentences[latestIndex]);
-            trace.Complete();
+            string[] syntaxIssues = [.. outcome.Document.Diagnostics.Where(item =>
+                item.Code is "syntax_empty" or "syntax_rejected" or "syntax_failed" or "syntax_coverage")
+                .Select(item => item.Code).Distinct()];
+            if (syntaxIssues.Length > 0)
+                trace.Warn($"成分树分析未完整完成（{string.Join(", ", syntaxIssues)}）");
+            else
+                trace.Complete();
         }
         catch (OperationCanceledException)
         {
@@ -483,6 +492,7 @@ public sealed partial class AnalysisWindow : Window
 
     private void Apply(AnalysisOutcome outcome, AgentSentence sentence)
     {
+        bool firstResult = document is null;
         document = outcome.Document;
         previousDocument = document;
         alternativeTree = null;
@@ -503,7 +513,9 @@ public sealed partial class AnalysisWindow : Window
         CacheStatus.Text = outcome.FromCache ? Ui.Text("缓存结果") : "";
         StatusText.Text = document.Diagnostics.Any(item => item.Code == "lock_conflict")
             ? Ui.Text("分析完成，但有锁定义项无法重定位，请查看检查器。")
-            : outcome.FromCache ? Ui.Text("已读取缓存的分析结果。") : Ui.Text("分析完成。");
+            : document.StageStatus.Values.Any(status => status is AnalysisStageStatus.Partial or AnalysisStageStatus.Error)
+                ? Ui.Text("分析部分完成。")
+                : outcome.FromCache ? Ui.Text("已读取缓存的分析结果。") : Ui.Text("分析完成。");
         StageStatusText.Text = FormatStages(document);
         ViewStatus.Text = Ui.Format($"{document.Tokens.Length} 词块 · {ActiveConstituents.Length} 成分 · ") +
             Ui.Format($"{ActiveDependencies.Length} 依存 · {document.TranslationAlignments.Length} 对齐") +
@@ -518,6 +530,8 @@ public sealed partial class AnalysisWindow : Window
         RenderSemantics();
         RenderRhetoric();
         RenderAlignment();
+        if (firstResult && Views.SelectedItem == SyntaxView && ActiveConstituents.Length == 0)
+            Views.SelectedItem = AnalysisDefaultView();
         AnalysisToken? first = document.Tokens.FirstOrDefault(token => token.Upos != "PUNCT") ??
             document.Tokens.FirstOrDefault();
         if (first is not null)
@@ -901,6 +915,9 @@ public sealed partial class AnalysisWindow : Window
         }
     }
 
+    private TabItem AnalysisDefaultView() => ActiveConstituents.Length > 0 ? SyntaxView :
+        ActiveDependencies.Length > 0 ? DependencyView : MorphologyView;
+
     private void RenderTree()
     {
         SyntaxCanvas.Children.Clear();
@@ -908,7 +925,11 @@ public sealed partial class AnalysisWindow : Window
         if (constituents.Length == 0)
         {
             SyntaxCanvas.IsVisible = false;
-            SyntaxMessage.Text = document is null ? "" : Ui.Text("模型没有给出可靠的成分树；可以查看词法视图。");
+            AnalysisDiagnostic? failure = document?.Diagnostics.FirstOrDefault(item => item.Code is "syntax_rejected" or "syntax_failed");
+            string message = document is null ? "" : failure is not null ? Ui.Text(failure.Message) : Ui.Text("模型没有给出成分树。");
+            SyntaxMessage.Text = document is null ? "" : message + " " + (ActiveDependencies.Length > 0
+                ? Ui.Text("可查看依存关系，或生成备选树。")
+                : Ui.Text("可查看词法结果，或生成备选树。"));
             return;
         }
 

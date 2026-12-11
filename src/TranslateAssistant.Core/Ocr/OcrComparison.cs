@@ -36,13 +36,17 @@ public sealed record OcrComparison(OcrAgreement Agreement, string PaddleText, st
             }
 
             PageRect[] regions = location.Regions.Select(quad => quad.Bounds).ToArray();
-            IReadOnlyList<OcrLine> primary = page.PrimaryLines();
+            bool includeBoxed = entry.SelectionId.HasValue || entry.LayoutSelections.Count > 0;
+            IReadOnlyList<OcrLine> primary = page.PrimaryLines(includeBoxed);
+            PageRect[] removed = entry.ReplacedAreas?.GetValueOrDefault(location.Page) ?? [];
+            IEnumerable<OcrLine> Remaining(IEnumerable<OcrLine> lines) => removed.Aggregate(lines,
+                (current, area) => current.SelectMany(line => OutsideSelection(line, area)));
             if (entry.SelectionId is { } selectionId)
             {
                 bool pending = page.PendingComparisonRegions?.Any(area => regions.Any(region => IntersectsText(area, region))) == true;
                 covered &= !pending && page.ComparedSelections?.Contains(selectionId) == true;
-                ReadFragments(primary.Where(line => line.SelectionId == selectionId && line.Engine == OcrEngine.Paddle), location.Page, paddle, paddleLines, join: false);
-                ReadFragments((page.Surya ?? []).Where(line => line.SelectionId == selectionId), location.Page, surya, suryaLines, join: false);
+                ReadFragments(Remaining(primary.Where(line => line.SelectionId == selectionId && line.Engine == OcrEngine.Paddle)), location.Page, paddle, paddleLines, join: false);
+                ReadFragments(Remaining((page.Surya ?? []).Where(line => line.SelectionId == selectionId)), location.Page, surya, suryaLines, join: false);
                 showUncomparedSurya |= surya.Length > 0;
                 continue;
             }
@@ -53,14 +57,14 @@ public sealed record OcrComparison(OcrAgreement Agreement, string PaddleText, st
             bool comparisonPending = page.ComparisonPending || page.PendingComparisonRegions?.Any(area =>
                 regions.Any(region => IntersectsText(area, region))) == true;
             showUncomparedSurya |= usesPrimarySurya || comparisonPending;
-            Read(primary.Where(line => line.Engine == OcrEngine.Paddle), regions, location.Page, paddle, paddleLines, entry.HasCustomLayout);
+            Read(Remaining(primary.Where(line => line.Engine == OcrEngine.Paddle)), regions, location.Page, paddle, paddleLines, entry.HasCustomLayout);
             bool CoveredSelection(PageRect region) => entry.LayoutSelections.Any(id => page.ComparedSelections?.Contains(id) == true &&
                 page.SelectionAreas?.GetValueOrDefault(id)?.Any(area => area.Intersect(region).Area >= region.Area * .84) == true);
             if (page.Surya is null || (page.SuryaCoverage is { } coverage && regions.Any(region =>
                 !CoveredSelection(region) && !coverage.Any(area => area.Intersect(region).Area >= region.Area * .84))))
             {
                 covered = false;
-                Read(primarySurya, regions, location.Page, surya, suryaLines, entry.HasCustomLayout);
+                Read(Remaining(primarySurya), regions, location.Page, surya, suryaLines, entry.HasCustomLayout);
                 continue;
             }
 
@@ -68,7 +72,7 @@ public sealed record OcrComparison(OcrAgreement Agreement, string PaddleText, st
                 page.ComparedSelections?.Contains(id) == true);
             if (usesPrimarySurya || comparisonPending)
                 covered = false;
-            Read(page.SuryaLines(primarySurya).Where(Included), regions, location.Page, surya, suryaLines, entry.HasCustomLayout);
+            Read(Remaining(page.SuryaLines(primarySurya, includeBoxed).Where(Included)), regions, location.Page, surya, suryaLines, entry.HasCustomLayout);
 
             bool Included(OcrLine line) => line.SelectionId is not { } id || entry.LayoutSelections.Contains(id);
         }
@@ -84,6 +88,20 @@ public sealed record OcrComparison(OcrAgreement Agreement, string PaddleText, st
         var differences = OcrTextDiff.Compare(paddleLines, suryaLines);
         if (differences.Paddle.Length == 0 && differences.Surya.Length == 0)
             return comparison with { Agreement = OcrAgreement.Match };
+
+        if (entry.ComparisonSource is { } source)
+        {
+            // Comparing cropped remnants can move a diff beyond the selection. Keep only pre-existing page marks there.
+            OcrComparison original = Compare(source, pages);
+            return comparison with
+            {
+                PaddleDifferences = differences.Paddle,
+                SuryaDifferences = differences.Surya,
+                Regions = original.Regions.ToDictionary(pair => pair.Key,
+                    pair => pair.Value.Where(mark => !(entry.ReplacedAreas?.GetValueOrDefault(pair.Key) ?? [])
+                        .Any(area => area.Intersect(mark.Region.Bounds).Area > 0)).ToArray())
+            };
+        }
 
         if (entry.SelectionId is { } box)
             foreach ((int page, OcrHighlight[] marks) in differences.Regions)

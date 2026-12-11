@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace TranslateAssistant.Core.Ocr;
@@ -10,6 +11,8 @@ public sealed record SentenceOutlineEntry(string Id, int Page, string Text, IRea
     public Guid? SelectionId { get; init; }
     public IReadOnlyList<SentenceTextRegion> TextRegions { get; init; } = [];
     public IReadOnlyList<Guid> LayoutSelections { get; init; } = [];
+    internal SentenceOutlineEntry? ComparisonSource { get; init; }
+    internal IReadOnlyDictionary<int, PageRect[]>? ReplacedAreas { get; init; }
     public bool HasCustomLayout => Id.StartsWith("layout:", StringComparison.Ordinal);
 }
 
@@ -32,7 +35,7 @@ public sealed class SentenceOutline
     public static SentenceOutline Create(IReadOnlyDictionary<int, PageOcr> pages)
     {
         var rowsByPage = pages.ToDictionary(pair => pair.Key, pair => OcrLineLayout.JoinRowFragments(
-            pair.Value.VisibleLines().Where(line => line.SelectionId is null && !string.IsNullOrWhiteSpace(line.Text))).ToArray());
+            pair.Value.VisibleLines(includeBoxed: false).Where(line => !string.IsNullOrWhiteSpace(line.Text))).ToArray());
         var ordered = rowsByPage.OrderBy(pair => pair.Key).Select(pair => (Page: pair.Key, Fragments: ReadPage(
             pair.Key, pair.Value, rowsByPage.GetValueOrDefault(pair.Key - 1, []), rowsByPage.GetValueOrDefault(pair.Key + 1, []),
             pages[pair.Key]))).ToArray();
@@ -53,8 +56,110 @@ public sealed class SentenceOutline
             first.Owner = owner;
         }
 
-        return new SentenceOutline([.. ordered.SelectMany(page => page.Fragments)
-            .Where(fragment => fragment.Owner is null).Select(fragment => fragment.ToEntry())]);
+        var replacementAreas = pages.Where(page => page.Value.OutlineSelections is not null)
+            .ToDictionary(page => page.Key, page => page.Value.ReadOutlineSelections());
+        var entries = new List<SentenceOutlineEntry>();
+        foreach (Fragment fragment in ordered.SelectMany(page => page.Fragments).Where(fragment => fragment.Owner is null))
+        {
+            SentenceOutlineEntry entry = fragment.ToEntry();
+            var areas = entry.SelectionId is { } id && replacementAreas.ContainsKey(entry.Page)
+                ? new Dictionary<int, PageRect[]> { [entry.Page] = pages[entry.Page].ReadOutlineSelections(id) }
+                : entry.SelectionId is null ? replacementAreas : null;
+            SentenceOutlineEntry? retained = areas is { Count: > 0 } ? KeepUnselectedText(entry, areas) : entry;
+            if (retained is not null)
+                entries.Add(retained);
+        }
+        return new SentenceOutline([.. entries]);
+    }
+
+    private static SentenceOutlineEntry? KeepUnselectedText(SentenceOutlineEntry entry, IReadOnlyDictionary<int, PageRect[]> areas)
+    {
+        // Mask successful crops after segmenting the original page, so adjacent sentences keep their IDs and order.
+        if (!entry.Locations.Any(location => areas.GetValueOrDefault(location.Page, []).Any(box =>
+            location.Regions.Any(region => OcrComparison.IntersectsText(box, region.Bounds)))))
+            return entry;
+
+        var regions = new List<SentenceTextRegion>();
+        bool[] removed = new bool[entry.Text.Length];
+        foreach (SentenceTextRegion part in entry.TextRegions)
+        {
+            PageRect bounds = part.Region.Bounds;
+            PageRect[] boxes = areas.GetValueOrDefault(part.Page, []);
+            if (!boxes.Any(box => OcrComparison.IntersectsText(box, bounds)))
+            {
+                regions.Add(part);
+                continue;
+            }
+
+            int[] offsets = [.. StringInfo.ParseCombiningCharacters(entry.Text[part.Start..part.End]), part.End - part.Start];
+            int count = offsets.Length - 1;
+            int from = 0;
+            for (int index = 0; index <= count; index++)
+            {
+                if (index < count)
+                {
+                    PageRect glyph = OcrTextDiff.SliceQuad(part.Region, (double)index / count, (double)(index + 1) / count).Bounds;
+                    if (!boxes.Any(box => glyph.Area > 0 && box.Intersect(glyph).Area >= glyph.Area * .55))
+                        continue;
+                    Array.Fill(removed, true, part.Start + offsets[index], offsets[index + 1] - offsets[index]);
+                }
+                if (index > from)
+                    regions.Add(part with
+                    {
+                        Start = part.Start + offsets[from],
+                        End = part.Start + offsets[index],
+                        Region = OcrTextDiff.SliceQuad(part.Region, (double)from / count, (double)index / count)
+                    });
+                from = index + 1;
+            }
+        }
+        if (!removed.Contains(true))
+            return entry;
+        if (regions.Count == 0)
+            return null;
+
+        var retained = new StringBuilder(entry.Text.Length);
+        var positions = new int[entry.Text.Length + 1];
+        bool omitted = false;
+        for (int index = 0; index < entry.Text.Length; index++)
+        {
+            if (removed[index])
+            {
+                omitted = true;
+                positions[index] = retained.Length;
+                continue;
+            }
+            if (omitted && retained.Length > 0 && !char.IsWhiteSpace(retained[^1]) && !char.IsWhiteSpace(entry.Text[index]))
+                retained.Append(' ');
+            omitted = false;
+            positions[index] = retained.Length;
+            retained.Append(entry.Text[index]);
+        }
+        positions[^1] = retained.Length;
+        string trimmedStart = retained.ToString().TrimStart();
+        int leading = retained.Length - trimmedStart.Length;
+        string text = trimmedStart.TrimEnd();
+        if (text.Length == 0 || (!text.EnumerateRunes().Any(Rune.IsLetterOrDigit) &&
+            entry.Text.EnumerateRunes().Any(Rune.IsLetterOrDigit)))
+            return null;
+
+        SentenceTextRegion[] parts = [.. regions.Select(part => part with
+        {
+            Start = Math.Clamp(positions[part.Start] - leading, 0, text.Length),
+            End = Math.Clamp(positions[part.End - 1] + 1 - leading, 0, text.Length)
+        }).Where(part => part.End > part.Start)];
+        if (parts.Length == 0)
+            return null;
+
+        return entry with
+        {
+            Text = text,
+            Locations = [.. parts.GroupBy(part => part.Page)
+                .Select(group => new SentenceLocation(group.Key, [.. group.Select(part => part.Region)]))],
+            TextRegions = parts,
+            ComparisonSource = entry,
+            ReplacedAreas = areas
+        };
     }
 
     public IReadOnlyList<SentenceOutlineEntry> GetPage(int page) => entriesByPage.GetValueOrDefault(page) ?? [];

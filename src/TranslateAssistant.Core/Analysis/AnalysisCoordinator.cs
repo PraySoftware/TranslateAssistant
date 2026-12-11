@@ -62,7 +62,7 @@ public sealed class AnalysisCoordinator(
 
             string key = AnalysisCache.Key(request, model.ModelName, model.PromptVersion, dictionaryVersion,
                 cjkNlp?.Version);
-            if (cache?.TryRead(key, out AnalysisDocument? cached) == true && cached is not null)
+            if (!request.Refresh && cache?.TryRead(key, out AnalysisDocument? cached) == true && cached is not null)
             {
                 try
                 {
@@ -75,7 +75,7 @@ public sealed class AnalysisCoordinator(
                 }
             }
 
-            if (request.PreviousDocument is { } previous &&
+            if (!request.Refresh && request.PreviousDocument is { } previous &&
                 CanReuseSource(previous, request, model.ModelName, model.PromptVersion, dictionaryVersion))
             {
                 return await ReuseSourceAsync(previous, request, key, progress, token).ConfigureAwait(false);

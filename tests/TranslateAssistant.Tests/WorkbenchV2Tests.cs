@@ -389,6 +389,7 @@ public sealed class WorkbenchV2Tests
           "html_url": "https://github.com/PraySoftware/TranslateAssistant/releases/tag/v0.6.0",
           "assets": [
             { "name": "TranslateAssistant-v0.6.0-win-x64.zip", "size": 10485760, "browser_download_url": "https://example.com/win.zip" },
+            { "name": "TranslateAssistant-v0.6.0-linux-x64.zip", "size": 10485761, "browser_download_url": "https://example.com/linux.zip" },
             { "name": "SHA256SUMS.txt", "size": 128, "browser_download_url": "https://example.com/SHA256SUMS.txt" }
           ]
         }
@@ -398,6 +399,11 @@ public sealed class WorkbenchV2Tests
         Assert.Equal("TranslateAssistant-v0.6.0-win-x64.zip", info.AssetName);
         Assert.Equal("https://example.com/win.zip", info.AssetDownloadUrl);
         Assert.Equal("https://example.com/SHA256SUMS.txt", info.ChecksumsDownloadUrl);
+        AppUpdateInfo linux = AppUpdateService.ParseApiRelease(doc.RootElement, new Version(0, 5, 0), ridOverride: "linux-x64");
+        Assert.Equal("TranslateAssistant-v0.6.0-linux-x64.zip", linux.AssetName);
+        Assert.Equal("https://example.com/linux.zip", linux.AssetDownloadUrl);
+        if (OperatingSystem.IsLinux() && System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier == "linux-x64")
+            Assert.Equal(linux, AppUpdateService.ParseApiRelease(doc.RootElement, new Version(0, 5, 0)));
 
         string hash = new('a', 64);
         Assert.Equal(hash, AppUpdateService.ParseChecksum($"{hash}  TranslateAssistant-v0.6.0-win-x64.zip\n", "TranslateAssistant-v0.6.0-win-x64.zip"));

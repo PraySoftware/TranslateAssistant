@@ -57,8 +57,7 @@ public sealed partial class AppUpdateService
             : new Version(0, 5, 0);
     }
 
-    public static string CurrentRuntimeIdentifier =>
-        OperatingSystem.IsMacOS() ? "osx-arm64" : "win-x64";
+    public static string CurrentRuntimeIdentifier => RuntimeInformation.RuntimeIdentifier;
 
     public static bool TryParseVersion(string? raw, out Version? version)
     {

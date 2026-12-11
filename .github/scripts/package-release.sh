@@ -4,7 +4,7 @@ set -euo pipefail
 tag=${1:?Pass a release tag}
 rid=${2:?Pass a runtime identifier}
 output=${3:?Pass an output directory}
-[[ "$rid" = win-x64 || "$rid" = osx-arm64 ]]
+[[ "$rid" = win-x64 || "$rid" = osx-arm64 || "$rid" = linux-x64 ]]
 mkdir -p "$output"
 output=$(cd "$output" && pwd)
 [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
@@ -18,26 +18,34 @@ node_version=v24.22.3
 node_url="https://nodejs.org/dist/$node_version"
 curl --retry 3 -fsSLo "$work/SHASUMS256.txt" "$node_url/SHASUMS256.txt"
 npm ci --prefix agent --omit=dev --ignore-scripts --no-audit --no-fund
-if [[ "$rid" = win-x64 ]]; then
-  (cd agent && node --input-type=module -e '
+verify_agent_runtime() {
+  (cd "$1" && "$2" --input-type=module -e '
     import { createModels } from "@earendil-works/pi-ai";
     import { deepseekProvider } from "@earendil-works/pi-ai/providers/deepseek";
     const models = createModels();
     models.setProvider(deepseekProvider());
     if (!models.getModel("deepseek", "deepseek-flash")) process.exitCode = 1;
   ')
+}
+if [[ "$rid" = win-x64 ]]; then
+  verify_agent_runtime agent node
 fi
 notices="$work/notices"
 mkdir -p "$notices"
-platform=win32
-pdfium_archive=pdfium-win-x64.tgz
 options=()
-if [[ "$rid" = osx-arm64 ]]; then
-  platform=macos
-  pdfium_archive=pdfium-mac-arm64.tgz
-  options=(-p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false)
-fi
-gh release download 'chromium/8165' --repo bblanchon/pdfium-binaries --pattern "$pdfium_archive" --dir "$notices"
+case "$rid" in
+  win-x64) platform=win32; pdfium_archive=pdfium-win-x64.tgz; node_platform=win-x64 ;;
+  osx-arm64) platform=macos; pdfium_archive=pdfium-mac-arm64.tgz; node_platform=darwin-arm64
+    options=(-p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false) ;;
+  linux-x64) platform=linux; pdfium_archive=pdfium-linux-x64.tgz; node_platform=linux-x64 ;;
+esac
+for attempt in 1 2 3; do
+  if gh release download 'chromium/8165' --repo bblanchon/pdfium-binaries --pattern "$pdfium_archive" --dir "$notices" --clobber; then
+    break
+  fi
+  if [[ "$attempt" = 3 ]]; then exit 1; fi
+  sleep "$((attempt * 3))"
+done
 gh api -H 'Accept: application/vnd.github.raw+json' 'repos/AvaloniaUI/Avalonia/contents/licence.md?ref=03bd7e694d8ae1247663b8a9a36f536f785c2bd3' > "$notices/Avalonia-LICENSE.md"
 gh api -H 'Accept: application/vnd.github.raw+json' repos/ericsink/SQLitePCL.raw/license > "$notices/SQLitePCLRaw-LICENSE.txt"
 gh api -H 'Accept: application/vnd.github.raw+json' 'repos/dotnet/efcore/contents/LICENSE.txt?ref=v10.0.15' > "$notices/Microsoft.Data.Sqlite-LICENSE.txt"
@@ -49,11 +57,15 @@ if [ "$rid" = osx-arm64 ]; then
   test -x "$out/TranslateAssistant.Desktop"
   file "$out/TranslateAssistant.Desktop" | grep 'Mach-O.*arm64'
   file "$out/libpdfium.dylib" | grep 'Mach-O.*arm64'
-else
+elif [ "$rid" = win-x64 ]; then
   mkdir -p "$out/licenses/ANGLE"
   cp "$cache/avalonia.angle.windows.natives/2.1.25547.20250602/LICENSE" "$out/licenses/ANGLE/"
   file "$out/TranslateAssistant.Desktop.exe" | grep 'PE32+.*x86-64'
   file "$out/pdfium.dll" | grep 'PE32+.*x86-64'
+else
+  test -x "$out/TranslateAssistant.Desktop"
+  file "$out/TranslateAssistant.Desktop" | grep 'ELF 64-bit.*x86-64'
+  file "$out/libpdfium.so" | grep 'ELF 64-bit.*x86-64'
 fi
 mkdir -p "$out/licenses/"{.NET,SkiaSharp,HarfBuzzSharp,PDFium}
 runtime_dir=$(python3 - "$cache/microsoft.netcore.app.runtime.$rid" <<'PYTHON'
@@ -79,11 +91,10 @@ test -s "$out/notices/dictionary-data.md"
 mkdir -p "$out/agent"
 cp agent/*.mjs agent/package*.json "$out/agent/"
 cp -a agent/node_modules "$out/agent/"
+node_target=node-$node_version-$node_platform
 if [ "$rid" = win-x64 ]; then
-  node_target=node-$node_version-win-x64
   node_package="$node_target.zip"
 else
-  node_target=node-$node_version-darwin-arm64
   node_package="$node_target.tar.xz"
 fi
 curl --retry 3 -fsSLo "$work/$node_package" "$node_url/$node_package"
@@ -96,7 +107,12 @@ else
   tar -xJf "$work/$node_package" -C "$work"
   cp "$work/$node_target/bin/node" "$out/agent/"
   chmod +x "$out/agent/node"
-  file "$out/agent/node" | grep 'Mach-O.*arm64'
+  if [[ "$rid" = osx-arm64 ]]; then
+    file "$out/agent/node" | grep 'Mach-O.*arm64'
+  else
+    file "$out/agent/node" | grep 'ELF 64-bit.*x86-64'
+    verify_agent_runtime "$out/agent" ./node
+  fi
 fi
 cp "$work/$node_target/LICENSE" "$out/agent/NODE-LICENSE.txt"
 test -s "$out/agent/node_modules/@earendil-works/pi-agent-core/package.json"
@@ -106,4 +122,7 @@ if [[ "$rid" = osx-arm64 ]]; then
 else
   (cd "$out" && zip -q -r "$zip" .)
   unzip -tq "$zip"
+  if [[ "$rid" = linux-x64 ]]; then
+    xvfb-run -a python3 .github/scripts/verify-linux-launch.py "$zip"
+  fi
 fi

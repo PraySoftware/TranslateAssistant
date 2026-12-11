@@ -101,7 +101,7 @@
   "V4 Pro 仅支持文本。切换 Flash 或移除图像附件。": "V4 Pro는 텍스트만 지원합니다. Flash로 전환하거나 이미지 첨부를 제거하세요.",
   "V4.1 Flash 支持图像，V4 Pro 仅支持文本。": "V4.1 Flash는 이미지를 지원하며 V4 Pro는 텍스트만 지원합니다.",
   "Windows 使用 DirectML，Apple Silicon 使用 Metal。": "Windows에서는 DirectML, Apple Silicon에서는 Metal을 사용합니다.",
-  "Windows 在「帮助 → 检查更新」下载并安装。安装窗口会显示等待退出、替换文件和重启。macOS 可下载安装包后手动替换应用。": "Windows에서는 「도움말 → 업데이트 확인」으로 다운로드하고 설치하세요. 설치 창에 종료 대기, 파일 교체 및 재시작 상태가 표시됩니다. macOS에서는 패키지를 내려받아 앱을 교체하세요.",
+  "Windows 在「帮助 → 检查更新」下载并安装。安装窗口会显示等待退出、替换文件和重启。macOS 和 Linux 可下载对应平台的压缩包后手动安装。": "Windows에서는 「도움말 → 업데이트 확인」으로 다운로드하고 설치하세요. 설치 창에 종료 대기, 파일 교체 및 재시작 상태가 표시됩니다. macOS와 Linux에서는 플랫폼에 맞는 패키지를 내려받아 수동으로 설치하세요.",
   "Windows 首次启动可以选模型和 Python 的存放目录，例如 D:\\TranslateAssistant-OCR。已有设置也可以在「工具 → 设置… → OCR 运行环境」修改目录，重启后生效。": "Windows에서 처음 실행할 때 모델과 Python을 저장할 폴더를 지정할 수 있습니다. 예: D:\\TranslateAssistant-OCR. 「도구 → 설정… → OCR 실행 환경」에서 경로를 바꾼 뒤 앱을 다시 시작하세요.",
   "v2 · 四语工作台": "v2 · 4개 언어 워크벤치",
   "{0} · {1:yyyy-MM-dd HH:mm} · {2} 个文件": "{0} · {1:yyyy-MM-dd HH:mm} · {2} 파일",

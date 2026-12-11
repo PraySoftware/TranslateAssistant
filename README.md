@@ -4,7 +4,9 @@
 
 ## 启动与 OCR 安装
 
-解压发布包后，Windows x64 打开 `TranslateAssistant.Desktop.exe`，macOS Apple Silicon 打开 `TranslateAssistant.app`。启动页会自动准备 PaddleOCR 和 Surya 的独立 Python 3.12 环境，安装依赖并加载模型。两个引擎都就绪后才进入主界面。启动页会显示各自的进度，准备失败时可以直接重试。
+解压发布包后，Windows x64 打开 `TranslateAssistant.Desktop.exe`，macOS Apple Silicon 打开 `TranslateAssistant.app`，Linux x64 在解压目录中运行 `./TranslateAssistant.Desktop`。启动页会自动准备 PaddleOCR 和 Surya 的独立 Python 3.12 环境，安装依赖并加载模型。两个引擎都就绪后才进入主界面。启动页会显示各自的进度，准备失败时可以直接重试。
+
+Linux 包在 Ubuntu 24.04 x86_64 上验证，适用于 glibc 桌面环境，通过 X11 或 XWayland 启动。包内带有 .NET 运行时、PDFium 和 Pi Agent 所需的 Node.js。Linux 上两个 OCR 引擎均使用 CPU，首次准备会联网下载依赖和模型。
 
 Mac 安装包在 Apple Silicon 上打包、签名并验证解压后的应用。如果发布说明标为「临时签名」，macOS 可能仍会要求确认开发者身份。请从 GitHub Release 下载并核对 `SHA256SUMS.txt`，再按 [Apple 官方说明](https://support.apple.com/zh-cn/102445) 处理「无法验证开发者」提示。
 
@@ -58,7 +60,7 @@ Windows 在准备 OCR 前可以选择存放目录，例如 `D:\TranslateAssistan
 
 按 Ctrl+Z（macOS 上按 Command+Z）或选择「编辑 → 撤销」，可以按操作顺序撤回当前工程里的校订、标签、删除、OCR、句子重组、批注和术语修改。输入框优先撤销正在编辑的文字。工程撤销历史在当前打开期间有效。
 
-Windows 便携包在「帮助 → 检查更新」里可以自动安装通过 SHA-256 校验的更新。界面显示下载、校验和解包进度，安装窗口会等待应用退出，显示文件替换和重启进度。macOS 可以下载新压缩包后替换应用。
+Windows 便携包在「帮助 → 检查更新」里可以自动安装通过 SHA-256 校验的更新。界面显示下载、校验和解包进度，安装窗口会等待应用退出，显示文件替换和重启进度。macOS 和 Linux 可从同一入口下载对应平台的新包，再解压安装。
 
 顶部「设置」集中管理整页与框选 OCR 分辨率、默认 Surya 比对、默认查词语言，以及打开文档时的缩放和侧栏。默认值随当前用户账户保存。已保存的工程继续使用各自的整页 OCR 分辨率和缩放，可在打开工程后调整「当前文档整页分辨率」。
 
@@ -115,4 +117,5 @@ dotnet run --project src/TranslateAssistant.Desktop
 ```sh
 dotnet publish src/TranslateAssistant.Desktop -c Release -r win-x64 --self-contained -o artifacts/win-x64
 dotnet publish src/TranslateAssistant.Desktop -c Release -r osx-arm64 --self-contained -o artifacts/osx-arm64
+dotnet publish src/TranslateAssistant.Desktop -c Release -r linux-x64 --self-contained -o artifacts/linux-x64
 ```

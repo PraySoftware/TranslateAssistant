@@ -1,5 +1,7 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using TranslateAssistant.Core;
@@ -166,6 +168,7 @@ public sealed partial class MainWindow
             Content = Ui.Text("按句号拆分"),
             IsEnabled = SentenceLayoutEdit.CanSplitAtPeriods(original)
         };
+        var splitByRegex = new Button { Content = Ui.Text("正则分割…") };
         var cancel = new Button { Content = Ui.Text("取消") };
         var form = new StackPanel { Spacing = 7, Children =
         {
@@ -177,14 +180,19 @@ public sealed partial class MainWindow
                 TextWrapping = TextWrapping.Wrap, Foreground = MutedText });
         var message = new TextBlock { Foreground = OutlineDifference, TextWrapping = TextWrapping.Wrap };
         form.Children.Add(message);
-        Window dialog = MakeDialog(Ui.Text("拆分 OCR 条目"), form, cancel, splitAtPeriods, split);
-        dialog.Width = 500;
+        Window dialog = MakeDialog(Ui.Text("拆分 OCR 条目"), form, cancel, splitByRegex, splitAtPeriods, split);
+        dialog.Width = 550;
         cancel.Click += (_, _) => dialog.Close();
         text.GetObservable(TextBox.CaretIndexProperty).Subscribe(new SplitPositionObserver(index =>
             split.IsEnabled = index > 0 && index < original.Length));
         dialog.Opened += (_, _) => text.Focus();
         split.Click += (_, _) => Apply(() => owner.SplitSentence(entry.Id, text.CaretIndex));
         splitAtPeriods.Click += (_, _) => Apply(() => owner.SplitSentenceAtPeriods(entry.Id));
+        splitByRegex.Click += async (_, _) =>
+        {
+            if (await ShowRegexSplitDialog(dialog, owner, entry, original) is { } result)
+                dialog.Close(result);
+        };
         if (await dialog.ShowDialog<SentenceOutlineEntry?>(this) is { } first)
             PublishSentenceLayoutChange(Ui.Text("已拆分 OCR 条目"), first);
 
@@ -192,6 +200,111 @@ public sealed partial class MainWindow
         {
             try { dialog.Close(performSplit()[0]); }
             catch (Exception error) when (error is ArgumentException or InvalidOperationException) { message.Text = Ui.Text(error.Message); }
+        }
+    }
+
+    private async Task<SentenceOutlineEntry?> ShowRegexSplitDialog(Window parent, DocumentSession owner,
+        SentenceOutlineEntry entry, string original)
+    {
+        const string example = "(?<=[。！？])";
+        var pattern = new TextBox { Watermark = example, FontFamily = new("monospace, $Default"), Classes = { "outlineInput" } };
+        AutomationProperties.SetName(pattern, Ui.Text("正则表达式"));
+        var keepSeparator = new CheckBox { Content = Ui.Text("保留分隔符"), IsChecked = true };
+        var status = new TextBlock { Text = Ui.Text("请输入正则表达式。"), TextWrapping = TextWrapping.Wrap, Foreground = MutedText };
+        var preview = new ListBox
+        {
+            Height = 180,
+            ItemTemplate = new FuncDataTemplate<string>((part, _) => new TextBlock
+            {
+                Text = part, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 3)
+            })
+        };
+        ScrollViewer.SetHorizontalScrollBarVisibility(preview, Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled);
+        AutomationProperties.SetName(preview, Ui.Text("分割预览"));
+        var cancel = new Button { Content = Ui.Text("取消") };
+        var apply = new Button { Content = Ui.Text("应用分割"), Classes = { "primary" }, IsEnabled = false };
+        Window dialog = MakeDialog(Ui.Text("正则分割"), new StackPanel
+        {
+            Spacing = 8,
+            Children =
+            {
+                new TextBlock { Text = Ui.Text("正则表达式"), FontWeight = FontWeight.SemiBold },
+                pattern,
+                keepSeparator,
+                new TextBlock
+                {
+                    Text = Ui.Text("保留时，匹配内容放在上一段末尾。零宽匹配直接标记切分位置。"),
+                    TextWrapping = TextWrapping.Wrap, Foreground = MutedText
+                },
+                status,
+                preview
+            }
+        }, cancel, apply);
+        dialog.Width = 510;
+
+        SentenceRegexSplit? prepared = null;
+        CancellationTokenSource? activePreview = null;
+        pattern.TextChanged += UpdatePreview;
+        keepSeparator.IsCheckedChanged += UpdatePreview;
+        dialog.Opened += (_, _) => pattern.Focus();
+        dialog.Closed += (_, _) => activePreview?.Cancel();
+        cancel.Click += (_, _) => dialog.Close();
+        apply.Click += (_, _) =>
+        {
+            if (prepared is null)
+                return;
+            try { dialog.Close(owner.SplitSentenceByRegex(entry.Id, prepared)[0]); }
+            catch (InvalidOperationException error) { ShowStatus(Ui.Text(error.Message), isError: true); }
+        };
+        return await dialog.ShowDialog<SentenceOutlineEntry?>(parent);
+
+        async void UpdatePreview(object? sender, RoutedEventArgs args)
+        {
+            activePreview?.Cancel();
+            prepared = null;
+            apply.IsEnabled = false;
+            preview.ItemsSource = null;
+            if (pattern.Text is not { Length: > 0 } expression)
+            {
+                ShowStatus(Ui.Text("请输入正则表达式。"));
+                return;
+            }
+            bool keep = keepSeparator.IsChecked == true;
+            using var job = new CancellationTokenSource();
+            activePreview = job;
+            ShowStatus(Ui.Text("正在生成分割预览…"));
+            try
+            {
+                await Task.Delay(180, job.Token);
+                var result = await Task.Run(() => SentenceRegexSplit.Create(original, expression, keep), job.Token);
+                if (job.IsCancellationRequested)
+                    return;
+                prepared = result;
+                preview.ItemsSource = result.Parts;
+                ShowStatus(Ui.Format($"分割预览 · {result.Parts.Count} 段"));
+                apply.IsEnabled = true;
+            }
+            catch (OperationCanceledException) when (job.IsCancellationRequested) { }
+            catch (Exception error) when (error is ArgumentException or InvalidOperationException)
+            {
+                if (!job.IsCancellationRequested)
+                {
+                    string detail = error.InnerException is System.Text.RegularExpressions.RegexParseException syntax
+                        ? $" {syntax.Message}" : "";
+                    ShowStatus(Ui.Text(error.Message) + detail, isError: true);
+                }
+            }
+            finally
+            {
+                if (ReferenceEquals(activePreview, job))
+                    activePreview = null;
+            }
+        }
+
+        void ShowStatus(string message, bool isError = false)
+        {
+            status.Text = message;
+            status.Foreground = isError ? OutlineDifference : MutedText;
         }
     }
 

@@ -29,6 +29,13 @@ public sealed record SentenceLayoutEdit(Guid Id, DateTimeOffset Created, IReadOn
         return Split(entry, text, parts);
     }
 
+    internal static SentenceLayoutEdit SplitByRegex(SentenceOutlineEntry entry, string text, SentenceRegexSplit preview)
+    {
+        if (text != preview.Text)
+            throw new InvalidOperationException("已确认原文发生变化，请重新打开拆分对话框。");
+        return Split(entry, text, preview.Ranges);
+    }
+
     private static IEnumerable<(int Start, int End)> PeriodParts(string text)
     {
         foreach (var (start, end, _) in SentenceMap.Segments(text, periodsOnly: true))

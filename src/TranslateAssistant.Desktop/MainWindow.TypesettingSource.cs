@@ -14,56 +14,158 @@ namespace TranslateAssistant.Desktop;
 
 public sealed partial class MainWindow
 {
-    private SourceTool sourceTool;
+    private bool pictureTool;
+    private bool overSource;
+    private bool overOutline;
+    private PagePoint? hoverPoint;
+    private readonly Dictionary<string, Button> outlineButtons = [];
     private IReadOnlyList<PdfImageRegion> sourceImages = [];
     private PageSize sourceSize;
     private double sourceZoom = 1;
     private bool placingPicture;
     private bool sourceReady;
     private CancellationTokenSource? sourceRender;
+    private bool AltImage => pictureTool && heldModifiers.HasFlag(KeyModifiers.Alt);
 
     private void ConnectSource()
     {
-        SourcePage.PagePositionClicked += async (point, _) =>
+        ConnectDeck();
+        SizeChanged += (_, _) => QueueShortcutHints();
+        SourcePane.PointerEntered += (_, _) => { overSource = true; QueueShortcutHints(); };
+        SourcePane.PointerExited += (_, _) => { overSource = false; QueueShortcutHints(); };
+        SourceOutline.PointerEntered += (_, _) => { overOutline = true; SourceHint.Text = Ui.Text("点击已确认的句子插入文字"); QueueShortcutHints(); };
+        SourceOutline.PointerExited += (_, _) => { overOutline = false; SourceHint.Text = SourceInstruction(); ClearSourceHover(); QueueShortcutHints(); };
+        SourcePage.PagePositionClicked += async (point, modifiers) =>
         {
             if (!sourceReady) return;
-            if (sourceTool == SourceTool.Picture)
+            if (!pictureTool) PlaceAt(point, SourceText.Original);
+            else if (modifiers.HasFlag(KeyModifiers.Alt))
             {
                 if (ImageAt(point) is { } image) await PlacePicture(image.Bounds, image);
                 else SourceHint.Text = Ui.Text("未找到独立图片，请拖框选择");
             }
-            else if (CurrentOutline()?.Find(CurrentPage, point) is { } entry)
-                PlaceSentence(entry);
-            else SourceHint.Text = Ui.Text("这里没有可选的 OCR 句子，请点击已识别的文字");
         };
         SourcePage.BrowseAreaSelected += async (area, _) =>
         {
-            if (sourceReady && sourceTool == SourceTool.Picture) await PlacePicture(area, null);
+            if (sourceReady && pictureTool) await PlacePicture(area, null);
         };
-        SourcePage.AddHandler(PointerPressedEvent, (_, _) => HighlightSource(null), RoutingStrategies.Tunnel);
+        SourcePage.AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            if (!sourceReady) return;
+            ClearSourceHover();
+            if (!pictureTool && e.GetCurrentPoint(SourcePage).Properties.PointerUpdateKind == PointerUpdateKind.RightButtonPressed)
+            {
+                e.Handled = true;
+                PlaceAt(SourcePoint(e), SourceText.Translation);
+            }
+        }, RoutingStrategies.Tunnel);
         SourcePage.PointerMoved += (_, e) =>
         {
             if (!sourceReady || e.GetCurrentPoint(SourcePage).Properties.IsLeftButtonPressed) return;
-            var p = e.GetPosition(SourcePage);
-            var point = new PagePoint(p.X / SourcePage.Bounds.Width, p.Y / SourcePage.Bounds.Height);
-            if (sourceTool == SourceTool.Picture)
-                SourcePage.ShowMultiSelected(ImageAt(point) is { } image ? [image.Quad] : []);
-            else HighlightSource(CurrentOutline()?.Find(CurrentPage, point));
+            hoverPoint = SourcePoint(e);
+            UpdateSourceHover();
         };
-        SourcePage.PointerExited += (_, _) => HighlightSource(null);
+        SourcePage.PointerExited += (_, _) => ClearSourceHover();
+        SourceScroll.ScrollChanged += (_, _) => { if (hoverPoint.HasValue) ClearSourceHover(); };
         SourceScroll.AddHandler(PointerWheelChangedEvent, (_, e) =>
         {
             if (!HasCommandModifier(e.KeyModifiers) || e.Delta.Y == 0) return;
             e.Handled = true;
             SetSourceZoom(sourceZoom * (e.Delta.Y > 0 ? 1.25 : .8));
         }, RoutingStrategies.Tunnel);
+        Deactivated += (_, _) => ClearSourceHover();
+    }
+
+    private void ConnectDeck()
+    {
+        // Keep the deck outside the scroller so zooming and scrolling never move it.
+        var offset = new TranslateTransform();
+        SourceDeck.RenderTransform = offset;
+        double anchor = 0;
+        void Move(double y)
+        {
+            double limit = Math.Max(0, (SourceScroll.Bounds.Height - SourceDeck.Bounds.Height) / 2 - 8);
+            offset.Y = Math.Clamp(y, -limit, limit);
+        }
+        SourceDeckGrip.PointerPressed += (_, e) =>
+        {
+            if (!e.GetCurrentPoint(SourceDeckGrip).Properties.IsLeftButtonPressed) return;
+            anchor = e.GetPosition(SourcePane).Y - offset.Y;
+            e.Pointer.Capture(SourceDeckGrip);
+            e.Handled = true;
+        };
+        SourceDeckGrip.PointerMoved += (_, e) =>
+        {
+            if (e.Pointer.Captured == SourceDeckGrip) Move(e.GetPosition(SourcePane).Y - anchor);
+        };
+        SourceDeckGrip.PointerReleased += (_, e) =>
+        {
+            if (e.Pointer.Captured == SourceDeckGrip) e.Pointer.Capture(null);
+        };
+        SourceScroll.SizeChanged += (_, _) => Move(offset.Y);
+    }
+
+    private PagePoint SourcePoint(PointerEventArgs e)
+    {
+        var p = e.GetPosition(SourcePage);
+        return new PagePoint(p.X / SourcePage.Bounds.Width, p.Y / SourcePage.Bounds.Height);
+    }
+
+    private void PlaceAt(PagePoint point, SourceText kind)
+    {
+        if (CurrentOutline()?.Find(CurrentPage, point) is { } entry) PlaceSentence(entry, kind);
+        else SourceHint.Text = Ui.Text("这里没有可选的 OCR 句子，请点击已识别的文字");
     }
 
     private PdfImageRegion? ImageAt(PagePoint point) =>
         sourceImages.LastOrDefault(image => image.Quad.Contains(point));
 
-    private void HighlightSource(SentenceOutlineEntry? entry) =>
+    private void UpdateSourceHover()
+    {
+        if (!sourceReady || hoverPoint is not { } point) return;
+        if (!pictureTool) HighlightSource(CurrentOutline()?.Find(CurrentPage, point));
+        else SourcePage.ShowMultiSelected(AltImage && ImageAt(point) is { } image ? [image.Quad] : []);
+    }
+
+    private Button? highlightedRow;
+
+    private void HighlightSource(SentenceOutlineEntry? entry)
+    {
         SourcePage.ShowMultiSelected(entry?.Locations.FirstOrDefault(l => l.Page == CurrentPage)?.Regions ?? []);
+        var row = entry is null ? null : outlineButtons.GetValueOrDefault(entry.Id);
+        if (row == highlightedRow) return;
+        highlightedRow?.Classes.Remove("tonal");
+        highlightedRow?.Classes.Add("quiet");
+        highlightedRow = row;
+        if (row is null) return;
+        row.Classes.Remove("quiet");
+        row.Classes.Add("tonal");
+        if (!overOutline) row.BringIntoView();
+    }
+
+    private void ClearSourceHover()
+    {
+        hoverPoint = null;
+        SourcePreviewCard.IsVisible = false;
+        HighlightSource(null);
+    }
+
+    private void PreviewSource(SentenceOutlineEntry entry, string original, PointerEventArgs e)
+    {
+        if (!sourceReady) return;
+        HighlightSource(entry);
+        if (!SourcePreviewCard.IsVisible || SourcePreviewText.Text != original)
+        {
+            SourcePreviewText.Text = original;
+            SourcePreviewCard.IsVisible = true;
+            SourcePreviewCard.Measure(new Size(320, SourcePreview.Bounds.Height - 12));
+        }
+        var cursor = e.GetPosition(SourcePreview);
+        var size = SourcePreviewCard.DesiredSize;
+        Canvas.SetLeft(SourcePreviewCard, Math.Clamp(cursor.X + 16, 4, Math.Max(4, SourcePreview.Bounds.Width - size.Width - 6)));
+        Canvas.SetTop(SourcePreviewCard, cursor.Y + size.Height + 20 < SourcePreview.Bounds.Height
+            ? cursor.Y + 14 : Math.Max(4, cursor.Y - size.Height - 10));
+    }
 
     private async void OpenSourceClicked(object? sender, RoutedEventArgs e)
     {
@@ -91,85 +193,112 @@ public sealed partial class MainWindow
     {
         sourceZoom = Math.Clamp(zoom, .5, 4);
         if (sourceSize.Width <= 0 || SourceScroll.Bounds.Width < 1) return;
-        SourcePage.Width = Math.Max(1, SourceScroll.Bounds.Width - 32) * sourceZoom;
+        SourcePage.Width = Math.Max(1, SourceScroll.Bounds.Width - 20) * sourceZoom;
         SourcePage.Height = SourcePage.Width * sourceSize.Height / sourceSize.Width;
         SourceZoom.Content = sourceZoom.ToString("P0");
     }
 
-    private void ToggleSourceOutline(object? sender, RoutedEventArgs e)
-    {
-        SourceOutline.IsVisible = !SourceOutline.IsVisible;
-        SourceOutlineToggle.Classes.Set("tonal", SourceOutline.IsVisible);
-        SourceOutlineToggle.Classes.Set("quiet", !SourceOutline.IsVisible);
-        if (SourceOutline.IsVisible && sourceTool == SourceTool.Picture)
-            SourceToolClicked(SourceOriginal, e);
-        else RefreshSourceOutline();
-    }
+    private void ToggleSourceOutline(object? sender, RoutedEventArgs e) => SetSourceOutline(!SourceOutline.IsVisible);
 
-    private void SourceToolClicked(object? sender, RoutedEventArgs e)
+    private void SetSourceOutline(bool visible)
     {
-        sourceTool = sender == SourcePictureTool ? SourceTool.Picture :
-            sender == SourceTranslation ? SourceTool.Translation : SourceTool.Original;
-        foreach (var button in new[] { SourceOriginal, SourceTranslation, SourcePictureTool })
-        {
-            button.Classes.Set("tonal", button == sender);
-            button.Classes.Set("quiet", button != sender);
-        }
-        if (sourceTool == SourceTool.Picture && SourceOutline.IsVisible)
-            ToggleSourceOutline(sender, e);
-        SourcePage.Tool = sourceTool == SourceTool.Picture ? PageTool.Picture : PageTool.Browse;
-        HighlightSource(null);
-        SourceHint.Text = SourceInstruction();
+        ClearSourceHover();
+        SourceOutline.IsVisible = visible;
+        OutlineRail.IsVisible = !visible;
         RefreshSourceOutline();
+        QueueShortcutHints();
     }
 
-    private string SourceInstruction() => session is null ? "" : sourceTool switch
+    private void SourceToolClicked(object? sender, RoutedEventArgs e) => SelectSourceTool(sender == SourcePictureTool);
+
+    private void SelectSourceTool(bool picture)
     {
-        SourceTool.Picture => Ui.Text("框选图片或点击高亮图片"),
-        SourceTool.Translation => Ui.Text("点击句子插入已确认译文"),
-        _ => Ui.Text("点击句子插入已确认原文")
-    };
+        pictureTool = picture;
+        foreach (var button in new[] { SourceTextTool, SourcePictureTool })
+        {
+            bool selected = (button == SourcePictureTool) == picture;
+            button.Classes.Set("tonal", selected);
+            button.Classes.Set("quiet", !selected);
+        }
+        SourcePage.Tool = picture ? PageTool.Picture : PageTool.Browse;
+        if (hoverPoint.HasValue)
+        {
+            HighlightSource(null);
+            UpdateSourceHover();
+        }
+        SourceHint.Text = SourceInstruction();
+        QueueShortcutHints();
+    }
+
+    private string SourceInstruction() => session is null ? Ui.Text("打开 PDF 或工程") :
+        !pictureTool ? Ui.Text("点击已确认的句子插入文字") :
+        AltImage ? (sourceImages.Count == 0 ? Ui.Text("未找到独立图片，请拖框选择") : Ui.Text("点击高亮图片"))
+        : Ui.Text("拖框截取图片");
 
     private void RefreshSourceOutline()
     {
-        if (!WordWorkspace.IsVisible || !SourceOutline.IsVisible) return;
+        if (!WordWorkspace.IsVisible) return;
+        ClearSourceHover();
         SourceList.Children.Clear();
-        if (session is null || CurrentOutline() is not { } outline) return;
+        outlineButtons.Clear();
+        if (!SourceOutline.IsVisible || session is null || CurrentOutline() is not { } outline) return;
         foreach (var entry in outline.Entries.Where(e => e.Locations.Any(l => l.Page == CurrentPage)))
         {
             var edit = session.GetSentenceEdit(entry);
             if (edit?.IsDeleted == true) continue;
-            var text = WordEditor.ConfirmedText(entry, edit, sourceTool);
+            string original = edit?.OriginalText ?? entry.Text;
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("22,*"), ColumnSpacing = 4 };
+            row.Children.Add(new TextBlock
+            {
+                Text = (outlineButtons.Count + 1).ToString("D2"), FontSize = 11,
+                VerticalAlignment = VerticalAlignment.Center, Opacity = .65
+            });
+            var label = new TextBlock
+            {
+                Text = original, MaxLines = 1, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis,
+                Opacity = edit?.OriginalConfirmed == true || edit?.Translation is not null ? 1 : .6
+            };
+            Grid.SetColumn(label, 1);
+            row.Children.Add(label);
             var item = new Button
             {
                 Classes = { "quiet" }, HorizontalAlignment = HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(8, 5),
-                Content = new TextBlock
-                {
-                    Text = text ?? edit?.OriginalText ?? entry.Text, MaxLines = 2,
-                    TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.Wrap,
-                    Opacity = text is null ? .55 : 1
-                }
+                HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(7, 6), Content = row
             };
-            if (text is null) ToolTip.SetTip(item, MissingSource());
-            item.PointerEntered += (_, _) => HighlightSource(entry);
-            item.PointerExited += (_, _) => HighlightSource(null);
-            item.Click += (_, _) => PlaceSentence(entry);
+            Avalonia.Automation.AutomationProperties.SetName(item, original);
+            item.PointerEntered += (_, e) =>
+            {
+                if (!sourceReady) return;
+                var area = entry.Locations.First(l => l.Page == CurrentPage).Regions.FirstOrDefault().Bounds;
+                SourcePage.BringIntoView(new Rect(area.X * SourcePage.Width, area.Y * SourcePage.Height,
+                    area.Width * SourcePage.Width, area.Height * SourcePage.Height));
+                PreviewSource(entry, original, e);
+            };
+            item.PointerMoved += (_, e) => PreviewSource(entry, original, e);
+            item.PointerExited += (_, _) => ClearSourceHover();
+            item.Click += (_, _) => PlaceSentence(entry, SourceText.Original);
+            item.AddHandler(PointerPressedEvent, (_, e) =>
+            {
+                if (e.GetCurrentPoint(item).Properties.PointerUpdateKind != PointerUpdateKind.RightButtonPressed) return;
+                e.Handled = true;
+                PlaceSentence(entry, SourceText.Translation);
+            }, RoutingStrategies.Tunnel);
+            outlineButtons[entry.Id] = item;
             SourceList.Children.Add(item);
         }
         if (SourceList.Children.Count == 0)
-            SourceList.Children.Add(new TextBlock { Text = Ui.Text("本页暂无 OCR 条目"), Margin = new Thickness(8) });
+            SourceList.Children.Add(new TextBlock { Text = Ui.Text("本页暂无 OCR 条目"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8) });
     }
 
-    private string MissingSource() => sourceTool == SourceTool.Translation
+    private static string MissingSource(SourceText kind) => kind == SourceText.Translation
         ? Ui.Text("请先在翻译工作区确认译文") : Ui.Text("请先在翻译工作区确认原文");
 
-    private void PlaceSentence(SentenceOutlineEntry entry)
+    private void PlaceSentence(SentenceOutlineEntry entry, SourceText kind)
     {
         if (word is null || !WordWorkspace.IsVisible || wordCommandRunning || busyWithFile || closing ||
             session is null || !entry.Locations.Any(l => l.Page == CurrentPage)) return;
-        var value = WordEditor.ConfirmedText(entry, session.GetSentenceEdit(entry), sourceTool);
-        if (value is null) { SourceHint.Text = MissingSource(); return; }
+        var value = WordEditor.ConfirmedText(entry, session.GetSentenceEdit(entry), kind);
+        if (value is null) { SourceHint.Text = MissingSource(kind); return; }
         try
         {
             SourceHint.Text = word.InsertText(value) ? Ui.Text("已插入文字") : Ui.Text("请先在右侧正文中放置光标");
@@ -194,6 +323,7 @@ public sealed partial class MainWindow
         {
             SetWordBusy(null);
             placingPicture = false;
+            QueueShortcutHints();
             target.Focus();
         }
     }
@@ -209,9 +339,10 @@ public sealed partial class MainWindow
         sourceRender?.Cancel();
         sourceReady = false;
         sourceImages = [];
+        SourcePage.PictureObjectsEnabled = false;
         sourceSize = default;
         SourcePage.ShowImage(null);
-        HighlightSource(null);
+        ClearSourceHover();
     }
 
     private async Task RenderSource()
@@ -248,8 +379,12 @@ public sealed partial class MainWindow
             sourceSize = size;
             SetSourceZoom(sourceZoom);
             SourcePage.ShowImage(CreateBitmap(pixels));
-            sourceImages = images;
+            // A full-page scan is not an independently selectable illustration.
+            sourceImages = images.Where(i => i.Bounds.Area < .995).ToArray();
+            SourcePage.PictureObjectsEnabled = sourceImages.Count != 0;
+            SourceHint.Text = SourceInstruction();
             sourceReady = true;
+            QueueShortcutHints();
         }
         catch (Exception) when (request.IsCancellationRequested) { }
         catch (Exception error) { SourceError(error); }

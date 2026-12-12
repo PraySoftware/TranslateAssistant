@@ -31,10 +31,12 @@ public sealed partial class MainWindow
 
     private void TrackLiveModifierDown(object? sender, KeyEventArgs e)
     {
+        if (word?.Forwarding == true) return;
         KeyModifiers next = e.KeyModifiers | ModifierFromKey(e.Key);
         if (next != heldModifiers)
         {
             heldModifiers = next;
+            SyncSourceModifiers();
             QueueShortcutHints();
         }
     }
@@ -46,6 +48,7 @@ public sealed partial class MainWindow
         if (next != heldModifiers)
         {
             heldModifiers = next;
+            SyncSourceModifiers();
             QueueShortcutHints();
         }
     }
@@ -55,6 +58,7 @@ public sealed partial class MainWindow
         if (heldModifiers == KeyModifiers.None)
             return;
         heldModifiers = KeyModifiers.None;
+        SyncSourceModifiers();
         QueueShortcutHints();
     }
 
@@ -95,6 +99,19 @@ public sealed partial class MainWindow
         ToolTip.SetTip(ZoomInButton, Chord(ShortcutAction.ZoomIn).IsBound ? Ui.Format($"放大 · {Chord(ShortcutAction.ZoomIn).Label}") : Ui.Text("放大"));
         ToolTip.SetTip(ZoomOutButton, Chord(ShortcutAction.ZoomOut).IsBound ? Ui.Format($"缩小 · {Chord(ShortcutAction.ZoomOut).Label}") : Ui.Text("缩小"));
         ToolTip.SetTip(FitButton, Chord(ShortcutAction.FitPage).IsBound ? Ui.Format($"适合窗口 · {Chord(ShortcutAction.FitPage).Label}") : Ui.Text("适合窗口"));
+        void Tip(Control button, string name, ShortcutAction action)
+        {
+            var chord = Chord(action);
+            ToolTip.SetTip(button, chord.IsBound ? $"{name} · {chord.Label}" : name);
+        }
+        Tip(WordSettings, Ui.Text("设置"), ShortcutAction.Settings);
+        Tip(SourceTextTool, Ui.Text("文字工具"), ShortcutAction.WordText);
+        Tip(SourcePictureTool, Ui.Text("图片工具"), ShortcutAction.WordPicture);
+        Tip(SourceOpen, Ui.Text("打开 PDF 或工程"), ShortcutAction.WordSource);
+        Tip(SourceOutlineToggle, Ui.Text("句子大纲"), ShortcutAction.WordOutline);
+        Tip(SourceOutlineClose, Ui.Text("收起大纲"), ShortcutAction.WordOutline);
+        Tip(SourcePrevious, Ui.Text("上一页"), ShortcutAction.WordPrevious);
+        Tip(SourceNext, Ui.Text("下一页"), ShortcutAction.WordNext);
         ShortcutHelpKey.Text = Chord(ShortcutAction.Help).Label;
     }
 
@@ -114,6 +131,7 @@ public sealed partial class MainWindow
     {
         (string mode, IEnumerable<BlenderHint> raw) = CurrentShortcutBarState();
         BlenderHint[] next = [.. raw.Where(hint => hint.Kind != BlenderHintKind.Key || hint.Keys != Ui.Text("未设置"))];
+        ShortcutStrip.MaxWidth = Math.Clamp(Bounds.Width - 330, 340, 780);
         ShortcutHelpButton.IsEnabled = !busyWithFile && !closing;
         if (mode == visibleShortcutMode && next.SequenceEqual(visibleShortcuts))
             return;
@@ -126,10 +144,70 @@ public sealed partial class MainWindow
         BlenderShortcutBar.Populate(ShortcutHints, next);
     }
 
+    private void SyncSourceModifiers()
+    {
+        if (!WordWorkspace.IsVisible || !pictureTool || overOutline) return;
+        UpdateSourceHover();
+        SourceHint.Text = SourceInstruction();
+    }
+
+    private static BlenderHint[] SourceMouseHints() =>
+    [
+        new("", Ui.Text("插入原文"), BlenderHintKind.MouseLeft),
+        new("", Ui.Text("插入译文"), BlenderHintKind.MouseRight)
+    ];
+
+    private (string Mode, IEnumerable<BlenderHint> Hints) WordBarState()
+    {
+        if (wordCommandRunning) return (Ui.Text("排版"), []);
+        if (SourceNumber.IsKeyboardFocusWithin)
+            return (Ui.Text("跳页"), [new("Enter", Ui.Text("跳转页码"))]);
+        bool compact = Bounds.Width < 1150;
+        bool source = overSource || word?.Editing != true;
+        if (heldModifiers != KeyModifiers.None && !(AltImage && overSource))
+        {
+            ShortcutAction[] candidates = source
+                ? [ShortcutAction.WordPrevious, ShortcutAction.WordNext, ShortcutAction.WordSource,
+                    ShortcutAction.Save, ShortcutAction.Settings, ShortcutAction.WordText,
+                    ShortcutAction.WordPicture, ShortcutAction.WordOutline]
+                : [ShortcutAction.Save, ShortcutAction.UndoProject, ShortcutAction.WordRedo,
+                    ShortcutAction.WordBold, ShortcutAction.WordItalic, ShortcutAction.WordUnderline,
+                    ShortcutAction.SaveAs, ShortcutAction.WordZoomIn, ShortcutAction.WordZoomOut];
+            var matches = candidates.Where(a => Chord(a).Modifiers == heldModifiers)
+                .Select(a => Hint(a, a == ShortcutAction.Save ? Ui.Text("保存") : null, true)).Take(compact ? 3 : 5).ToList();
+            if (HasCommandModifier(heldModifiers) && !heldModifiers.HasFlag(KeyModifiers.Shift))
+                matches.Insert(0, new(CommandKeyLabel, Ui.Text("缩放"), BlenderHintKind.MouseWheel, true));
+            if (matches.Count > 0) return (source ? "PDF" : Ui.Text("排版"), matches);
+        }
+        if (!source)
+        {
+            var actions = new List<BlenderHint> { Hint(ShortcutAction.Save, Ui.Text("保存")),
+                Hint(ShortcutAction.UndoProject), Hint(ShortcutAction.WordRedo) };
+            if (!compact) actions.AddRange([Hint(ShortcutAction.WordBold), Hint(ShortcutAction.WordItalic),
+                Hint(ShortcutAction.WordUnderline)]);
+            return (Ui.Text("排版"), actions);
+        }
+        if (session is null) return ("PDF", [Hint(ShortcutAction.WordSource), SettingsShortcut]);
+        bool image = pictureTool && !overOutline;
+        var hints = new List<BlenderHint>();
+        if (image)
+        {
+            if (!AltImage || sourceImages.Count == 0)
+                hints.Add(new("", Ui.Text("拖框截图"), BlenderHintKind.MouseLeft));
+            if (sourceImages.Count != 0)
+                hints.Add(new(OperatingSystem.IsMacOS() ? "Option" : "Alt", Ui.Text("选取独立图片"), BlenderHintKind.MouseLeft, AltImage));
+        }
+        else hints.AddRange(SourceMouseHints());
+        hints.Add(Hint(image ? ShortcutAction.WordText : ShortcutAction.WordPicture));
+        if (!compact) hints.AddRange([Hint(ShortcutAction.WordOutline), new(CommandKeyLabel, Ui.Text("缩放"), BlenderHintKind.MouseWheel)]);
+        return (image ? Ui.Text("图片工具") : Ui.Text("文字工具"), hints);
+    }
+
     private (string Mode, IEnumerable<BlenderHint> Hints) CurrentShortcutBarState()
     {
         if (busyWithFile || closing)
             return ("", []);
+        if (WordWorkspace.IsVisible) return WordBarState();
         if (session is null)
             return (Ui.Text("未打开文档"), [OpenShortcut, SettingsShortcut]);
 
@@ -326,11 +404,18 @@ public sealed partial class MainWindow
         foreach (string group in ReaderShortcuts.GroupOrder)
         {
             BlenderHint[] items = [.. ReaderShortcuts.Actions.Where(item =>
+                ReaderShortcuts.InWorkspace(item.Id, WordWorkspace.IsVisible) &&
                 ReaderShortcuts.Group(item.Id) == group && Chord(item.Id).IsBound).Select(item => Hint(item.Id))];
             if (items.Length > 0)
                 content.Children.Add(ShortcutSection(group, items));
         }
-        content.Children.Add(ShortcutSection(Ui.Text("鼠标与通用交互"),
+        content.Children.Add(ShortcutSection(Ui.Text("鼠标与通用交互"), WordWorkspace.IsVisible ?
+        [
+            .. SourceMouseHints(),
+            new("", Ui.Text("拖框截图"), BlenderHintKind.MouseLeft),
+            new(OperatingSystem.IsMacOS() ? "Option" : "Alt", Ui.Text("选取独立图片"), BlenderHintKind.MouseLeft),
+            new(CommandKeyLabel, Ui.Text("缩放"), BlenderHintKind.MouseWheel)
+        ] :
         [
             new("", Ui.Text("浏览选句 / 框选 OCR / 查词取词"), BlenderHintKind.MouseLeft),
             new("", Ui.Text("画布上下文菜单（识别、分析、辅助翻译）"), BlenderHintKind.MouseRight),

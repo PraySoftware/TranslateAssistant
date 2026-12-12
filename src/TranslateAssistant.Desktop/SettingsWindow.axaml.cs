@@ -78,6 +78,8 @@ public sealed partial class SettingsWindow : Window
         UiLanguage.SelectedIndex = Math.Max(0, Array.IndexOf(UiLanguages, settings.UiLanguage));
         FitPage.IsChecked = settings.FitPageOnOpen;
         ShowInspector.IsChecked = settings.ShowInspectorOnOpen;
+        WordOutline.IsChecked = settings.WordOutlineOnOpen;
+        WordFit.IsChecked = settings.WordFitWidth;
         ShowOcrBounds.IsChecked = settings.ShowOcrBounds;
         ShowHoverTranslation.IsChecked = settings.ShowHoverTranslation;
         CheckUpdatesOnStartup.IsChecked = settings.CheckUpdatesOnStartup;
@@ -141,6 +143,8 @@ public sealed partial class SettingsWindow : Window
             UiLanguage = UiLanguages[UiLanguage.SelectedIndex],
             FitPageOnOpen = FitPage.IsChecked == true,
             ShowInspectorOnOpen = ShowInspector.IsChecked == true,
+            WordOutlineOnOpen = WordOutline.IsChecked == true,
+            WordFitWidth = WordFit.IsChecked == true,
             ShowOcrBounds = ShowOcrBounds.IsChecked == true,
             ShowHoverTranslation = ShowHoverTranslation.IsChecked == true,
             CheckUpdatesOnStartup = CheckUpdatesOnStartup.IsChecked == true,

@@ -43,6 +43,8 @@ public sealed class PageSurface : Control
     private PageRect? lookupSelection;
     private List<PagePoint>? stroke;
 
+    internal bool PictureObjectsEnabled { get; set; }
+
     public PageSurface() => ClipToBounds = true;
 
     public event Action<PagePoint>? TextPositionClicked;
@@ -236,6 +238,7 @@ public sealed class PageSurface : Control
         dragEnd = point;
         if (Tool is PageTool.Browse or PageTool.Picture)
         {
+            if (Tool == PageTool.Picture && PictureObjectsEnabled && dragModifiers.HasFlag(KeyModifiers.Alt)) return;
             PageRect area = PageRect.Between(dragStart.Value, point);
             if (!browseDragging && (area.Width * Bounds.Width >= 6 || area.Height * Bounds.Height >= 6))
                 browseDragging = true;
@@ -254,7 +257,7 @@ public sealed class PageSurface : Control
         if (dragStart is not { } start)
             return;
         PagePoint point = ToPage(e.GetPosition(this));
-        KeyModifiers modifiers = e.KeyModifiers | dragModifiers;
+        KeyModifiers modifiers = Tool == PageTool.Picture ? dragModifiers : e.KeyModifiers | dragModifiers;
         bool wasBrowseDrag = Tool is PageTool.Browse or PageTool.Picture && browseDragging;
         bool wasBrowseClick = Tool is PageTool.Browse or PageTool.Picture && !browseDragging;
         PagePoint[]? points = stroke is null ? null : [.. stroke, point];

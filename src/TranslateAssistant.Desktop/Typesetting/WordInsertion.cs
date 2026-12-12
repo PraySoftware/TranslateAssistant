@@ -9,7 +9,7 @@ using TranslateAssistant.Core.Projects;
 
 namespace TranslateAssistant.Desktop.Typesetting;
 
-internal enum SourceTool { Original, Translation, Picture }
+internal enum SourceText { Original, Translation }
 
 internal sealed record SourcePicture(byte[] Png, float Width, float Height)
 {
@@ -28,13 +28,13 @@ internal sealed record SourcePicture(byte[] Png, float Width, float Height)
 
 internal sealed partial class WordEditor
 {
-    public static string? ConfirmedText(SentenceOutlineEntry entry, SentenceEdit? edit, SourceTool tool)
+    public static string? ConfirmedText(SentenceOutlineEntry entry, SentenceEdit? edit, SourceText tool)
     {
         if (edit is null || edit.IsDeleted) return null;
         var text = tool switch
         {
-            SourceTool.Original when edit.OriginalConfirmed => edit.OriginalText ?? entry.Text,
-            SourceTool.Translation => edit.Translation,
+            SourceText.Original when edit.OriginalConfirmed => edit.OriginalText ?? entry.Text,
+            SourceText.Translation => edit.Translation,
             _ => null
         };
         return string.IsNullOrWhiteSpace(text) ? null : text;

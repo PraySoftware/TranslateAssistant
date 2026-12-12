@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Avalonia;
@@ -44,12 +45,46 @@ public sealed class WordWorkspaceTests(WordUiFixture ui) : IClassFixture<WordUiF
     {
         var entry = new SentenceOutlineEntry("id", 0, "OCR", []);
         var edit = new SentenceEdit(0, default, "original", "translated");
-        Assert.Equal("original", WordEditor.ConfirmedText(entry, edit, SourceTool.Original));
-        Assert.Equal("translated", WordEditor.ConfirmedText(entry, edit, SourceTool.Translation));
-        Assert.Null(WordEditor.ConfirmedText(entry, edit with { Translation = null }, SourceTool.Translation));
-        Assert.Null(WordEditor.ConfirmedText(entry, edit with { OriginalConfirmed = false }, SourceTool.Original));
-        Assert.Null(WordEditor.ConfirmedText(entry, edit with { IsDeleted = true }, SourceTool.Translation));
-        Assert.Null(WordEditor.ConfirmedText(entry, null, SourceTool.Original));
+        Assert.Equal("original", WordEditor.ConfirmedText(entry, edit, SourceText.Original));
+        Assert.Equal("translated", WordEditor.ConfirmedText(entry, edit, SourceText.Translation));
+        Assert.Null(WordEditor.ConfirmedText(entry, edit with { Translation = null }, SourceText.Translation));
+        Assert.Null(WordEditor.ConfirmedText(entry, edit with { OriginalConfirmed = false }, SourceText.Original));
+        Assert.Null(WordEditor.ConfirmedText(entry, edit with { IsDeleted = true }, SourceText.Translation));
+        Assert.Null(WordEditor.ConfirmedText(entry, null, SourceText.Original));
+    }
+
+    [Fact]
+    public async Task ImageToolLocksModeOnPressAndFallsBackToCropForScans()
+    {
+        await ui.Session.Dispatch(() =>
+        {
+            var page = new PageSurface { Tool = PageTool.Picture, PictureObjectsEnabled = true };
+            var window = new Window { Width = 500, Height = 400, Content = page };
+            int crops = 0;
+            var clicks = new List<KeyModifiers>();
+            page.BrowseAreaSelected += (_, _) => crops++;
+            page.PagePositionClicked += (_, modifiers) => clicks.Add(modifiers);
+            try
+            {
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                void Drag(RawInputModifiers modifiers)
+                {
+                    window.MouseDown(new Point(100, 100), MouseButton.Left, modifiers);
+                    window.MouseMove(new Point(200, 200));
+                    window.MouseUp(new Point(200, 200), MouseButton.Left);
+                }
+                Drag(RawInputModifiers.None);
+                Drag(RawInputModifiers.Alt);
+                Assert.Equal(1, crops);
+                Assert.Equal(KeyModifiers.Alt, Assert.Single(clicks));
+                page.PictureObjectsEnabled = false;
+                Drag(RawInputModifiers.Alt);
+                Assert.Equal(2, crops);
+                Assert.Single(clicks);
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None);
     }
 
     [Fact]
@@ -109,6 +144,31 @@ public sealed class WordWorkspaceTests(WordUiFixture ui) : IClassFixture<WordUiF
         Assert.Equal(FloatingWrapStyle.Tight, saved.Anchor.WrapStyle);
         Assert.Equal(7, saved.Anchor.AnchorOffset);
         Assert.Null(saved.Anchor.WrapPolygon);
+    }
+
+    [Fact]
+    public async Task LayoutCommandsUseTheActiveProEditHistory()
+    {
+        await ui.Session.Dispatch(() =>
+        {
+            var window = new Window { Width = 740, Height = 580 };
+            try
+            {
+                var editor = new WordEditor(window, _ => Task.CompletedTask);
+                window.Content = editor.Control;
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(editor.InsertText("文字"));
+                Assert.True(editor.InvokeShortcut(ShortcutAction.UndoProject).IsCompletedSuccessfully);
+                Assert.Empty(editor.Snapshot().GetParagraph(0).Text);
+                Assert.True(editor.InvokeShortcut(ShortcutAction.WordRedo).IsCompletedSuccessfully);
+                Assert.Equal("文字", editor.Snapshot().GetParagraph(0).Text);
+                Assert.False(editor.Forwarding);
+                Assert.Equal(ShortcutAction.WordBold, WordEditor.ToolbarAction("font-bold"));
+                Assert.Null(WordEditor.ToolbarAction("para-bullets"));
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None);
     }
 
     [Fact]

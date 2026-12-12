@@ -8,7 +8,10 @@ internal enum ShortcutAction
     Pages, OcrBounds, HoverTranslation, Assistant, Sync, Split, Merge,
     QuickConfirm, AssistReview, AssistTranslation, SelectContext, DeleteSentence, ReviewTag, CopyOriginal,
     ExportTranslation, ZoomIn, ZoomOut, FitPage, ToggleInspector, RecognizeDocument, ComparePage,
-    UndoLayout, PiAgent, Manual, LanguageAnalysis
+    UndoLayout, PiAgent, Manual, LanguageAnalysis,
+    WordText, WordPicture, WordOutline, WordSource, WordPrevious, WordNext, WordNew,
+    WordPrint, WordRedo, WordBold, WordItalic, WordUnderline, WordStrike, WordLeft, WordCenter,
+    WordRight, WordJustify, WordZoomIn, WordZoomOut, WordZoomReset, WordWidth, WordFields
 }
 
 internal readonly record struct ReaderChord(Key Key, KeyModifiers Modifiers = KeyModifiers.None)
@@ -62,7 +65,7 @@ internal static class ReaderShortcuts
     public static readonly (ShortcutAction Id, string Label, ReaderChord Default)[] Actions =
     [
         (ShortcutAction.Open, Ui.Text("打开文件"), new(Key.O, Command)),
-        (ShortcutAction.Save, Ui.Text("保存工程"), new(Key.S, Command)),
+        (ShortcutAction.Save, Ui.Text("保存工程或文档"), new(Key.S, Command)),
         (ShortcutAction.SaveAs, Ui.Text("另存为"), new(Key.S, Command | KeyModifiers.Shift)),
         (ShortcutAction.Settings, Ui.Text("设置"), new(Key.OemComma, Command)),
         (ShortcutAction.Previous, Ui.Text("上一页"), new(Key.PageUp)),
@@ -73,7 +76,7 @@ internal static class ReaderShortcuts
         (ShortcutAction.Text, Ui.Text("文本批注"), new(Key.T)),
         (ShortcutAction.Ink, Ui.Text("画笔"), new(Key.P)),
         (ShortcutAction.Confirm, Ui.Text("确认当前原文或译文"), new(Key.Enter, Command)),
-        (ShortcutAction.UndoProject, Ui.Text("撤销工程修改"), new(Key.Z, Command)),
+        (ShortcutAction.UndoProject, Ui.Text("撤销"), new(Key.Z, Command)),
         (ShortcutAction.Help, Ui.Text("快捷键"), new(Key.F1)),
         (ShortcutAction.Pages, Ui.Text("页面导航"), new(Key.G)),
         (ShortcutAction.OcrBounds, Ui.Text("OCR 边界框"), new(Key.B)),
@@ -99,7 +102,29 @@ internal static class ReaderShortcuts
         (ShortcutAction.UndoLayout, Ui.Text("撤销拆分或合并"), new(Key.Z, KeyModifiers.Shift)),
         (ShortcutAction.PiAgent, "Pi Agent", new(Key.A)),
         (ShortcutAction.Manual, Ui.Text("功能手册"), new(Key.F4)),
-        (ShortcutAction.LanguageAnalysis, Ui.Text("语言分析"), new(Key.F6))
+        (ShortcutAction.LanguageAnalysis, Ui.Text("语言分析"), new(Key.F6)),
+        (ShortcutAction.WordText, Ui.Text("文字工具"), new(Key.F2)),
+        (ShortcutAction.WordPicture, Ui.Text("图片工具"), new(Key.F3)),
+        (ShortcutAction.WordOutline, Ui.Text("句子大纲"), new(Key.F6)),
+        (ShortcutAction.WordSource, Ui.Text("打开 PDF 或工程"), new(Key.O, Command | KeyModifiers.Shift)),
+        (ShortcutAction.WordPrevious, Ui.Text("PDF 上一页"), new(Key.PageUp, Command)),
+        (ShortcutAction.WordNext, Ui.Text("PDF 下一页"), new(Key.PageDown, Command)),
+        (ShortcutAction.WordNew, Ui.Text("新建文档"), new(Key.N, Command)),
+        (ShortcutAction.WordPrint, Ui.Text("打印"), new(Key.P, Command)),
+        (ShortcutAction.WordRedo, Ui.Text("重做"), new(Key.Y, Command)),
+        (ShortcutAction.WordBold, Ui.Text("加粗"), new(Key.B, Command)),
+        (ShortcutAction.WordItalic, Ui.Text("斜体"), new(Key.I, Command)),
+        (ShortcutAction.WordUnderline, Ui.Text("下划线"), new(Key.U, Command)),
+        (ShortcutAction.WordStrike, Ui.Text("删除线"), ReaderChord.None),
+        (ShortcutAction.WordLeft, Ui.Text("左对齐"), new(Key.L, Command)),
+        (ShortcutAction.WordCenter, Ui.Text("居中"), new(Key.E, Command)),
+        (ShortcutAction.WordRight, Ui.Text("右对齐"), new(Key.R, Command)),
+        (ShortcutAction.WordJustify, Ui.Text("两端对齐"), new(Key.J, Command)),
+        (ShortcutAction.WordZoomIn, Ui.Text("放大文档"), new(Key.OemPlus, Command)),
+        (ShortcutAction.WordZoomOut, Ui.Text("缩小文档"), new(Key.OemMinus, Command)),
+        (ShortcutAction.WordZoomReset, Ui.Text("恢复文档缩放"), new(Key.D0, Command)),
+        (ShortcutAction.WordWidth, Ui.Text("适合页宽"), ReaderChord.None),
+        (ShortcutAction.WordFields, Ui.Text("更新域"), new(Key.F9))
     ];
 
     public static ReaderChord Get(ShortcutAction action, IReadOnlyDictionary<string, string> settings) =>
@@ -108,8 +133,33 @@ internal static class ReaderShortcuts
             ReaderChord.TryDecode(value, out ReaderChord chord)
             ? chord : Actions.First(item => item.Id == action).Default;
 
+    public static bool InWorkspace(ShortcutAction action, bool typesetting) => action switch
+    {
+        ShortcutAction.Open or ShortcutAction.Save or ShortcutAction.SaveAs or ShortcutAction.Settings or
+            ShortcutAction.Help or ShortcutAction.Manual or ShortcutAction.UndoProject => true,
+        >= ShortcutAction.WordText => typesetting,
+        _ => !typesetting
+    };
+
+    public static IGrouping<ReaderChord, string>? Conflict(IReadOnlyDictionary<string, string> values)
+    {
+        foreach (bool word in new[] { false, true })
+        {
+            var conflict = Actions.Where(a => InWorkspace(a.Id, word))
+                .GroupBy(a => Get(a.Id, values), a => a.Label)
+                .FirstOrDefault(group => group.Key.IsBound && group.Count() > 1);
+            if (conflict is not null) return conflict;
+        }
+        return null;
+    }
+
+    // Never steal letters, punctuation or editing keys from the text cursor.
+    public static bool SafeForEditor(ReaderChord chord) => !chord.IsBound ||
+        chord.Key is >= Key.F1 and <= Key.F24 ||
+        (chord.Modifiers & (KeyModifiers.Control | KeyModifiers.Meta | KeyModifiers.Alt)) != 0;
+
     public static readonly string[] GroupOrder =
-        [Ui.Text("文件与设置"), Ui.Text("阅读与视图"), Ui.Text("阅读工具"), Ui.Text("识别与显示"), Ui.Text("句子与 AI"), Ui.Text("导出、对话与同步"), Ui.Text("其他")];
+        [Ui.Text("文件与设置"), Ui.Text("排版 · PDF"), Ui.Text("排版 · 文档"), Ui.Text("阅读与视图"), Ui.Text("阅读工具"), Ui.Text("识别与显示"), Ui.Text("句子与 AI"), Ui.Text("导出、对话与同步"), Ui.Text("其他")];
 
     public static string Group(ShortcutAction action) => action switch
     {
@@ -127,6 +177,8 @@ internal static class ReaderShortcuts
             ShortcutAction.UndoLayout or ShortcutAction.LanguageAnalysis => Ui.Text("句子与 AI"),
         ShortcutAction.PiAgent or ShortcutAction.Assistant or ShortcutAction.Sync or ShortcutAction.ExportTranslation =>
             Ui.Text("导出、对话与同步"),
+        >= ShortcutAction.WordNew => Ui.Text("排版 · 文档"),
+        >= ShortcutAction.WordText => Ui.Text("排版 · PDF"),
         _ => Ui.Text("其他")
     };
 }

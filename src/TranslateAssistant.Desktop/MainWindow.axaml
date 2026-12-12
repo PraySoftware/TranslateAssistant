@@ -238,7 +238,7 @@
   </Window.Styles>
 
   <Grid>
-  <Grid Name="WorkspaceShell" RowDefinitions="Auto,*" IsVisible="False">
+  <Grid Name="WorkspaceShell" RowDefinitions="Auto,*,36" IsVisible="False">
     <Border Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1" Padding="18,0">
       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16" MinHeight="60">
         <Border Background="{DynamicResource ReaderInset}" CornerRadius="18" Padding="3" VerticalAlignment="Center">
@@ -258,8 +258,11 @@
         </Grid>
         <TextBlock Grid.Column="1" Name="WordTitle" IsVisible="False" FontWeight="SemiBold"
                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource ReaderInk}" />
-        <TextBlock Grid.Column="2" Name="WordStatus" IsVisible="False" FontSize="12"
+        <StackPanel Name="WordActions" Grid.Column="2" IsVisible="False" Orientation="Horizontal" Spacing="12">
+          <TextBlock Name="WordStatus" FontSize="12"
                    VerticalAlignment="Center" Foreground="{DynamicResource ReaderMuted}" />
+          <Button Name="WordSettings" Classes="quiet" Click="SettingsClicked" Content="{l:Tr '设置'}" />
+        </StackPanel>
         <StackPanel Grid.Column="2" Name="ReaderActions" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
           <Menu Name="ReaderMenu" Background="Transparent" VerticalAlignment="Center" AutomationProperties.Name="{l:Tr '主菜单'}">
             <MenuItem Header="{l:Tr '文件'}">
@@ -320,46 +323,65 @@
         <ColumnDefinition Width="5" />
         <ColumnDefinition Width="57*" MinWidth="435" />
       </Grid.ColumnDefinitions>
-      <Grid RowDefinitions="Auto,*,Auto,Auto" Name="SourcePane">
-        <Grid ColumnDefinitions="Auto,*,Auto" Margin="8,6" ColumnSpacing="4">
-          <Button Classes="quiet" Click="OpenSourceClicked" Name="SourceOpen" Padding="8,6"
-                  ToolTip.Tip="{l:Tr '打开 PDF 或工程'}" AutomationProperties.Name="{l:Tr '打开 PDF 或工程'}">
-            <PathIcon Data="{StaticResource DocumentIcon}" Width="17" Height="17" />
-          </Button>
-          <Border Grid.Column="1" Background="{DynamicResource ReaderInset}" CornerRadius="18"
-                  HorizontalAlignment="Center" Padding="3">
-            <StackPanel Orientation="Horizontal" Spacing="1">
-              <Button Name="SourceOriginal" Classes="tonal" Padding="7,4" FontSize="12" Content="{l:Tr '原文'}"
-                      Click="SourceToolClicked" ToolTip.Tip="{l:Tr '插入已确认原文'}" />
-              <Button Name="SourceTranslation" Classes="quiet" Padding="7,4" FontSize="12" Content="{l:Tr '译文'}"
-                      Click="SourceToolClicked" ToolTip.Tip="{l:Tr '插入已确认译文'}" />
-              <Button Name="SourcePictureTool" Classes="quiet" Padding="7,4" FontSize="12" Content="{l:Tr '图片'}"
-                      Click="SourceToolClicked" ToolTip.Tip="{l:Tr '框选图片或点击高亮图片'}" />
-            </StackPanel>
-          </Border>
-          <Button Grid.Column="2" Name="SourceOutlineToggle" Classes="quiet" Padding="8,6" Click="ToggleSourceOutline"
-                  ToolTip.Tip="{l:Tr '句子大纲'}" AutomationProperties.Name="{l:Tr '句子大纲'}">
-            <PathIcon Width="18" Height="16" Data="M1,2H4V5H1Z M7,2H21V5H7Z M1,9H4V12H1Z M7,9H21V12H7Z M1,16H4V19H1Z M7,16H21V19H7Z" />
-          </Button>
-        </Grid>
-        <Grid Grid.Row="1" Background="{DynamicResource ReaderCanvas}" RowDefinitions="*,Auto">
-          <ScrollViewer Name="SourceScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
-                        SizeChanged="SourceResized">
-            <Border Margin="10" HorizontalAlignment="Center" VerticalAlignment="Top" Background="White">
+      <Grid Name="SourcePane" RowDefinitions="*,Auto">
+        <Grid Background="{DynamicResource ReaderCanvas}" ColumnDefinitions="*,Auto">
+          <ScrollViewer Name="SourceScroll" HorizontalScrollBarVisibility="Auto"
+                        VerticalScrollBarVisibility="Auto" SizeChanged="SourceResized">
+            <Border Margin="8,14" HorizontalAlignment="Center" VerticalAlignment="Top" Background="White"
+                    BoxShadow="0 3 15 0 #200B1220">
               <local:PageSurface Name="SourcePage" />
             </Border>
           </ScrollViewer>
           <Button Name="SourceEmpty" Classes="secondary" HorizontalAlignment="Center" VerticalAlignment="Center"
                   Content="{l:Tr '打开 PDF 或工程'}" Click="OpenSourceClicked" />
-          <Grid Grid.Row="1" Name="SourceOutline" Height="170" RowDefinitions="Auto,*" IsVisible="False"
+          <Border Name="SourceDeck" Margin="8,0,0,0" Padding="4" CornerRadius="22"
+                  HorizontalAlignment="Left" VerticalAlignment="Center"
+                  Background="{DynamicResource ReaderSurface}" BoxShadow="0 3 12 0 #220B1220"
+                  BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1">
+            <StackPanel Spacing="4">
+              <Border Name="SourceDeckGrip" Height="15" Cursor="SizeNorthSouth" Background="Transparent"
+                      ToolTip.Tip="{l:Tr '上下拖动工具栏'}">
+                <Border Width="18" Height="3" CornerRadius="2" Background="{DynamicResource ReaderMuted}" Opacity="0.5" />
+              </Border>
+              <Button Classes="quiet" Click="OpenSourceClicked" Name="SourceOpen" Width="38" Height="38" Padding="0"
+                      ToolTip.Tip="{l:Tr '打开 PDF 或工程'}" AutomationProperties.Name="{l:Tr '打开 PDF 或工程'}">
+                <PathIcon Data="{StaticResource DocumentIcon}" Width="18" Height="18" />
+              </Button>
+              <Border Height="1" Margin="6,1" Background="{DynamicResource ReaderDivider}" />
+              <Button Name="SourceTextTool" Classes="tonal" Width="38" Height="38" Padding="0" Click="SourceToolClicked"
+                      AutomationProperties.Name="{l:Tr '文字工具'}">
+                <PathIcon Data="{StaticResource TextIcon}" Width="19" Height="19" />
+              </Button>
+              <Button Name="SourcePictureTool" Classes="quiet" Width="38" Height="38" Padding="0" Click="SourceToolClicked"
+                      AutomationProperties.Name="{l:Tr '图片工具'}">
+                <PathIcon Width="19" Height="18" Data="M2,3 H22 V21 H2 Z M4,5 V18 L9,12 L12,15 L16,10 L20,15 V5 Z M7,8 A1.6,1.6 0 1 1 10.2,8 A1.6,1.6 0 1 1 7,8Z" />
+              </Button>
+            </StackPanel>
+          </Border>
+          <Border Name="OutlineRail" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,12,12,0"
+                  CornerRadius="18" BorderThickness="1" Background="{DynamicResource ReaderSurface}"
+                  BorderBrush="{DynamicResource ReaderDivider}" BoxShadow="0 2 8 0 #180B1220">
+            <Button Name="SourceOutlineToggle" Classes="quiet" Padding="7" Click="ToggleSourceOutline"
+                    AutomationProperties.Name="{l:Tr '句子大纲'}">
+              <PathIcon Width="17" Height="16" Data="M1,2H4V5H1Z M7,2H21V5H7Z M1,9H4V12H1Z M7,9H21V12H7Z M1,16H4V19H1Z M7,16H21V19H7Z" />
+            </Button>
+          </Border>
+          <Grid Grid.Column="1" Name="SourceOutline" Width="124" RowDefinitions="Auto,*" IsVisible="False"
                 Background="{DynamicResource ReaderSurface}">
-            <TextBlock Text="{l:Tr '句子大纲'}" FontWeight="SemiBold" Margin="14,8,14,4" />
-            <ScrollViewer Grid.Row="1" Name="SourceListScroll">
-              <StackPanel Name="SourceList" Margin="6,0,8,6" />
+            <Grid ColumnDefinitions="*,Auto" Margin="10,9,6,6">
+              <TextBlock Text="{l:Tr '句子大纲'}" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold"
+                         TextTrimming="CharacterEllipsis" />
+              <Button Grid.Column="1" Name="SourceOutlineClose" Classes="quiet" Padding="7" Click="ToggleSourceOutline"
+                      AutomationProperties.Name="{l:Tr '收起大纲'}">
+                <PathIcon Data="{StaticResource NextIcon}" Width="10" Height="13" />
+              </Button>
+            </Grid>
+            <ScrollViewer Grid.Row="1" Name="SourceListScroll" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Name="SourceList" Margin="4,0,8,8" Spacing="2" />
             </ScrollViewer>
           </Grid>
         </Grid>
-        <Grid Grid.Row="2" Name="SourceNavigation" Margin="4,4" ColumnDefinitions="Auto,*,Auto">
+        <Grid Grid.Row="1" Name="SourceNavigation" Margin="4,4" ColumnDefinitions="Auto,*,Auto">
           <StackPanel Orientation="Horizontal" Spacing="2">
             <Button Classes="quiet" Name="SourcePrevious" Click="PreviousClicked" Padding="7,5" AutomationProperties.Name="{l:Tr '上一页'}">
               <PathIcon Data="{StaticResource BackIcon}" Width="11" Height="14" />
@@ -377,13 +399,18 @@
             <Button Classes="quiet" Content="+" Padding="8,4" Click="SourceZoomIn" AutomationProperties.Name="{l:Tr '放大'}" />
           </StackPanel>
         </Grid>
-        <TextBlock Name="SourceHint" Grid.Row="3" FontSize="12" Foreground="{DynamicResource ReaderMuted}"
-                   Margin="12,1,8,7" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
       </Grid>
       <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="{DynamicResource ReaderDivider}" />
       <ThemeVariantScope Grid.Column="2" RequestedThemeVariant="Light">
         <ContentControl Name="WordHost" Foreground="#202124" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
       </ThemeVariantScope>
+      <Canvas Name="SourcePreview" Grid.ColumnSpan="3" IsHitTestVisible="False">
+        <Border Name="SourcePreviewCard" IsVisible="False" MaxWidth="320" CornerRadius="10" Padding="12,9"
+                Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}"
+                BorderThickness="1" BoxShadow="0 4 15 0 #300B1220">
+          <TextBlock Name="SourcePreviewText" Foreground="{DynamicResource ReaderInk}" TextWrapping="Wrap" />
+        </Border>
+      </Canvas>
       <Border Grid.ColumnSpan="3" Name="WordBusy" IsVisible="False" Background="#55000000">
         <Border Background="{DynamicResource ReaderSurface}" CornerRadius="16" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center">
           <StackPanel Spacing="12" Width="220">
@@ -393,7 +420,7 @@
         </Border>
       </Border>
     </Grid>
-    <Grid Grid.Row="1" Background="{DynamicResource ReaderInset}" Name="ReaderWorkspace" RowDefinitions="*,36" IsVisible="False">
+    <Grid Grid.Row="1" Background="{DynamicResource ReaderInset}" Name="ReaderWorkspace" RowDefinitions="*" IsVisible="False">
     <Grid ColumnDefinitions="Auto,Auto,*,Auto" RowDefinitions="*,Auto">
       <Border Grid.RowSpan="2" Name="ToolRail" Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,1,0"
               Width="73" Padding="8,14">
@@ -736,14 +763,17 @@
       </Canvas>
     </Grid>
 
-    <Border Grid.Row="1" Classes="shortcutStatusBar">
+  </Grid>
+    <Border Grid.Row="2" Classes="shortcutStatusBar">
       <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
         <Border Name="ShortcutModePill" Classes="shortcutModePill" IsVisible="False">
           <TextBlock Name="ShortcutModeText" Classes="shortcutModeText" />
         </Border>
         <TextBlock Grid.Column="1" Name="StatusText" Text="{l:Tr '打开文件以开始'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"
                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-        <ScrollViewer Grid.Column="2" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
+        <TextBlock Grid.Column="1" Name="SourceHint" IsVisible="False" Foreground="{DynamicResource ReaderMuted}"
+                   FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <ScrollViewer Grid.Column="2" Name="ShortcutStrip" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
                       MaxWidth="780" VerticalAlignment="Center">
           <StackPanel Name="ShortcutHints" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="False" />
         </ScrollViewer>
@@ -759,7 +789,6 @@
         </Border>
       </Grid>
     </Border>
-  </Grid>
   </Grid>
   <ThemeVariantScope Name="StartupPanel" RequestedThemeVariant="Light">
     <ThemeVariantScope.Resources>

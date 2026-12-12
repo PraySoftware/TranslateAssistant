@@ -16,9 +16,9 @@ using ProEdit.Word.Avalonia;
 
 namespace TranslateAssistant.Desktop.Typesetting;
 
-internal static class WordChrome
+internal sealed class WordChrome(Func<ShortcutAction, ReaderChord>? chord)
 {
-    public static void Apply(WordEditorControl control, RibbonControl ribbon, DocumentView view)
+    public void Apply(WordEditorControl control, RibbonControl ribbon, DocumentView view)
     {
         control.Resources["RibbonIcon.Dropdown"] = "⌄";
         control.Resources["RibbonIcon.Launcher"] = "↘";
@@ -32,7 +32,8 @@ internal static class WordChrome
             button.Height = 30;
             button.MinWidth = 28;
             button.MinHeight = 28;
-            Label(button, id == "ZoomIn" ? "Zoom In" : "Zoom Out");
+            Label(button, id == "ZoomIn" ? "Zoom In" : "Zoom Out",
+                id == "ZoomIn" ? ShortcutAction.WordZoomIn : ShortcutAction.WordZoomOut);
         }
         control.FindControl<Button>("ZoomResetButton")!.Classes.Add("quiet");
         WordLanguage.Attach(control);
@@ -46,13 +47,25 @@ internal static class WordChrome
         {
             if (e.Source is Control { DataContext: IRibbonControl }) e.Handled = true;
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        // Disable automatic group collapse before ProEdit first measures its tabs.
+        ribbon.OverflowCollapseThreshold = double.PositiveInfinity;
         ribbon.Loaded += InstallToolbar;
         void InstallToolbar(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
         {
             ribbon.Loaded -= InstallToolbar;
             var tabs = ribbon.GetVisualDescendants().OfType<TabControl>().First();
             tabs.ItemsPanel = new FuncTemplate<Panel?>(() => new WrapPanel { Orientation = Orientation.Horizontal });
-            view.ZoomToPageWidth();
+            void FitTabStrip()
+            {
+                double padding = tabs.Bounds.Width switch { < 600 => 4, < 740 => 7, _ => 11 };
+                foreach (var tab in tabs.GetRealizedContainers().OfType<TabItem>())
+                {
+                    tab.Padding = new Thickness(padding, 4);
+                    tab.Margin = new Thickness(0, 0, padding < 11 ? 2 : 6, 0);
+                }
+            }
+            tabs.SizeChanged += (_, _) => FitTabStrip();
+            FitTabStrip();
             // ProEdit reserves 100 px for its multiline layout even for single-row tabs.
             if (tabs.GetVisualDescendants().OfType<ContentPresenter>()
                 .FirstOrDefault(c => c.Name == "PART_SelectedContentHost")?.GetVisualParent() is Border frame)
@@ -75,11 +88,17 @@ internal static class WordChrome
         Data = Geometry.Parse(data), Width = 16, Height = 16
     };
 
-    private static void Label(Control control, string label)
+    private void Label(Control control, string label, ShortcutAction? action = null)
     {
         var text = WordLanguage.Text(label);
         AutomationProperties.SetName(control, text);
         ToolTip.SetTip(control, text);
+        if (action is not { } key || chord is null) return;
+        control.PointerEntered += (_, _) =>
+        {
+            var binding = chord(key);
+            ToolTip.SetTip(control, binding.IsBound ? $"{text} · {binding.Label}" : text);
+        };
     }
 
     private static StackPanel Row() => new()
@@ -93,12 +112,13 @@ internal static class WordChrome
         BorderBrush = Brush.Parse("#DFE4EC"), BorderThickness = new Thickness(0, 1, 0, 1), Child = content
     };
 
-    private static Control FileBar(RibbonTab tab, RibbonControl ribbon, DocumentView view)
+    private Control FileBar(RibbonTab tab, RibbonControl ribbon, DocumentView view)
     {
         var row = Row();
         foreach (var command in tab.Groups[0].Controls.OfType<RibbonButton>())
         {
             var button = new Button { Classes = { "quiet" }, Content = WordLanguage.Text(command.Label), Padding = new Thickness(14, 7) };
+            Label(button, command.Label, WordEditor.ToolbarAction(command.Id));
             button.Click += async (_, _) =>
             {
                 await command.ExecuteAsync();
@@ -110,7 +130,7 @@ internal static class WordChrome
         return Bar(row);
     }
 
-    private static Control Home(RibbonTab tab, IDataTemplate standard, RibbonControl ribbon, DocumentView view)
+    private Control Home(RibbonTab tab, IDataTemplate standard, RibbonControl ribbon, DocumentView view)
     {
         var row = Row();
         var commands = tab.Groups.SelectMany(g => g.Controls).ToDictionary(c => c.Id);
@@ -154,7 +174,7 @@ internal static class WordChrome
             button.HorizontalContentAlignment = HorizontalAlignment.Center;
             button.VerticalContentAlignment = VerticalAlignment.Center;
             button.Focusable = false;
-            Label(button, command.Label);
+            Label(button, command.Label, WordEditor.ToolbarAction(id));
             row.Children.Add(button);
         }
 
@@ -224,7 +244,21 @@ internal static class WordChrome
         var more = new ToggleButton { Classes = { "wordTool" }, Padding = new Thickness(10, 5), Content = WordLanguage.Text("More"), Margin = new Thickness(8, 0, 0, 0) };
         var scroll = new ScrollViewer { Content = row, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             AllowAutoHide = false, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        scroll.SizeChanged += (_, e) => dialogs.IsVisible = e.NewSize.Width >= 970;
+        scroll.SizeChanged += (_, e) =>
+        {
+            double width = e.NewSize.Width;
+            dialogs.IsVisible = width >= 970;
+            bool compact = width < 790;
+            row.Spacing = compact ? 1 : 4;
+            foreach (var divider in row.Children.OfType<Border>())
+                divider.Margin = new Thickness(compact ? 2 : 6, 0);
+            foreach (var button in row.Children.OfType<Button>())
+            {
+                button.Width = compact ? 26 : 30;
+                button.Padding = new Thickness(compact ? 4 : 6);
+            }
+            row.Children.OfType<ComboBox>().First().Width = Math.Clamp(width - 470, 95, 157);
+        };
         var dock = new DockPanel();
         DockPanel.SetDock(more, Dock.Right);
         dock.Children.Add(more);

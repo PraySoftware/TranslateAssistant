@@ -22,7 +22,7 @@ internal sealed partial class WordEditor
     public string? Path { get; private set; }
     public event Action? Changed;
 
-    public WordEditor(Window owner, Func<WordAction, Task> execute)
+    public WordEditor(Window owner, Func<WordAction, Task> execute, Func<ShortcutAction, ReaderChord>? chord = null)
     {
         Control = new WordEditorControl { OwnerWindow = owner };
         view = Control.FindControl<DocumentView>("EditorView")!;
@@ -31,7 +31,7 @@ internal sealed partial class WordEditor
         ConfigureBlankFont(blank);
         var toolbar = Control.FindControl<RibbonControl>("Ribbon")!;
         toolbar.Model = CreateRibbon(toolbar.Model!, execute);
-        WordChrome.Apply(Control, toolbar, view);
+        new WordChrome(chord).Apply(Control, toolbar, view);
         Replace(null, null);
         view.EditorStateChanged += (_, _) =>
         {

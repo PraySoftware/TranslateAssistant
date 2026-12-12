@@ -17,16 +17,37 @@ public sealed class ShortcutTests
 
     private static readonly Dictionary<string, string> NoOverrides = new(StringComparer.Ordinal);
 
-    [Fact]
-    public void EveryActionHasADistinctDefaultShortcut()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EveryActionHasADistinctDefaultShortcutWithinItsWorkspace(bool typesetting)
     {
         (ShortcutAction Id, string Label, ReaderChord Default)[] actions = ReaderShortcuts.Actions;
 
         Assert.Equal(Enum.GetValues<ShortcutAction>().Order().ToArray(), actions.Select(item => item.Id).Order().ToArray());
-        ReaderChord[] bound = [.. actions.Select(item => item.Default).Where(chord => chord.IsBound)];
+        ReaderChord[] bound = [.. actions.Where(item => ReaderShortcuts.InWorkspace(item.Id, typesetting)).Select(item => item.Default).Where(chord => chord.IsBound)];
         Assert.Equal(bound.Length, bound.Distinct().Count());
-        Assert.True(bound.Length >= 30);
+        Assert.True(bound.Length >= (typesetting ? 20 : 30));
         Assert.All(actions, item => Assert.False(string.IsNullOrWhiteSpace(item.Label)));
+    }
+
+    [Fact]
+    public void LayoutAndReaderCanShareAKeyButCannotOverrideCommonCommands()
+    {
+        var overrides = new Dictionary<string, string>
+        {
+            [nameof(ShortcutAction.WordPicture)] = new ReaderChord(Key.F6).Encode(),
+            [nameof(ShortcutAction.WordOutline)] = ReaderChord.None.Encode()
+        };
+        Assert.Null(ReaderShortcuts.Conflict(overrides));
+        overrides[nameof(ShortcutAction.Save)] = new ReaderChord(Key.F23).Encode();
+        Assert.Null(ReaderShortcuts.Conflict(overrides));
+        overrides[nameof(ShortcutAction.WordText)] = new ReaderChord(Key.F23).Encode();
+        Assert.Equal(new ReaderChord(Key.F23), ReaderShortcuts.Conflict(overrides)?.Key);
+        Assert.False(ReaderShortcuts.SafeForEditor(new ReaderChord(Key.B)));
+        Assert.False(ReaderShortcuts.SafeForEditor(new ReaderChord(Key.B, KeyModifiers.Shift)));
+        Assert.All(ReaderShortcuts.Actions.Where(item => ReaderShortcuts.InWorkspace(item.Id, true)),
+            item => Assert.True(ReaderShortcuts.SafeForEditor(item.Default)));
     }
 
     [Fact]
@@ -45,7 +66,7 @@ public sealed class ShortcutTests
             Assert.True(chord.IsBound);
             Assert.Equal(KeyModifiers.None, chord.Modifiers & (KeyModifiers.Control | KeyModifiers.Meta));
         });
-        Assert.All(ReaderShortcuts.Actions, item =>
+        Assert.All(ReaderShortcuts.Actions.Where(item => ReaderShortcuts.InWorkspace(item.Id, false)), item =>
         {
             ReaderChord chord = item.Default;
             bool multiModifier = (chord.Modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0 &&

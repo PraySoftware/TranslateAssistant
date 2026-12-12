@@ -51,6 +51,8 @@ public sealed class AppSettingsStore(string? path = null)
                     ? uiLanguage : Defaults.UiLanguage,
                 FitPageOnOpen = Boolean(nameof(AppSettings.FitPageOnOpen), Defaults.FitPageOnOpen),
                 ShowInspectorOnOpen = Boolean(nameof(AppSettings.ShowInspectorOnOpen), Defaults.ShowInspectorOnOpen),
+                WordOutlineOnOpen = Boolean(nameof(AppSettings.WordOutlineOnOpen), Defaults.WordOutlineOnOpen),
+                WordFitWidth = Boolean(nameof(AppSettings.WordFitWidth), Defaults.WordFitWidth),
                 ShowOcrBounds = Boolean(nameof(AppSettings.ShowOcrBounds), false),
                 ShowHoverTranslation = Boolean(nameof(AppSettings.ShowHoverTranslation), false),
                 Shortcuts = ReadShortcuts(values.GetValueOrDefault(nameof(AppSettings.Shortcuts))),

@@ -60,7 +60,14 @@ public sealed partial class MainWindow
             await settingsStore.SaveAsync(result.Defaults);
             bool layerDefaultsChanged = settings.ShowOcrBounds != result.Defaults.ShowOcrBounds ||
                 settings.ShowHoverTranslation != result.Defaults.ShowHoverTranslation;
+            var previous = settings;
             settings = result.Defaults;
+            if (word is not null)
+            {
+                if (previous.WordFitWidth != settings.WordFitWidth) word.FitWidth(settings.WordFitWidth);
+                if (previous.WordOutlineOnOpen != settings.WordOutlineOnOpen) SetSourceOutline(settings.WordOutlineOnOpen);
+                typesetting!.RefreshBindings();
+            }
             ApplyAppearance();
             if (layerDefaultsChanged)
                 LoadLayerDefaults();
@@ -84,6 +91,7 @@ public sealed partial class MainWindow
         }
         finally
         {
+            if (WordWorkspace.IsVisible) SourceHint.Text = StatusText.Text;
             busyWithFile = false;
             SetControls();
         }

@@ -23,6 +23,8 @@ public sealed record AppSettings
     public InterfaceLanguage UiLanguage { get; init; }
     public bool FitPageOnOpen { get; init; } = true;
     public bool ShowInspectorOnOpen { get; init; } = true;
+    public bool WordOutlineOnOpen { get; init; }
+    public bool WordFitWidth { get; init; } = true;
     public bool ShowOcrBounds { get; init; }
     public bool ShowHoverTranslation { get; init; }
     public IReadOnlyDictionary<string, string> Shortcuts { get; init; } = EmptyShortcuts;

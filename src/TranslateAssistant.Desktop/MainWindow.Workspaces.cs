@@ -29,7 +29,8 @@ public sealed partial class MainWindow
         {
             if (word is null)
             {
-                typesetting = new WordSession(this, SetWordBusy, () => WordWorkspace.IsVisible && !placingPicture && !closing);
+                typesetting = new WordSession(this, this, SetWordBusy, () => WordWorkspace.IsVisible && !placingPicture && !closing);
+                SetSourceOutline(settings.WordOutlineOnOpen);
                 WordHost.Content = typesetting.Editor.Control;
                 typesetting.Editor.Changed += RefreshWordHeading;
             }
@@ -49,7 +50,9 @@ public sealed partial class MainWindow
         if (closing || wordCommandRunning || busyWithFile) return;
         if (WordWorkspace.IsVisible == typeset) return;
         ReaderWorkspace.IsVisible = ReaderHeading.IsVisible = ReaderActions.IsVisible = !typeset;
-        WordWorkspace.IsVisible = WordTitle.IsVisible = WordStatus.IsVisible = typeset;
+        WordWorkspace.IsVisible = WordTitle.IsVisible = WordActions.IsVisible = SourceHint.IsVisible = typeset;
+        StatusText.IsVisible = !typeset;
+        QueueShortcutHints();
         if (OperatingSystem.IsMacOS())
             NativeMenu.SetMenu(this, typeset ? typesetting!.FileMenu : readerNativeMenu);
         TranslationTab.Classes.Set("tonal", !typeset);
@@ -67,6 +70,7 @@ public sealed partial class MainWindow
         }
         else
         {
+            overSource = overOutline = false;
             ClearSource();
             Title = "TranslateAssistant";
             _ = RenderPage();
@@ -85,6 +89,7 @@ public sealed partial class MainWindow
 
     private void SetWordBusy(string? message)
     {
+        QueueShortcutHints();
         WordProgress.Text = message;
         WordBusy.IsVisible = message is not null;
         WordHost.IsEnabled = message is null;
@@ -95,6 +100,7 @@ public sealed partial class MainWindow
 
     private sealed class WordSession
     {
+        private readonly MainWindow host;
         private readonly Window window;
         private readonly Action<string?> busy;
         private readonly Func<bool> active;
@@ -103,25 +109,29 @@ public sealed partial class MainWindow
         public WordEditor Editor { get; }
         public NativeMenu? FileMenu { get; }
 
-        public WordSession(Window window, Action<string?> busy, Func<bool> active)
+        public WordSession(MainWindow host, Window window, Action<string?> busy, Func<bool> active)
         {
+            this.host = host;
             this.window = window;
             this.busy = busy;
             this.active = active;
-            Editor = new WordEditor(window, action => Run(action));
+            Editor = new WordEditor(window, action => Run(action), host.Chord);
+            Editor.Control.Loaded += (_, _) => Editor.FitWidth(host.settings.WordFitWidth);
             Editor.Control.WindowFactory = OpenCopy;
             window.AddHandler(KeyDownEvent, WordShortcut, RoutingStrategies.Tunnel);
             if (OperatingSystem.IsMacOS())
             {
                 var menu = new NativeMenu();
-                Add("新建", WordAction.New, Key.N);
-                Add("打开…", WordAction.Open, Key.O);
-                Add("保存", WordAction.Save, Key.S);
-                Add("另存为…", WordAction.SaveAs, Key.S, KeyModifiers.Shift);
+                Add("新建", WordAction.New, ShortcutAction.WordNew);
+                Add("打开…", WordAction.Open, ShortcutAction.Open);
+                Add("保存", WordAction.Save, ShortcutAction.Save);
+                Add("另存为…", WordAction.SaveAs, ShortcutAction.SaveAs);
                 FileMenu = new NativeMenu { Items = { new NativeMenuItem(Ui.Text("文件")) { Menu = menu } } };
-                void Add(string title, WordAction action, Key key, KeyModifiers extra = KeyModifiers.None)
+                RefreshBindings();
+                void Add(string title, WordAction action, ShortcutAction shortcut)
                 {
-                    var item = new NativeMenuItem(Ui.Text(title)) { Gesture = new KeyGesture(key, KeyModifiers.Meta | extra) };
+                    var item = new NativeMenuItem(Ui.Text(title));
+                    menuItems[shortcut] = item;
                     item.Click += async (_, _) => await Run(action);
                     menu.Items.Add(item);
                 }
@@ -136,7 +146,7 @@ public sealed partial class MainWindow
                 Icon = window.Icon, RequestedThemeVariant = ThemeVariant.Light
             };
             bool checking = false, accepted = false;
-            var copy = new WordSession(child, message => child.IsEnabled = message is null, () => !checking);
+            var copy = new WordSession(host, child, message => child.IsEnabled = message is null, () => !checking);
             child.Content = copy.Editor.Control;
             if (copy.FileMenu is not null) NativeMenu.SetMenu(child, copy.FileMenu);
             copy.Editor.Changed += () => child.Title = copy.Editor.Title + " — TranslateAssistant";
@@ -165,21 +175,66 @@ public sealed partial class MainWindow
             return await ConfirmLeave(owner);
         }
 
+        private readonly Dictionary<ShortcutAction, NativeMenuItem> menuItems = [];
+
+        public void RefreshBindings()
+        {
+            foreach (var (action, item) in menuItems)
+            {
+                var binding = host.Chord(action);
+                item.Gesture = binding.IsBound ? new KeyGesture(binding.Key, binding.Modifiers) : null;
+            }
+            foreach (var copy in copies) copy.RefreshBindings();
+        }
+
         private async void WordShortcut(object? sender, KeyEventArgs e)
         {
-            if (!active() || e.Handled || !HasCommandModifier(e.KeyModifiers) ||
-                e.KeyModifiers.HasFlag(KeyModifiers.Alt)) return;
-            bool shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
-            WordAction? action = e.Key switch
+            if (!active() || Running || e.Handled || Editor.Forwarding || host.busyWithFile) return;
+            if (window == host && host.pictureTool && host.overSource && e.Key is Key.LeftAlt or Key.RightAlt)
             {
-                Key.N when !shift => WordAction.New,
-                Key.O when !shift => WordAction.Open,
-                Key.S => shift ? WordAction.SaveAs : WordAction.Save,
-                _ => null
-            };
-            if (action is null) return;
-            e.Handled = true;
-            await Run(action.Value);
+                e.Handled = true;
+                return;
+            }
+            if (e.Source is TextBox && !Editor.Editing && !HasCommandModifier(e.KeyModifiers) &&
+                e.Key is not (>= Key.F1 and <= Key.F24)) return;
+            var native = WordEditor.NativeAction(e);
+            foreach (var (action, _, _) in ReaderShortcuts.Actions)
+            {
+                if (!ReaderShortcuts.InWorkspace(action, true)) continue;
+                var chord = host.Chord(action);
+                if (!chord.Matches(e) || !ReaderShortcuts.SafeForEditor(chord)) continue;
+                if (native == action && Editor.Editing) return;
+                if (e.Source is TextBox && !Editor.Editing &&
+                    action is ShortcutAction.UndoProject or ShortcutAction.WordRedo) return;
+                if (window != host && action is >= ShortcutAction.WordText and <= ShortcutAction.WordNext) return;
+                e.Handled = true;
+                try
+                {
+                    switch (action)
+                    {
+                        case ShortcutAction.Settings: await host.ShowSettings(); break;
+                        case ShortcutAction.Help: await host.ShowShortcutHelp(); break;
+                        case ShortcutAction.Manual: host.ManualClicked(null, new RoutedEventArgs()); break;
+                        case ShortcutAction.WordNew: await Run(WordAction.New); break;
+                        case ShortcutAction.Open: await Run(WordAction.Open); break;
+                        case ShortcutAction.Save: await Run(WordAction.Save); break;
+                        case ShortcutAction.SaveAs: await Run(WordAction.SaveAs); break;
+                        case ShortcutAction.WordText: host.SelectSourceTool(false); break;
+                        case ShortcutAction.WordPicture: host.SelectSourceTool(true); break;
+                        case ShortcutAction.WordOutline: host.SetSourceOutline(!host.SourceOutline.IsVisible); break;
+                        case ShortcutAction.WordSource: host.OpenSourceClicked(null, new RoutedEventArgs()); break;
+                        case ShortcutAction.WordPrevious: await host.GoTo(host.CurrentPage - 1); break;
+                        case ShortcutAction.WordNext: await host.GoTo(host.CurrentPage + 1); break;
+                        default: await Editor.InvokeShortcut(action); break;
+                    }
+                }
+                catch (Exception error) { await WordError(window, error); }
+                return;
+            }
+            // Do not leave a second, hidden shortcut active after changing or clearing it.
+            if (Editor.Editing && native is { } original &&
+                host.Chord(original) != ReaderShortcuts.Actions.First(a => a.Id == original).Default)
+                e.Handled = true;
         }
 
         public async Task Run(WordAction action, string? path = null)

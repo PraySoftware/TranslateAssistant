@@ -1111,6 +1111,7 @@ public sealed partial class MainWindow : Window
         bool editing = e.Source is TextBox { IsReadOnly: false };
         foreach (var (action, _, _) in ReaderShortcuts.Actions)
         {
+            if (!ReaderShortcuts.InWorkspace(action, false)) continue;
             // While a text box has focus, only command chords may run; the sentence editors keep
             // F2/F3 and the explicit confirm shortcut so review can start without leaving the field.
             bool blockedWhileEditing = editing &&

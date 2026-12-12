@@ -134,6 +134,12 @@
         </StackPanel>
         <Border Height="1" Background="{DynamicResource ReaderDivider}" />
         <StackPanel Spacing="6">
+          <TextBlock Text="{l:Tr '排版'}" Classes="section" />
+          <CheckBox Name="WordFit" Content="{l:Tr '排版文档适合页宽'}" />
+          <CheckBox Name="WordOutline" Content="{l:Tr '进入排版时展开句子大纲'}" />
+        </StackPanel>
+        <Border Height="1" Background="{DynamicResource ReaderDivider}" />
+        <StackPanel Spacing="6">
           <TextBlock Text="{l:Tr '快捷键'}" Classes="section" />
           <StackPanel Name="ShortcutEditor" Spacing="4" />
           <TextBlock Name="ShortcutError" Foreground="{DynamicResource ReaderError}" TextWrapping="Wrap" />

@@ -71,12 +71,15 @@ public class AppSettingsTests
         var settings = new AppSettings
         {
             ShowOcrBounds = true, ShowHoverTranslation = true,
+            WordFitWidth = false, WordOutlineOnOpen = true,
             Shortcuts = new Dictionary<string, string> { ["OcrBounds"] = "4:F8" }
         };
         await new AppSettingsStore(path).SaveAsync(settings);
         AppSettings restored = new AppSettingsStore(path).Load();
         Assert.True(restored.ShowOcrBounds);
         Assert.True(restored.ShowHoverTranslation);
+        Assert.False(restored.WordFitWidth);
+        Assert.True(restored.WordOutlineOnOpen);
         Assert.Equal("4:F8", restored.Shortcuts["OcrBounds"]);
     }
 

@@ -30,12 +30,13 @@ public sealed partial class SettingsWindow
             });
             foreach (var (action, label, _) in actions)
             {
-                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,112,Auto"), ColumnSpacing = 6 };
+                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,144,Auto"), ColumnSpacing = 6 };
                 row.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
                 var input = new TextBox { Classes = { "outlineInput" }, IsReadOnly = true,
                     Text = ReaderShortcuts.Get(action, values).Label, Padding = new Thickness(7, 4) };
-                if (values.TryGetValue(action.ToString(), out string? value) && ReaderChord.TryDecode(value, out _))
-                    editedShortcuts[action.ToString()] = value;
+                var configured = ReaderShortcuts.Get(action, values);
+                if (configured != ReaderShortcuts.Actions.First(a => a.Id == action).Default)
+                    editedShortcuts[action.ToString()] = configured.Encode();
                 AutomationProperties.SetName(input, Ui.Format($"按键设置{label}"));
                 ToolTip.SetTip(input, Ui.Text("聚焦后按下组合键"));
                 Grid.SetColumn(input, 1);
@@ -46,6 +47,11 @@ public sealed partial class SettingsWindow
                         return;
                     args.Handled = true;
                     var chord = new ReaderChord(args.Key, args.KeyModifiers);
+                    if (ReaderShortcuts.InWorkspace(action, true) && !ReaderShortcuts.SafeForEditor(chord))
+                    {
+                        ShortcutError.Text = Ui.Text("排版快捷键请使用功能键或组合键");
+                        return;
+                    }
                     if (chord.CanAssign())
                         Update(chord);
                 }, RoutingStrategies.Tunnel);
@@ -75,13 +81,9 @@ public sealed partial class SettingsWindow
 
     private bool ValidateShortcutSettings()
     {
-        var conflict = ReaderShortcuts.Actions
-            .Select(item => (Item: item, Chord: ReaderShortcuts.Get(item.Id, editedShortcuts)))
-            .Where(pair => pair.Chord.IsBound)
-            .GroupBy(pair => pair.Chord)
-            .FirstOrDefault(group => group.Count() > 1);
+        var conflict = ReaderShortcuts.Conflict(editedShortcuts);
         ShortcutError.Text = conflict is null ? "" :
-            Ui.Format($"{conflict.Key.Label} 同时用于 {string.Join("、", conflict.Select(pair => pair.Item.Label))}");
+            Ui.Format($"{conflict.Key.Label} 同时用于 {string.Join("、", conflict)}");
         if (conflict is not null)
             ShortcutError.BringIntoView();
         return conflict is null;

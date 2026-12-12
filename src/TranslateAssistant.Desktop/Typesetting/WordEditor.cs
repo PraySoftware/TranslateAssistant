@@ -47,7 +47,8 @@ internal sealed partial class WordEditor
     }
 
     public bool IsDirty => history?.Version != savedVersion;
-    public string Title => Path is null ? Ui.Text("未命名文档") : System.IO.Path.GetFileName(Path);
+    public TranslateAssistant.Core.Projects.ProjectDocument? Embedded { get; private set; }
+    public string Title => Embedded is { } doc ? doc.Name + ".docx" : Path is null ? Ui.Text("未命名文档") : System.IO.Path.GetFileName(Path);
 
     public void Focus() => view.Focus();
 
@@ -92,7 +93,12 @@ internal sealed partial class WordEditor
 
     public void Replace(Document? document, string? path)
     {
+        // Loading a document resets the service registry. Keep the host service that
+        // actually controls the visible rulers and navigation pane, not just its flags.
+        view.TryGetService<IEditorViewOptionsService>(out var options);
         Control.SetInitialDocument(document ?? DocumentClone.Clone(blank), path);
+        if (options is WordEditorViewOptionsService) view.RegisterService(options);
+        if (preferences != null) ApplyPreferences(preferences);
         MarkSaved(path);
     }
 
@@ -103,8 +109,9 @@ internal sealed partial class WordEditor
         Changed?.Invoke();
     }
 
-    public void MarkSaved(string? path)
+    public void MarkSaved(string? path, TranslateAssistant.Core.Projects.ProjectDocument? embedded = null)
     {
+        Embedded = embedded;
         Path = path;
         view.TryGetService<IUndoRedoService>(out var service);
         history = service as EditorCommandHistory ??

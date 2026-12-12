@@ -51,6 +51,7 @@ public sealed partial class MainWindow
                 GitLocalResult result = await apply();
                 if (result.ProjectChanged)
                 {
+                    InvalidateEmbedded();
                     CloseAssistantWindows();
                     ClearSelection();
                     ResetMergeSelection();

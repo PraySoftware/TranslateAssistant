@@ -14,6 +14,46 @@ internal static class WordFiles
     public static bool Supports(string path) => Extension(path) is ".docx" or ".doc" or ".odt";
     private static string Extension(string path) => Path.GetExtension(path).ToLowerInvariant();
 
+    public static async Task<byte[]> EncodeAsync(Document document)
+    {
+        var work = Directory.CreateTempSubdirectory("ta-pack-");
+        try
+        {
+            string path = Path.Combine(work.FullName, "edition.docx");
+            await SaveAsync(document, path);
+            return await File.ReadAllBytesAsync(path);
+        }
+        finally { Cleanup(work); }
+    }
+
+    public static async Task<Document> DecodeAsync(ReadOnlyMemory<byte> content)
+    {
+        var work = Directory.CreateTempSubdirectory("ta-unpack-");
+        try
+        {
+            string path = Path.Combine(work.FullName, "edition.docx");
+            await File.WriteAllBytesAsync(path, content);
+            return ImportDocx(path);
+        }
+        finally { Cleanup(work); }
+    }
+
+    public static async Task ExportAsync(ReadOnlyMemory<byte> content, string path)
+    {
+        if (Extension(path) != ".docx")
+        {
+            await SaveAsync(await DecodeAsync(content), path);
+            return;
+        }
+        string temp = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, $".ta-{Guid.NewGuid():N}.tmp");
+        try
+        {
+            await File.WriteAllBytesAsync(temp, content);
+            File.Move(temp, path, true);
+        }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
+    }
+
     public static async Task<Document> LoadAsync(string path)
     {
         if (!Supports(path))

@@ -64,7 +64,7 @@ public sealed partial class MainWindow
             settings = result.Defaults;
             if (word is not null)
             {
-                if (previous.WordFitWidth != settings.WordFitWidth) word.FitWidth(settings.WordFitWidth);
+                typesetting!.ApplyPreferences(previous);
                 if (previous.WordOutlineOnOpen != settings.WordOutlineOnOpen) SetSourceOutline(settings.WordOutlineOnOpen);
                 typesetting!.RefreshBindings();
             }
@@ -99,6 +99,7 @@ public sealed partial class MainWindow
     private void ApplyAppearance()
     {
         App.SetAppearance(settings.Appearance);
+        App.ApplyPalette(settings.PaletteColors);
         SystemAppearanceMenu.IsChecked = settings.Appearance == AppAppearance.System;
         LightAppearanceMenu.IsChecked = settings.Appearance == AppAppearance.Light;
         DarkAppearanceMenu.IsChecked = settings.Appearance == AppAppearance.Dark;

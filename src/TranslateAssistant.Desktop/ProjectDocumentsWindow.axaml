@@ -1,0 +1,27 @@
+<Window Classes="material" xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:l="using:TranslateAssistant.Desktop.Localization" x:Class="TranslateAssistant.Desktop.ProjectDocumentsWindow"
+        Title="{l:Tr '工程文档'}" Width="650" Height="470" MinWidth="550" MinHeight="360"
+        Background="{DynamicResource ReaderSurface}" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="24,18" RowSpacing="14">
+    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+      <TextBlock Text="{l:Tr '工程文档'}" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
+      <Button Grid.Column="1" Classes="quiet" Click="Choose" Tag="New" Content="{l:Tr '新建文档'}"/>
+      <Button Grid.Column="2" Classes="primary" Click="Choose" Tag="Embed" Content="{l:Tr '将当前文档存入工程'}"/>
+    </Grid>
+    <Border Grid.Row="1" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,1">
+      <Grid>
+        <ListBox Name="ItemsList" Background="Transparent" BorderThickness="0" DoubleTapped="OpenSelected"/>
+        <TextBlock Name="EmptyList" Text="{l:Tr '工程中还没有文档'}" Foreground="{DynamicResource ReaderMuted}"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
+      </Grid>
+    </Border>
+    <TextBlock Name="FileInfo" Grid.Row="2" FontSize="12" Foreground="{DynamicResource ReaderMuted}" TextTrimming="CharacterEllipsis"/>
+    <Grid Grid.Row="3" ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="6">
+      <Button Name="RenameAction" Classes="quiet" Click="Choose" Tag="Rename" Content="{l:Tr '重命名'}"/>
+      <Button Name="RemoveAction" Grid.Column="1" Classes="quiet" Foreground="{DynamicResource ReaderError}" Click="Choose" Tag="Delete" Content="{l:Tr '删除'}"/>
+      <Button Grid.Column="3" Classes="quiet" Click="Choose" Tag="Cancel" Content="{l:Tr '关闭'}"/>
+      <Button Name="ExportAction" Grid.Column="4" Classes="secondary" Click="Choose" Tag="Export" Content="{l:Tr '导出所选文档'}"/>
+      <Button Name="OpenAction" Grid.Column="5" Classes="primary" Click="Choose" Tag="Open" Content="{l:Tr '打开'}"/>
+    </Grid>
+  </Grid>
+</Window>

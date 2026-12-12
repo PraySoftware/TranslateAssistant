@@ -13,6 +13,7 @@ internal sealed class UpdateInstallerWindow : Window
 
     public UpdateInstallerWindow(string stagingRoot)
     {
+        Classes.Add("material");
         Title = Ui.Text("安装更新");
         Width = 485;
         SizeToContent = SizeToContent.Height;

@@ -49,6 +49,7 @@ public sealed record GitFileRow(string Path, string Status, string Label)
             "ink" => Ui.Format($"画笔批注 · {shortId}"),
             "layout" => Ui.Format($"句子重组 · {shortId}"),
             "chats" => Ui.Format($"AI 对话 · {shortId}"),
+            "documents" => Ui.Text("工程文档") + " · " + shortId + System.IO.Path.GetExtension(item.Path),
             "terms" => Ui.Format($"作品术语 · {shortId}"),
             _ => Ui.Text("工程清单")
         };
@@ -170,6 +171,13 @@ public sealed partial class GitWorkspaceWindow : Window
         CacheBadgeText.Text = remote.UsedCache
             ? remote.LastFetchedAt is { } at ? Ui.Format($"本地缓存 · {at:MM-dd HH:mm}") : Ui.Text("本地缓存")
             : remote.LastFetchedAt is { } fetched ? Ui.Format($"已获取 · {fetched:HH:mm}") : Ui.Text("已获取最新");
+    }
+
+    private void ToggleRemote(object? sender, RoutedEventArgs e)
+    {
+        RemoteFields.IsVisible = !RemoteFields.IsVisible;
+        RemoteChevron.RenderTransform = new RotateTransform(RemoteFields.IsVisible ? 0 : 180);
+        if (RemoteFields.IsVisible) MaterialMotion.Reveal(RemoteFields);
     }
 
     private async void RefreshLocalClicked(object? sender, RoutedEventArgs e) => await RefreshWorkspaceAsync(refreshRemote: false);
@@ -394,7 +402,9 @@ public sealed partial class GitWorkspaceWindow : Window
         string? commit = selectedCommit?.Id;
         await WithOperation(async token =>
         {
-            string diff = await active.ReadDiffAsync(commit, file.Path, token);
+            string diff = file.Path.EndsWith(".docx", StringComparison.Ordinal)
+                ? Ui.Text("DOCX 文档不提供逐行差异。")
+                : await active.ReadDiffAsync(commit, file.Path, token);
             if (!closed)
                 RenderDiff(string.IsNullOrEmpty(diff) ? Ui.Text("这项改动没有可预览的文本差异。") : diff);
         }, Ui.Text("正在读取文件差异…"));
@@ -499,7 +509,15 @@ public sealed partial class GitWorkspaceWindow : Window
             ? Ui.Format($"{changes.Count} 个文件")
             : Ui.Format($"{commit.Author} · {commit.Time:yyyy-MM-dd HH:mm} · {changes.Count} 个文件");
         ToolTip.SetTip(ChangeSummary, ChangeSummary.Text);
-        GitFileRow[] rows = changes.Select(GitFileRow.From).ToArray();
+        GitFileRow[] rows = changes.Select(change =>
+        {
+            var row = GitFileRow.From(change);
+            if (commit == null && change.Path.StartsWith("documents/") &&
+                Guid.TryParse(Path.GetFileNameWithoutExtension(change.Path), out var id) &&
+                owner.State.Documents?.GetValueOrDefault(id) is { } doc)
+                return row with { Label = doc.Name + (change.Path.EndsWith(".docx") ? ".docx" : " · " + Ui.Text("文档信息")) };
+            return row;
+        }).ToArray();
         Files.ItemsSource = rows;
         Files.SelectedItem = null;
         RenderDiff(changes.Count > 0 ? Ui.Text("点击上方任一文件以查看行级差异。") : Ui.Text("当前没有改动文件。"));
@@ -510,7 +528,9 @@ public sealed partial class GitWorkspaceWindow : Window
     {
         currentDiff = text;
         DiffLines.Children.Clear();
-        int displayed = 0;
+        DiffTitle.Text = (Files.SelectedItem as GitFileRow)?.Label;
+        int displayed = 0, additions = 0, removals = 0, left = 0, right = 0;
+        bool patch = false;
         var mono = new FontFamily("monospace, $Default");
         foreach (string line in text.Split('\n'))
         {
@@ -526,6 +546,14 @@ public sealed partial class GitWorkspaceWindow : Window
             bool added = line.StartsWith('+');
             bool removed = line.StartsWith('-');
             bool hunk = line.StartsWith("@@", StringComparison.Ordinal);
+            if (hunk)
+            {
+                var parts = line.Split(' ', 4);
+                patch = parts.Length >= 3 && int.TryParse(parts[1].TrimStart('-').Split(',')[0], out left)
+                    && int.TryParse(parts[2].TrimStart('+').Split(',')[0], out right);
+            }
+            if (added) additions++;
+            if (removed) removals++;
             IBrush? bg = added ? App.Brush("ReaderSuccessFill") : removed ? App.Brush("ReaderErrorFill") : hunk ? App.Brush("ReaderSelected") : null;
             IBrush fg = added ? App.Brush("ReaderSuccess") : removed ? App.Brush("ReaderError") : hunk ? App.Brush("ReaderAccent") : App.Brush("ReaderInk");
             var block = new SelectableTextBlock
@@ -536,22 +564,23 @@ public sealed partial class GitWorkspaceWindow : Window
                 Foreground = fg,
                 LineHeight = 18
             };
-            if (bg is not null)
-            {
-                DiffLines.Children.Add(new Border
-                {
-                    Background = bg,
-                    CornerRadius = new CornerRadius(3),
-                    Padding = new Thickness(5, 1),
-                    Child = block
-                });
-            }
+            block.Padding = new Thickness(10, 1);
+            if (hunk) block.Background = bg;
+            if (!patch || hunk || line.Length == 0) DiffLines.Children.Add(block);
             else
             {
-                block.Padding = new Thickness(5, 1);
-                DiffLines.Children.Add(block);
+                var gutter = new TextBlock
+                {
+                    Text = $"{(added ? "" : (left++).ToString()),4} {(removed ? "" : (right++).ToString()),4}",
+                    FontSize = 11, FontFamily = mono, Foreground = App.Brush("ReaderMuted"),
+                    VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Margin = new Thickness(4, 0)
+                };
+                Grid.SetColumn(block, 1);
+                DiffLines.Children.Add(new Grid { ColumnDefinitions = new("Auto,*"), Background = bg, Children = { gutter, block } });
             }
         }
+        DiffCounts.Text = additions + removals > 0 ? $"+{additions}   −{removals}" : "";
+        if (IsVisible) MaterialMotion.Reveal(DiffScroll);
         DiffScroll.Offset = new Vector(0, 0);
     }
 

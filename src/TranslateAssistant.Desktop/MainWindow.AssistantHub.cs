@@ -42,7 +42,7 @@ public sealed partial class MainWindow
             Children = { header, search, scroll } };
         Grid.SetRow(search, 1);
         Grid.SetRow(scroll, 2);
-        var window = new Window { Title = Ui.Text("AI 对话与历史"), Width = 595, Height = 565, MinWidth = 405, MinHeight = 365,
+        var window = new Window { Classes = { "material" }, Title = Ui.Text("AI 对话与历史"), Width = 595, Height = 565, MinWidth = 405, MinHeight = 365,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = root };
         assistantHistory = window;
         chat.Click += (_, _) => OpenChat(owner, null);

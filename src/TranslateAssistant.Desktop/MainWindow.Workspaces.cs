@@ -20,7 +20,10 @@ public sealed partial class MainWindow
         new("OpenDocument (.odt)") { Patterns = ["*.odt"], AppleUniformTypeIdentifiers = ["org.oasis-open.opendocument.text"] }
     ];
 
-    private void ShowTranslation(object? sender, RoutedEventArgs e) => SwitchWorkspace(false);
+    private async void ShowTranslation(object? sender, RoutedEventArgs e)
+    {
+        if (WordWorkspace.IsVisible && await StageEmbedded()) SwitchWorkspace(false);
+    }
     private async void ShowTypesetting(object? sender, RoutedEventArgs e) => await OpenTypesetting();
 
     private async Task OpenTypesetting(string? path = null)
@@ -53,6 +56,7 @@ public sealed partial class MainWindow
         WordWorkspace.IsVisible = WordTitle.IsVisible = WordActions.IsVisible = SourceHint.IsVisible = typeset;
         StatusText.IsVisible = !typeset;
         QueueShortcutHints();
+        MaterialMotion.Reveal(typeset ? SourcePane : ReaderWorkspace);
         if (OperatingSystem.IsMacOS())
             NativeMenu.SetMenu(this, typeset ? typesetting!.FileMenu : readerNativeMenu);
         TranslationTab.Classes.Set("tonal", !typeset);
@@ -83,7 +87,8 @@ public sealed partial class MainWindow
     {
         if (word is null) return;
         WordTitle.Text = word.Title;
-        WordStatus.Text = word.IsDirty ? Ui.Text("有未保存的更改") : "";
+        WordStatus.Text = word.IsDirty || (word.Embedded != null && session?.IsDirty == true)
+            ? Ui.Text("有未保存的更改") : word.Embedded != null ? Ui.Text("工程文档") : "";
         if (WordWorkspace.IsVisible) Title = word.Title + " — TranslateAssistant";
     }
 
@@ -98,7 +103,7 @@ public sealed partial class MainWindow
     private Task<bool> ConfirmTypesettingLeave(Window owner) =>
         typesetting?.ConfirmTree(owner) ?? Task.FromResult(true);
 
-    private sealed class WordSession
+    private sealed partial class WordSession
     {
         private readonly MainWindow host;
         private readonly Window window;
@@ -116,7 +121,7 @@ public sealed partial class MainWindow
             this.busy = busy;
             this.active = active;
             Editor = new WordEditor(window, action => Run(action), host.Chord);
-            Editor.Control.Loaded += (_, _) => Editor.FitWidth(host.settings.WordFitWidth);
+            Editor.Control.Loaded += (_, _) => Editor.ApplyPreferences(host.settings);
             Editor.Control.WindowFactory = OpenCopy;
             window.AddHandler(KeyDownEvent, WordShortcut, RoutingStrategies.Tunnel);
             if (OperatingSystem.IsMacOS())
@@ -176,6 +181,12 @@ public sealed partial class MainWindow
         }
 
         private readonly Dictionary<ShortcutAction, NativeMenuItem> menuItems = [];
+
+        public void ApplyPreferences(TranslateAssistant.Core.Settings.AppSettings prior)
+        {
+            Editor.ApplyPreferences(host.settings, prior);
+            foreach (var copy in copies) copy.ApplyPreferences(prior);
+        }
 
         public void RefreshBindings()
         {
@@ -285,6 +296,11 @@ public sealed partial class MainWindow
         {
             try
             {
+                if (Editor.Embedded != null && !saveAs)
+                {
+                    await host.StoreEmbedded();
+                    return await host.PersistDocuments(owner);
+                }
                 string? path = Editor.Path;
                 if (saveAs || path is null)
                 {
@@ -292,7 +308,7 @@ public sealed partial class MainWindow
                     var result = await owner.StorageProvider.SaveFilePickerWithResultAsync(new FilePickerSaveOptions
                     {
                         Title = Ui.Text("保存排版文档"),
-                        SuggestedFileName = path is null ? Ui.Text("未命名文档") : Path.GetFileNameWithoutExtension(path),
+                        SuggestedFileName = path is null ? Editor.Embedded?.Name ?? Ui.Text("未命名文档") : Path.GetFileNameWithoutExtension(path),
                         DefaultExtension = ext.TrimStart('.'),
                         FileTypeChoices = WordTypes.OrderByDescending(t => t.Patterns!.Contains("*" + ext)).ToArray(),
                         ShowOverwritePrompt = true

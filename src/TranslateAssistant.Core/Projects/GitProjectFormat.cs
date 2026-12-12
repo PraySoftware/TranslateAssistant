@@ -43,6 +43,11 @@ internal static class GitProjectFormat
             Add($"sentences/{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id)))}.json", new Edit(id, edit));
         foreach (SentenceLayoutEdit edit in (state.SentenceLayouts ?? []).Values)
             Add($"layout/{edit.Id:N}.json", edit);
+        foreach (var doc in (state.Documents ?? []).Values)
+        {
+            Add($"documents/{doc.Id:N}.json", doc);
+            files.Add(doc.Path, doc.Content.ToArray());
+        }
         // AI conversations are intentionally NOT written to Git; terminology always follows the project.
         foreach (var (id, term) in state.Terminology ?? [])
             Add($"terms/{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id)))}.json", term);
@@ -61,6 +66,7 @@ internal static class GitProjectFormat
         var ink = new List<Ink>();
         var edits = new Dictionary<string, SentenceEdit>(StringComparer.Ordinal);
         var layouts = new Dictionary<Guid, SentenceLayoutEdit>();
+        var documents = new Dictionary<Guid, ProjectDocument>();
         var terms = new Dictionary<string, TermConcept>(StringComparer.Ordinal);
         foreach (var (name, bytes) in files)
         {
@@ -83,6 +89,12 @@ internal static class GitProjectFormat
                 case "layout":
                     SentenceLayoutEdit layout = Decode<SentenceLayoutEdit>(bytes);
                     layouts.Add(layout.Id, layout);
+                    break;
+                case "documents":
+                    if (name.EndsWith(".docx", StringComparison.Ordinal)) break;
+                    var doc = Decode<ProjectDocument>(bytes);
+                    if (!files.TryGetValue(doc.Path, out var content) || !documents.TryAdd(doc.Id, doc.Bind(content)))
+                        throw new InvalidDataException("工程文档缺失或重复。");
                     break;
                 case "chats":
                     // Legacy commits may still contain AI chat snapshots; ignore them safely so history remains readable.
@@ -108,6 +120,7 @@ internal static class GitProjectFormat
             SentenceLayouts = layouts,
             AssistantConversations = null,
             Terminology = terms.Count > 0 ? terms : null,
+            Documents = documents.Count > 0 ? documents : null,
             GitPdfUrl = manifest.PdfUrl
         };
         state.Validate(expected.PageCount);
@@ -162,7 +175,7 @@ internal static class GitProjectFormat
             {
                 if (haveRemote) merged[name] = remoteBytes!;
             }
-            else if (name == ReadmePath)
+            else if (name == ReadmePath || name.EndsWith(".docx", StringComparison.Ordinal))
             {
                 conflicts.Add(name);
             }

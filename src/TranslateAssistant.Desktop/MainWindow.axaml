@@ -240,7 +240,7 @@
   <Grid>
   <Grid Name="WorkspaceShell" RowDefinitions="Auto,*,36" IsVisible="False">
     <Border Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1" Padding="18,0">
-      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16" MinHeight="60">
+      <Grid Classes="material" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16" MinHeight="60">
         <Border Background="{DynamicResource ReaderInset}" CornerRadius="18" Padding="3" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="2">
             <Button Name="TranslationTab" Classes="tonal" Padding="15,5" Content="{l:Tr '翻译'}" Click="ShowTranslation" />
@@ -261,6 +261,7 @@
         <StackPanel Name="WordActions" Grid.Column="2" IsVisible="False" Orientation="Horizontal" Spacing="12">
           <TextBlock Name="WordStatus" FontSize="12"
                    VerticalAlignment="Center" Foreground="{DynamicResource ReaderMuted}" />
+          <Button Name="ProjectDocuments" Classes="tonal" Click="ProjectDocumentsClicked" Content="{l:Tr '工程文档'}" />
           <Button Name="WordSettings" Classes="quiet" Click="SettingsClicked" Content="{l:Tr '设置'}" />
         </StackPanel>
         <StackPanel Grid.Column="2" Name="ReaderActions" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -323,7 +324,7 @@
         <ColumnDefinition Width="5" />
         <ColumnDefinition Width="57*" MinWidth="435" />
       </Grid.ColumnDefinitions>
-      <Grid Name="SourcePane" RowDefinitions="*,Auto">
+      <Grid Classes="material" Name="SourcePane" RowDefinitions="*,Auto">
         <Grid Background="{DynamicResource ReaderCanvas}" ColumnDefinitions="*,Auto">
           <ScrollViewer Name="SourceScroll" HorizontalScrollBarVisibility="Auto"
                         VerticalScrollBarVisibility="Auto" SizeChanged="SourceResized">
@@ -420,7 +421,7 @@
         </Border>
       </Border>
     </Grid>
-    <Grid Grid.Row="1" Background="{DynamicResource ReaderInset}" Name="ReaderWorkspace" RowDefinitions="*" IsVisible="False">
+    <Grid Grid.Row="1" Background="{DynamicResource ReaderInset}" Name="ReaderWorkspace" Classes="material" RowDefinitions="*" IsVisible="False">
     <Grid ColumnDefinitions="Auto,Auto,*,Auto" RowDefinitions="*,Auto">
       <Border Grid.RowSpan="2" Name="ToolRail" Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,1,0"
               Width="73" Padding="8,14">
@@ -764,7 +765,7 @@
     </Grid>
 
   </Grid>
-    <Border Grid.Row="2" Classes="shortcutStatusBar">
+    <Border Grid.Row="2" Classes="shortcutStatusBar material">
       <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
         <Border Name="ShortcutModePill" Classes="shortcutModePill" IsVisible="False">
           <TextBlock Name="ShortcutModeText" Classes="shortcutModeText" />

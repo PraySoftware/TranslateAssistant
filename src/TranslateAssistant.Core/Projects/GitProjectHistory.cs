@@ -237,6 +237,7 @@ public sealed class GitProjectHistory : IDisposable
         if (!GitProjectSync.ProjectPathPattern().IsMatch(path))
             throw new ArgumentException("该文件不属于可预览的工程数据。");
 
+        if (path.EndsWith(".docx", StringComparison.Ordinal)) return string.Empty;
         string cacheKey = (commitId ?? $"local:{localBase ?? "empty"}") + ":" + path;
         if (diffCache.TryGetValue(cacheKey, out string? cached))
             return cached;
@@ -276,7 +277,7 @@ public sealed class GitProjectHistory : IDisposable
                 changes.Add(new(path, "A"));
             else if (inBase && !inLocal)
                 changes.Add(new(path, "D"));
-            else if (inBase && inLocal && !SameTextContent(before!, after!))
+            else if (inBase && inLocal && !SameContent(path, before!, after!))
                 changes.Add(new(path, "M"));
         }
         return changes;
@@ -313,8 +314,9 @@ public sealed class GitProjectHistory : IDisposable
     }
 
     // Git on Windows converts CRLF to LF on commit when core.autocrlf is enabled.
-    private static bool SameTextContent(byte[] a, byte[] b) =>
-        a.AsSpan().SequenceEqual(b) || NormalizeLf(a).AsSpan().SequenceEqual(NormalizeLf(b));
+    private static bool SameContent(string path, byte[] a, byte[] b) =>
+        a.AsSpan().SequenceEqual(b) ||
+        !path.EndsWith(".docx", StringComparison.Ordinal) && NormalizeLf(a).AsSpan().SequenceEqual(NormalizeLf(b));
 
     private static byte[] NormalizeLf(byte[] bytes)
     {

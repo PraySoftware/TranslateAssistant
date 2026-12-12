@@ -175,6 +175,7 @@ public sealed partial class MainWindow
         }
         var dialog = new Window
         {
+            Classes = { "material" },
             Title = title,
             Width = 430,
             SizeToContent = SizeToContent.Height,

@@ -80,6 +80,8 @@ public sealed record ProjectState(string OriginalName, int CurrentPage, double Z
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, TermConcept>? Terminology { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<Guid, ProjectDocument>? Documents { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public GitSyncLink? GitSync { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? GitPdfUrl { get; init; }
@@ -88,6 +90,7 @@ public sealed record ProjectState(string OriginalName, int CurrentPage, double Z
 
     public ProjectState Snapshot() => this with
     {
+        Documents = Documents is null ? null : new(Documents),
         Ocr = new(Ocr), Annotations = new(Annotations),
         SentenceEdits = SentenceEdits is null ? null : new(SentenceEdits),
         AssistantConversations = AssistantConversations is null ? null : new(AssistantConversations),
@@ -97,6 +100,7 @@ public sealed record ProjectState(string OriginalName, int CurrentPage, double Z
 
     public void Validate(int pageCount)
     {
+        ProjectDocument.Validate(Documents);
         if (string.IsNullOrWhiteSpace(OriginalName) || !ValidPage(CurrentPage) || !double.IsFinite(Zoom) ||
             Zoom < MinZoom || Zoom > MaxZoom || Dpi is not (300 or 600) ||
             Ocr.Keys.Any(page => !ValidPage(page)) || Annotations.Keys.Any(page => !ValidPage(page)))

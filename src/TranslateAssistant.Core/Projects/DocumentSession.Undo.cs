@@ -4,7 +4,7 @@ namespace TranslateAssistant.Core.Projects;
 
 public enum ProjectUndoKind
 {
-    Sentence, Tags, Deletion, Layout, Annotations, BoxedOcr, Ocr, Terminology, AgentEdits, PdfLink, OcrResolution
+    Sentence, Tags, Deletion, Layout, Annotations, BoxedOcr, Ocr, Terminology, AgentEdits, PdfLink, OcrResolution, Document
 }
 
 public sealed partial class DocumentSession

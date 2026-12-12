@@ -51,6 +51,20 @@ public sealed class AppSettingsStore(string? path = null)
                     ? uiLanguage : Defaults.UiLanguage,
                 FitPageOnOpen = Boolean(nameof(AppSettings.FitPageOnOpen), Defaults.FitPageOnOpen),
                 ShowInspectorOnOpen = Boolean(nameof(AppSettings.ShowInspectorOnOpen), Defaults.ShowInspectorOnOpen),
+                PaletteName = ReadText(nameof(AppSettings.PaletteName), "default"),
+                PaletteColors = ReadColors(values.GetValueOrDefault(nameof(AppSettings.PaletteColors))),
+                CustomPalettes = ReadPresets(values.GetValueOrDefault(nameof(AppSettings.CustomPalettes))),
+                WordRuler = Boolean(nameof(AppSettings.WordRuler), Defaults.WordRuler),
+                WordGrid = Boolean(nameof(AppSettings.WordGrid), Defaults.WordGrid),
+                WordMarks = Boolean(nameof(AppSettings.WordMarks), Defaults.WordMarks),
+                WordNavigation = Boolean(nameof(AppSettings.WordNavigation), Defaults.WordNavigation),
+                WordHorizontal = Boolean(nameof(AppSettings.WordHorizontal), Defaults.WordHorizontal),
+                WordSpell = Boolean(nameof(AppSettings.WordSpell), Defaults.WordSpell),
+                WordGrammar = Boolean(nameof(AppSettings.WordGrammar), Defaults.WordGrammar),
+                WordStyle = Boolean(nameof(AppSettings.WordStyle), Defaults.WordStyle),
+                UseGlossaryInAnalysis = Boolean(nameof(AppSettings.UseGlossaryInAnalysis), Defaults.UseGlossaryInAnalysis),
+                UseGlossaryInTranslation = Boolean(nameof(AppSettings.UseGlossaryInTranslation), Defaults.UseGlossaryInTranslation),
+                CheckUpdatesOnStartup = Boolean(nameof(AppSettings.CheckUpdatesOnStartup), Defaults.CheckUpdatesOnStartup),
                 WordOutlineOnOpen = Boolean(nameof(AppSettings.WordOutlineOnOpen), Defaults.WordOutlineOnOpen),
                 WordFitWidth = Boolean(nameof(AppSettings.WordFitWidth), Defaults.WordFitWidth),
                 ShowOcrBounds = Boolean(nameof(AppSettings.ShowOcrBounds), false),
@@ -136,6 +150,27 @@ public sealed class AppSettingsStore(string? path = null)
     };
 
     private static string WithDefault(string value, string fallback) => string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
+
+    private static Dictionary<string, string>? ReadColors(JsonElement element)
+    {
+        if (element.ValueKind != JsonValueKind.Object) return null;
+        var colors = new Dictionary<string, string>();
+        foreach (var entry in element.EnumerateObject())
+            if (entry.Name.Length <= 80 && entry.Value.ValueKind == JsonValueKind.String &&
+                entry.Value.GetString() is { Length: 7 } hex && hex[0] == '#' && hex.Skip(1).All(Uri.IsHexDigit))
+                colors[entry.Name] = hex;
+        return colors;
+    }
+
+    private static Dictionary<string, Dictionary<string, string>>? ReadPresets(JsonElement element)
+    {
+        if (element.ValueKind != JsonValueKind.Object) return null;
+        var results = new Dictionary<string, Dictionary<string, string>>();
+        foreach (var item in element.EnumerateObject())
+            if (item.Name.Length is > 0 and <= 48 && ReadColors(item.Value) is { } colors)
+                results[item.Name] = colors;
+        return results;
+    }
 
     private static DictionaryLanguage ReadLanguage(JsonElement value)
     {

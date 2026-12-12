@@ -57,6 +57,7 @@ public sealed partial class MainWindow
         if (owner.UndoLastChange() is not { } kind)
             return false;
 
+        if (kind == ProjectUndoKind.Document) InvalidateEmbedded();
         if (kind is ProjectUndoKind.BoxedOcr or ProjectUndoKind.Ocr)
         {
             backgroundBoxedOutline = null;
@@ -77,6 +78,7 @@ public sealed partial class MainWindow
 
     private static string UndoKindLabel(ProjectUndoKind kind) => kind switch
     {
+        ProjectUndoKind.Document => Ui.Text("工程文档"),
         ProjectUndoKind.Tags => Ui.Text("标签"),
         ProjectUndoKind.Deletion => Ui.Text("删除或恢复条目"),
         ProjectUndoKind.Layout => Ui.Text("拆分或合并句子"),

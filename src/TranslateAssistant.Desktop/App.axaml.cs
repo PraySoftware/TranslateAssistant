@@ -20,6 +20,7 @@ public sealed partial class App : Application
     {
         ReactiveUI.RxSchedulers.MainThreadScheduler = ReactiveUI.Avalonia.AvaloniaScheduler.Instance;
         AvaloniaXamlLoader.Load(this);
+        MaterialMotion.Register();
     }
 
     internal static void SetAppearance(AppAppearance appearance)
@@ -44,6 +45,7 @@ public sealed partial class App : Application
             AppSettings preferences = new AppSettingsStore().Load();
             Ui.Initialize(preferences.UiLanguage);
             SetAppearance(preferences.Appearance);
+            ApplyPalette(preferences.PaletteColors);
             string[] arguments = desktop.Args ?? [];
             if (arguments is [WindowsUpdateInstaller.InstallArgument, var stage])
                 desktop.MainWindow = new UpdateInstallerWindow(stage);

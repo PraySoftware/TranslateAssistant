@@ -148,7 +148,7 @@ public sealed partial class MainWindow : Window
             return;
         if (saveTask is { } pending)
             await pending;
-        if (!await ConfirmLeave())
+        if (wordCommandRunning || !await StageEmbedded() || !await ConfirmLeave())
             return;
         using var trace = App.Log.Begin("工程", "打开文件");
         DismissDictionary();
@@ -170,6 +170,7 @@ public sealed partial class MainWindow : Window
             ResetMergeSelection();
             if (next.ProjectPath is null)
                 next.SetView(0, 1, settings.FitPageOnOpen, settings.PageOcrDpi);
+            if (word?.Embedded != null) word.Replace(null, null);
             session = next;
             ResetPageNavigator(next);
             outlineFilter = PageOutlineFilter;
@@ -1023,6 +1024,8 @@ public sealed partial class MainWindow : Window
     private void SetControls()
     {
         bool hasDocument = session is not null;
+        ProjectDocuments.IsEnabled = hasDocument && !busyWithFile && !IsSaving && !closing;
+        RefreshWordHeading();
         bool hasJob = runningOcr is not null;
         bool editable = hasDocument && !busyWithFile && !closing;
         int page = CurrentPage;

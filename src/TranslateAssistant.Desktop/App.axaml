@@ -9,6 +9,7 @@
           <SolidColorBrush x:Key="ReaderSurface" Color="#FFFFFF" />
           <SolidColorBrush x:Key="ReaderAccent" Color="#0B57D0" />
           <SolidColorBrush x:Key="ReaderCta" Color="#0B57D0" />
+          <SolidColorBrush x:Key="ReaderOnCta" Color="#FFFFFF" />
           <SolidColorBrush x:Key="ReaderCtaHover" Color="#0842A0" />
           <SolidColorBrush x:Key="ReaderCtaPressed" Color="#062E6F" />
           <SolidColorBrush x:Key="ReaderInk" Color="#1F1F1F" />
@@ -58,6 +59,7 @@
           <SolidColorBrush x:Key="ReaderSurface" Color="#1E1F20" />
           <SolidColorBrush x:Key="ReaderAccent" Color="#A8C7FA" />
           <SolidColorBrush x:Key="ReaderCta" Color="#1A73E8" />
+          <SolidColorBrush x:Key="ReaderOnCta" Color="#FFFFFF" />
           <SolidColorBrush x:Key="ReaderCtaHover" Color="#3B87EC" />
           <SolidColorBrush x:Key="ReaderCtaPressed" Color="#1558B0" />
           <SolidColorBrush x:Key="ReaderInk" Color="#E3E3E3" />
@@ -171,7 +173,7 @@
 
     <!-- MD3 Filled Pill Button -->
     <Style Selector="Button.primary">
-      <Setter Property="Foreground" Value="#FFFFFF" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderOnCta}" />
       <Setter Property="Background" Value="{DynamicResource ReaderCta}" />
       <Setter Property="BorderBrush" Value="{DynamicResource ReaderCta}" />
       <Setter Property="BorderThickness" Value="1" />
@@ -182,12 +184,12 @@
     <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource ReaderCtaHover}" />
       <Setter Property="BorderBrush" Value="{DynamicResource ReaderCtaHover}" />
-      <Setter Property="Foreground" Value="#FFFFFF" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderOnCta}" />
     </Style>
     <Style Selector="Button.primary:pressed /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource ReaderCtaPressed}" />
       <Setter Property="BorderBrush" Value="{DynamicResource ReaderCtaPressed}" />
-      <Setter Property="Foreground" Value="White" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderOnCta}" />
     </Style>
     <Style Selector="Button.primary:disabled /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource MdSurfaceHigh}" />
@@ -276,6 +278,60 @@
     </Style>
     <Style Selector="ToggleButton.mdChip:checked, Button.mdChip.active">
       <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <!-- Material surfaces and input states, scoped outside the Word host. -->
+    <Style Selector=":is(Window).material">
+      <Setter Property="Background" Value="{DynamicResource ReaderSurface}"/>
+      <Setter Property="Foreground" Value="{DynamicResource ReaderInk}"/>
+    </Style>
+    <Style Selector=".material ListBox">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+    <Style Selector=".material ListBoxItem">
+      <Setter Property="Foreground" Value="{DynamicResource ReaderInk}"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="12,8"/>
+    </Style>
+    <Style Selector=".material ListBoxItem /template/ ContentPresenter">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.15" Easing="CubicEaseOut"/>
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector=".material ComboBox /template/ Border#Background">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.15" Easing="CubicEaseOut"/>
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector=".material ListBoxItem:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource ReaderHover}"/>
+    </Style>
+    <Style Selector=".material MenuItem:pointerover">
+      <Setter Property="Background" Value="{DynamicResource ReaderHover}"/>
+    </Style>
+    <Style Selector=".material ListBoxItem:selected /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource ReaderSelected}"/>
+      <Setter Property="Foreground" Value="{DynamicResource MdOnTonalContainer}"/>
+    </Style>
+    <Style Selector=".material ComboBox, .material TextBox:not(.outlineInput):not(.mdSearch)">
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Background" Value="{DynamicResource ReaderSurface}"/>
+      <Setter Property="Foreground" Value="{DynamicResource ReaderInk}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderInputBorder}"/>
+    </Style>
+    <Style Selector=".material CheckBox:checked /template/ Border#NormalRectangle">
+      <Setter Property="Background" Value="{DynamicResource ReaderCta}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderCta}"/>
+    </Style>
+    <Style Selector=".material Button:not(.quiet):not(.primary):not(.secondary):not(.tonal):not(.mdChip):not(.gitChangesCard)">
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Foreground" Value="{DynamicResource ReaderAccent}"/>
+      <Setter Property="Background" Value="Transparent"/>
     </Style>
 
     <!-- MD3 Cards -->

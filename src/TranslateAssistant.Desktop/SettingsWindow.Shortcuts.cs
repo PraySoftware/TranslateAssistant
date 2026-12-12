@@ -12,7 +12,11 @@ public sealed partial class SettingsWindow
 {
     private readonly Dictionary<string, string> editedShortcuts = new(StringComparer.Ordinal);
 
-    internal void FocusShortcutSettings() => ShortcutEditor.Children.FirstOrDefault()?.BringIntoView();
+    internal void FocusShortcutSettings()
+    {
+        SettingsSearch.Text = "";
+        SelectCategory(SettingsPages.Children.Count - 1);
+    }
 
     private void ShowShortcutSettings(IReadOnlyDictionary<string, string> values)
     {
@@ -30,7 +34,7 @@ public sealed partial class SettingsWindow
             });
             foreach (var (action, label, _) in actions)
             {
-                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,144,Auto"), ColumnSpacing = 6 };
+                var row = new Grid { Tag = label, ColumnDefinitions = new ColumnDefinitions("*,144,Auto"), ColumnSpacing = 6 };
                 row.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
                 var input = new TextBox { Classes = { "outlineInput" }, IsReadOnly = true,
                     Text = ReaderShortcuts.Get(action, values).Label, Padding = new Thickness(7, 4) };

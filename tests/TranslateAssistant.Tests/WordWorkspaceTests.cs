@@ -40,6 +40,68 @@ public sealed class WordWorkspaceTests(WordUiFixture ui) : IClassFixture<WordUiF
         .UseSkia()
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
 
+
+    [Fact]
+    public async Task EditorViewPreferencesApplyToNewAndReplacedDocuments()
+    {
+        await ui.Session.Dispatch(() =>
+        {
+            var window = new Window { Width = 760, Height = 610 };
+            try
+            {
+                var editor = new WordEditor(window, _ => Task.CompletedTask);
+                window.Content = editor.Control;
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                var view = editor.Control.FindControl<DocumentView>("EditorView")!;
+                var settings = new AppSettings { WordGrid = true, WordRuler = false, WordHorizontal = true, WordMarks = true };
+                editor.ApplyPreferences(settings);
+                void Verify()
+                {
+                    Assert.True(view.TryGetService<IEditorViewOptionsService>(out var options));
+                    Assert.True(options.ShowGridlines);
+                    Assert.False(options.ShowRuler);
+                    Assert.False(editor.Control.FindControl<Control>("HorizontalRuler")!.IsVisible);
+                    Assert.True(options.ShowInvisibles);
+                    Assert.Equal(ProEdit.Layout.PageFlowDirection.Horizontal, options.PageMovement);
+                }
+                Verify();
+                editor.Replace(null, null);
+                Verify();
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task SearchFindsEditorPreferencesAndClosingRestoresBothPalettes()
+    {
+        await ui.Session.Dispatch(() =>
+        {
+            Ui.Initialize(InterfaceLanguage.Chinese);
+            var window = new SettingsWindow();
+            var before = App.Palette.ToDictionary(p => p.Key, p => p.Value.Brush.Color);
+            try
+            {
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                var search = window.FindControl<TextBox>("SettingsSearch")!;
+                search.Text = "标尺";
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal("排版", window.FindControl<TextBlock>("PageTitle")!.Text);
+                search.Text = "主题颜色";
+                Dispatcher.UIThread.RunJobs();
+                var picker = window.FindControl<StackPanel>("PaletteEditor")!.GetVisualDescendants().OfType<ComboBox>().Single();
+                picker.SelectedIndex = 1;
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal("#006B5F", App.Hex(App.Palette["Light.ReaderAccent"].Brush.Color));
+                Assert.Equal("#72DBC7", App.Hex(App.Palette["Dark.ReaderAccent"].Brush.Color));
+            }
+            finally { window.Close(); }
+            Assert.All(before, pair => Assert.Equal(pair.Value, App.Palette[pair.Key].Brush.Color));
+        }, CancellationToken.None);
+    }
+
     [Fact]
     public void OnlyTheChosenConfirmedSentenceCanBeInserted()
     {

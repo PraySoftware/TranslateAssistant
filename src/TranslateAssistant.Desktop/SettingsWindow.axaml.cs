@@ -63,6 +63,8 @@ public sealed partial class SettingsWindow : Window
         DeepSeekKey.Text = deepSeekKey;
         CredentialStatus.Text = credentialError ?? Ui.Text("密钥保存在此设备的用户凭据中。");
         ShowDefaults(current);
+        InitializeNavigation();
+        Closed += (_, _) => App.ApplyPalette(current.PaletteColors);
     }
 
     private void ShowDefaults(AppSettings settings)
@@ -79,6 +81,15 @@ public sealed partial class SettingsWindow : Window
         FitPage.IsChecked = settings.FitPageOnOpen;
         ShowInspector.IsChecked = settings.ShowInspectorOnOpen;
         WordOutline.IsChecked = settings.WordOutlineOnOpen;
+        WordRuler.IsChecked = settings.WordRuler;
+        WordGrid.IsChecked = settings.WordGrid;
+        WordMarks.IsChecked = settings.WordMarks;
+        WordNavigation.IsChecked = settings.WordNavigation;
+        WordHorizontal.IsChecked = settings.WordHorizontal;
+        WordSpell.IsChecked = settings.WordSpell;
+        WordGrammar.IsChecked = settings.WordGrammar;
+        WordStyle.IsChecked = settings.WordStyle;
+        ShowPalette(settings);
         WordFit.IsChecked = settings.WordFitWidth;
         ShowOcrBounds.IsChecked = settings.ShowOcrBounds;
         ShowHoverTranslation.IsChecked = settings.ShowHoverTranslation;
@@ -93,7 +104,12 @@ public sealed partial class SettingsWindow : Window
         UseGlossaryInAnalysis.IsChecked = settings.UseGlossaryInAnalysis;
     }
 
-    private void RestoreClicked(object? sender, RoutedEventArgs e) => ShowDefaults(new AppSettings { OcrDataDirectory = ocrDataDirectory });
+    private void RestoreClicked(object? sender, RoutedEventArgs e)
+    {
+        ShowDefaults(new AppSettings { OcrDataDirectory = ocrDataDirectory, CustomPalettes = presets });
+        App.ApplyPalette(null);
+        SearchSettings();
+    }
 
     private async void ChooseOcrStorageClicked(object? sender, RoutedEventArgs e)
     {
@@ -128,7 +144,11 @@ public sealed partial class SettingsWindow : Window
     private void SaveClicked(object? sender, RoutedEventArgs e)
     {
         if (!ValidateShortcutSettings())
+        {
+            FocusShortcutSettings();
+            ShortcutError.BringIntoView();
             return;
+        }
         var defaults = current with
         {
             PageOcrDpi = ReadDpi(PageDpi),
@@ -144,6 +164,15 @@ public sealed partial class SettingsWindow : Window
             FitPageOnOpen = FitPage.IsChecked == true,
             ShowInspectorOnOpen = ShowInspector.IsChecked == true,
             WordOutlineOnOpen = WordOutline.IsChecked == true,
+            WordRuler = WordRuler.IsChecked == true,
+            WordGrid = WordGrid.IsChecked == true,
+            WordMarks = WordMarks.IsChecked == true,
+            WordNavigation = WordNavigation.IsChecked == true,
+            WordHorizontal = WordHorizontal.IsChecked == true,
+            WordSpell = WordSpell.IsChecked == true,
+            WordGrammar = WordGrammar.IsChecked == true,
+            WordStyle = WordStyle.IsChecked == true,
+            PaletteName = paletteName, PaletteColors = new(colors), CustomPalettes = new(presets),
             WordFitWidth = WordFit.IsChecked == true,
             ShowOcrBounds = ShowOcrBounds.IsChecked == true,
             ShowHoverTranslation = ShowHoverTranslation.IsChecked == true,

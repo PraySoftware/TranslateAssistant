@@ -23,6 +23,17 @@ public sealed record AppSettings
     public InterfaceLanguage UiLanguage { get; init; }
     public bool FitPageOnOpen { get; init; } = true;
     public bool ShowInspectorOnOpen { get; init; } = true;
+    public string PaletteName { get; init; } = "default";
+    public Dictionary<string, string>? PaletteColors { get; init; }
+    public Dictionary<string, Dictionary<string, string>>? CustomPalettes { get; init; }
+    public bool WordRuler { get; init; } = true;
+    public bool WordGrid { get; init; }
+    public bool WordMarks { get; init; }
+    public bool WordNavigation { get; init; }
+    public bool WordHorizontal { get; init; }
+    public bool WordSpell { get; init; }
+    public bool WordGrammar { get; init; }
+    public bool WordStyle { get; init; }
     public bool WordOutlineOnOpen { get; init; }
     public bool WordFitWidth { get; init; } = true;
     public bool ShowOcrBounds { get; init; }

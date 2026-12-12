@@ -27,7 +27,7 @@ public static class ProjectArchive
     public const string Extension = ".taproj";
     private const string PdfEntry = "document.pdf";
     private const string ProjectEntry = "project.json";
-    private const int FormatVersion = 2;
+    private const int FormatVersion = 3;
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -61,13 +61,20 @@ public static class ProjectArchive
                         await CopyWithProgressAsync(source, entry, progress, token);
                     }
 
+                    ProjectDocument.Validate(state.Documents);
+                    foreach (var doc in (state.Documents ?? []).Values)
+                    {
+                        await using var entry = archive.CreateEntry(doc.Path, CompressionLevel.NoCompression).Open();
+                        await entry.WriteAsync(doc.Content, token);
+                    }
+
                     // OCR JSON compresses well even at Fastest; save latency matters more here.
                     // AI chat history is intentionally kept out of saved project archives, while terminology follows the project.
                     await using Stream json = archive.CreateEntry(ProjectEntry, CompressionLevel.Fastest).Open();
                     ProjectState persisted = state with { AssistantConversations = null };
                     bool versionTwo = persisted.GitSync is not null || persisted.GitPdfUrl is not null ||
                         persisted.SentenceLayouts is { Count: > 0 } || persisted.Terminology is { Count: > 0 };
-                    await JsonSerializer.SerializeAsync(json, new Manifest(versionTwo ? FormatVersion : 1, persisted), JsonOptions, token);
+                    await JsonSerializer.SerializeAsync(json, new Manifest(persisted.Documents is { Count: > 0 } ? FormatVersion : versionTwo ? 2 : 1, persisted), JsonOptions, token);
                 }
                 await output.FlushAsync(token);
                 output.Flush(flushToDisk: true);
@@ -124,9 +131,25 @@ public static class ProjectArchive
         {
             throw new InvalidDataException("工程数据损坏。", error);
         }
-        if (manifest.FormatVersion is not (1 or FormatVersion))
+        if (manifest.FormatVersion is not (1 or 2 or FormatVersion))
             throw new InvalidDataException($"当前应用不支持工程格式版本 {manifest.FormatVersion}。");
 
+        if (manifest.State.Documents is { } documents)
+        {
+            long total = 0;
+            foreach (var (id, doc) in documents.ToArray())
+            {
+                if (doc is null || doc.Id != id) throw new InvalidDataException("工程文档索引损坏。");
+                var entry = RequiredEntry(archive, doc.Path);
+                if (entry.Length > ProjectDocument.MaxBytes || (total += entry.Length) > 2L * ProjectDocument.MaxBytes)
+                    throw new InvalidDataException("工程文档过大。");
+                var bytes = new byte[(int)entry.Length];
+                await using var stream = entry.Open();
+                await stream.ReadExactlyAsync(bytes, token);
+                documents[id] = doc.Bind(bytes);
+            }
+            ProjectDocument.Validate(documents);
+        }
         DirectoryInfo directory = Directory.CreateTempSubdirectory("translate-assistant-project-");
         try
         {

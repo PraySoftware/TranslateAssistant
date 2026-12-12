@@ -161,10 +161,15 @@ public sealed partial class MainWindow
         var text = new TextBox { Text = original, IsReadOnly = true, AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap, MaxHeight = 165, Classes = { "outlineInput" } };
         var split = new Button { Content = Ui.Text("在光标处拆分"), Classes = { "primary" } };
+        var splitAtPeriods = new Button
+        {
+            Content = Ui.Text("按句号拆分"),
+            IsEnabled = SentenceLayoutEdit.CanSplitAtPeriods(original)
+        };
         var cancel = new Button { Content = Ui.Text("取消") };
         var form = new StackPanel { Spacing = 7, Children =
         {
-            new TextBlock { Text = Ui.Text("将光标放在两段文字之间。"), TextWrapping = TextWrapping.Wrap },
+            new TextBlock { Text = Ui.Text("将光标放在两段文字之间，或一次按句号拆分。"), TextWrapping = TextWrapping.Wrap },
             text
         } };
         if (confirmed.Translation is { Length: > 0 })
@@ -172,18 +177,22 @@ public sealed partial class MainWindow
                 TextWrapping = TextWrapping.Wrap, Foreground = MutedText });
         var message = new TextBlock { Foreground = OutlineDifference, TextWrapping = TextWrapping.Wrap };
         form.Children.Add(message);
-        Window dialog = MakeDialog(Ui.Text("拆分 OCR 条目"), form, cancel, split);
+        Window dialog = MakeDialog(Ui.Text("拆分 OCR 条目"), form, cancel, splitAtPeriods, split);
+        dialog.Width = 500;
         cancel.Click += (_, _) => dialog.Close();
         text.GetObservable(TextBox.CaretIndexProperty).Subscribe(new SplitPositionObserver(index =>
             split.IsEnabled = index > 0 && index < original.Length));
         dialog.Opened += (_, _) => text.Focus();
-        split.Click += (_, _) =>
-        {
-            try { dialog.Close(owner.SplitSentence(entry.Id, text.CaretIndex)[0]); }
-            catch (Exception error) when (error is ArgumentException or InvalidOperationException) { message.Text = Ui.Text(error.Message); }
-        };
+        split.Click += (_, _) => Apply(() => owner.SplitSentence(entry.Id, text.CaretIndex));
+        splitAtPeriods.Click += (_, _) => Apply(() => owner.SplitSentenceAtPeriods(entry.Id));
         if (await dialog.ShowDialog<SentenceOutlineEntry?>(this) is { } first)
             PublishSentenceLayoutChange(Ui.Text("已拆分 OCR 条目"), first);
+
+        void Apply(Func<IReadOnlyList<SentenceOutlineEntry>> performSplit)
+        {
+            try { dialog.Close(performSplit()[0]); }
+            catch (Exception error) when (error is ArgumentException or InvalidOperationException) { message.Text = Ui.Text(error.Message); }
+        }
     }
 
     private async void UndoLayoutClicked(object? sender, RoutedEventArgs e)

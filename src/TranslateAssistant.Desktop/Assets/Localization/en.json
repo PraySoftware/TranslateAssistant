@@ -352,7 +352,7 @@
   "右侧大纲收起来时，用「视图 → 显示或隐藏右侧栏」打开。也可以点右上角的侧栏图标。": "When the right outline is collapsed, use \"View → Show or Hide Right Column\" to open it. You can also click the sidebar icon in the upper right corner.",
   "右侧检查器把「词典命中」「AI 推断」「歧义」「未解析」分开标注。词典候选保留原词条、释义、来源和许可；模型只负责选择义项或给出语境解释。": "The inspector on the right labels \"dictionary hit\", \"AI inference\", \"ambiguity\" and \"unresolved\" separately. Dictionary candidates retain the original entry, meaning, source and license; the model is only responsible for selecting meanings or giving contextual explanations.",
   "右键": "Right click",
-  "先确认原文，再右键大纲条目或 PDF 上的句子，选「拆分句子…」。把光标放在已确认原文中要断开的位置，两段都会保留确认状态。": "Confirm the source text, then right-click the sentence in the outline or PDF and choose Split Sentence. Place the cursor where you want to split the confirmed text. Both parts stay confirmed.",
+  "先确认原文，再右键大纲条目或 PDF 上的句子，选「拆分句子…」。可在光标处拆分，或点「按句号拆分」一次切开多句。拆出的条目保留原文确认状态。": "Confirm the source text, then right-click the sentence in the outline or PDF and choose Split Sentence. Split at the cursor or choose Split at periods to split several sentences at once. The resulting entries stay confirmed.",
   "右键快速加入": "Right click to join quickly",
   "右键直接合并": "Right-click to merge directly",
   "右键菜单": "Right-click menu",
@@ -1421,5 +1421,8 @@
   "远程分支已是最新版本。": "The remote branch is up to date.",
   "已拉取并创建提交 {0}": "Pulled and created commit {0}",
   "已获取 · {0:HH:mm}": "Fetched at {0:HH:mm}",
-  "已获取远程 · {0} 个分支": "Fetched remote · {0} branches"
+  "已获取远程 · {0} 个分支": "Fetched remote · {0} branches",
+  "按句号拆分": "Split at periods",
+  "将光标放在两段文字之间，或一次按句号拆分。": "Place the cursor between the two parts, or split at every sentence-ending period.",
+  "原文没有可用于拆分的句号。": "There are no sentence-ending periods to split at."
 }

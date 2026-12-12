@@ -180,7 +180,7 @@ public sealed partial class AssistantWindow : Window
         GlossaryDetails.IsVisible = GlossaryToggle.IsVisible && current.UseGlossary && available.Count > 0;
         GlossaryDetails.Header = Ui.Format($"生效项目术语 · {available.Count} 条");
         GlossaryText.Text = string.Join("\n", available.Select(term =>
-            $"{(term.Locked ? "🔒" : "•")} {term.Source} → {(string.IsNullOrWhiteSpace(term.Translation) ? Ui.Text("（待定）") : term.Translation)} [{term.Kind}]"));
+            $"{term.Source} → {(string.IsNullOrWhiteSpace(term.Translation) ? Ui.Text("（待定）") : term.Translation)} [{term.Kind}]{(term.Locked ? " · " + Ui.Text("已锁定") : "")}"));
         updatingGlossaryUi = false;
     }
 

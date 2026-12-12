@@ -324,13 +324,14 @@ public sealed partial class TerminologyWindow : Window
         RefreshList();
         onChanged?.Invoke();
         StatusBarText.Text = string.IsNullOrEmpty(translation)
-            ? Ui.Format($"已添加待审术语「{surface}」，可在右侧补充译名。")
-            : Ui.Format($"已添加并确认术语「{surface} → {translation}」，将立即用于翻译辅助与语言分析。");
+            ? Ui.Format($"已添加待审术语「{surface}」。")
+            : Ui.Format($"已确认「{surface} → {translation}」。");
     }
 
     private async void ScanClicked(object? sender, RoutedEventArgs e)
     {
         var pages = TerminologyScanner.ParsePages(ScanPages.Text, owner.Document.PageCount);
+        StatusBarText.Text = "";
         ScanMessage.IsVisible = true;
         if (pages is null)
         {
@@ -354,14 +355,11 @@ public sealed partial class TerminologyWindow : Window
             ScanMessage.Text = Ui.Format($"已扫描 {pages.Count} 页，新增或更新 {added} 条。");
             onChanged?.Invoke();
             trace.Complete($"新增或更新 {added} 条");
-            StatusBarText.Text = added > 0
-                ? Ui.Format($"扫描完成，新增或更新 {added} 条候选术语（人工确认后生效）。")
-                : Ui.Text("扫描完成，当前范围没有新的高频或专名候选。");
         }
         catch (Exception error)
         {
             trace.Fail(error);
-            ScanMessage.Text = StatusBarText.Text = Ui.Text("扫描失败：") + error.Message;
+            ScanMessage.Text = Ui.Text("扫描失败：") + error.Message;
         }
         finally
         {
@@ -464,8 +462,8 @@ public sealed partial class TerminologyWindow : Window
         int candidateCount = visible.Count(t => t.Status == TermStatus.Candidate);
         int kiwiCount = visible.Count(t => t.IsConfirmed && t.Rule.SyncToKiwiUserDict);
 
-        KpiLocked.Text = Ui.Format($"🔒 锁定 {lockedCount}");
-        KpiAccepted.Text = Ui.Format($"✓ 确认 {acceptedCount}");
+        KpiLocked.Text = Ui.Format($"已锁定 {lockedCount}");
+        KpiAccepted.Text = Ui.Format($"已确认 {acceptedCount}");
         KpiCandidate.Text = Ui.Format($"待审 {candidateCount}");
         KpiKiwiPill.IsVisible = kiwiCount > 0;
         KpiKiwi.Text = Ui.Format($"Kiwi 词典 {kiwiCount}");
@@ -488,12 +486,7 @@ public sealed partial class TerminologyWindow : Window
         CandidateList.Children.Clear();
         EmptyListHint.IsVisible = currentFiltered.Length == 0;
         if (currentFiltered.Length == 0)
-        {
-            EmptyListTitle.Text = query.Length > 0 ? Ui.Text("没有匹配的术语") : Ui.Text("当前筛选下暂无术语");
-            EmptyListBody.Text = query.Length > 0
-                ? Ui.Format($"未找到包含「{query}」的术语，可清空搜索词或在上方直接快速新建。")
-                : Ui.Text("输入源词添加术语，或在左侧指定页码后点「扫描术语」。");
-        }
+            EmptyListHint.Text = query.Length > 0 ? Ui.Text("没有匹配的术语") : Ui.Text("当前筛选下暂无术语");
 
         TermConcept? selected = currentFiltered.FirstOrDefault(t => t.Id == selectedTermId)
             ?? currentFiltered.FirstOrDefault();
@@ -619,17 +612,17 @@ public sealed partial class TerminologyWindow : Window
         var rightCol = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
         if (term.Status != TermStatus.Accepted && term.Status != TermStatus.Locked)
         {
-            var acceptBtn = MakeQuickButton("✓", Ui.Text("一键确认术语"), App.Brush("ReaderSuccess"), () => QuickSetStatus(term, TermStatus.Accepted, Ui.Format($"已确认「{term.PrimaryForm.Surface}」。")));
+            var acceptBtn = MakeQuickButton("ConfirmIcon", Ui.Text("确认术语"), App.Brush("ReaderSuccess"), () => QuickSetStatus(term, TermStatus.Accepted, Ui.Format($"已确认「{term.PrimaryForm.Surface}」。")));
             rightCol.Children.Add(acceptBtn);
         }
         if (term.Status != TermStatus.Locked)
         {
-            var lockBtn = MakeQuickButton("🔒", Ui.Text("一键锁定译名"), App.Brush("ReaderAccent"), () => QuickSetStatus(term, TermStatus.Locked, Ui.Format($"已锁定「{term.PrimaryForm.Surface}」。")));
+            var lockBtn = MakeQuickButton("LockIcon", Ui.Text("锁定译名"), App.Brush("ReaderAccent"), () => QuickSetStatus(term, TermStatus.Locked, Ui.Format($"已锁定「{term.PrimaryForm.Surface}」。")));
             rightCol.Children.Add(lockBtn);
         }
         if (term.Status != TermStatus.Rejected)
         {
-            var rejectBtn = MakeQuickButton("✕", Ui.Text("排除为普通词"), App.Brush("ReaderError"), () => QuickSetStatus(term, TermStatus.Rejected, Ui.Format($"已排除「{term.PrimaryForm.Surface}」。")));
+            var rejectBtn = MakeQuickButton("DismissIcon", Ui.Text("排除为普通词"), App.Brush("ReaderError"), () => QuickSetStatus(term, TermStatus.Rejected, Ui.Format($"已排除「{term.PrimaryForm.Surface}」。")));
             rightCol.Children.Add(rejectBtn);
         }
         rightCol.Children.Add(new Border
@@ -666,9 +659,14 @@ public sealed partial class TerminologyWindow : Window
         return card;
     }
 
-    private static Button MakeQuickButton(string glyph, string tip, IBrush fg, Action action)
+    private Button MakeQuickButton(string icon, string tip, IBrush fg, Action action)
     {
-        var button = new Button { Classes = { "termQuickBtn" }, Content = glyph, Foreground = fg };
+        var button = new Button
+        {
+            Classes = { "termQuickBtn" },
+            Content = new PathIcon { Data = (Geometry)Resources[icon]!, Width = 13, Height = 13, Foreground = fg }
+        };
+        Avalonia.Automation.AutomationProperties.SetName(button, tip);
         ToolTip.SetTip(button, tip);
         button.Click += (_, e) =>
         {
@@ -704,7 +702,7 @@ public sealed partial class TerminologyWindow : Window
         if (term is null)
         {
             DetailTitle.Text = Ui.Text("选择一个术语");
-            DetailSubhead.Text = Ui.Text("在中间列表中点击词条即可编辑与审核");
+            DetailSubhead.Text = "";
             DetailStatusPill.IsVisible = false;
             DetailBody.IsVisible = false;
             DetailActions.IsVisible = false;
@@ -807,7 +805,7 @@ public sealed partial class TerminologyWindow : Window
             return;
         detailDirty = true;
         DirtyDot.IsVisible = true;
-        StatusBarText.Text = Ui.Text("字段已修改，按 Ctrl+S 保存，或点击下方审核按钮直接保存生效。");
+        StatusBarText.Text = Ui.Text("未保存");
     }
 
     private void DetailTranslationKeyDown(object? sender, KeyEventArgs e)
@@ -815,7 +813,7 @@ public sealed partial class TerminologyWindow : Window
         if (e.Key != Key.Enter)
             return;
         e.Handled = true;
-        ApplyReview(TermStatus.Accepted, Ui.Text("已保存译名并确认该术语。"));
+        ApplyReview(TermStatus.Accepted, Ui.Text("已确认"));
     }
 
     private TermConcept? BuildEditedConcept(TermStatus? nextStatus = null, string? reviewNote = null)
@@ -872,10 +870,10 @@ public sealed partial class TerminologyWindow : Window
     }
 
     private void SaveDetailClicked(object? sender, RoutedEventArgs e) => ApplyReview(null, Ui.Text("已保存术语字段修改。"));
-    private void AcceptClicked(object? sender, RoutedEventArgs e) => ApplyReview(TermStatus.Accepted, Ui.Text("已确认该术语，将在辅助翻译、Pi Agent 与语言分析中生效。"));
-    private void LockClicked(object? sender, RoutedEventArgs e) => ApplyReview(TermStatus.Locked, Ui.Text("已锁定译名，AI 翻译与语言分析将严格优先采用。"));
-    private void NeedsContextClicked(object? sender, RoutedEventArgs e) => ApplyReview(TermStatus.NeedsContext, Ui.Text("已标为「需上下文」，留待后续章节再审。"));
-    private void RejectClicked(object? sender, RoutedEventArgs e) => ApplyReview(TermStatus.Rejected, Ui.Text("已排除为普通词，后续扫描不再重复提示。"));
+    private void AcceptClicked(object? sender, RoutedEventArgs e) => ApplyReview(TermStatus.Accepted, Ui.Text("已确认"));
+    private void LockClicked(object? sender, RoutedEventArgs e) => ApplyReview(TermStatus.Locked, Ui.Text("已锁定"));
+    private void NeedsContextClicked(object? sender, RoutedEventArgs e) => ApplyReview(TermStatus.NeedsContext, Ui.Text("需上下文"));
+    private void RejectClicked(object? sender, RoutedEventArgs e) => ApplyReview(TermStatus.Rejected, Ui.Text("已排除"));
 
     private void HandleWindowKeyDown(object? sender, KeyEventArgs e)
     {

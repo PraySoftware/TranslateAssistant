@@ -729,7 +729,7 @@ public sealed partial class PiAgentWindow : Window
                         CornerRadius = new CornerRadius(6),
                         Padding = new Thickness(6, 2),
                         Margin = new Thickness(0, 0, 5, 3),
-                        Child = new TextBlock { Text = "📎 " + name, FontSize = 11, Foreground = App.Brush("ReaderMuted") }
+                        Child = new TextBlock { Text = name, FontSize = 11, Foreground = App.Brush("ReaderMuted") }
                     });
                 }
                 promptStack.Children.Add(chips);
@@ -912,7 +912,7 @@ public sealed partial class PiAgentWindow : Window
                     string ms = target.Clock.ElapsedMilliseconds < 1000
                         ? $"{target.Clock.ElapsedMilliseconds}ms"
                         : $"{target.Clock.Elapsed.TotalSeconds:F1}s";
-                    target.State.Text = update.Failed ? Ui.Format($"失败 · {ms}") : $"✓ · {ms}";
+                    target.State.Text = update.Failed ? Ui.Format($"失败 · {ms}") : $"{Ui.Text("已完成")} · {ms}";
                     target.State.Foreground = update.Failed ? window.Error : window.Success;
                     if (!string.IsNullOrWhiteSpace(update.Detail))
                     {

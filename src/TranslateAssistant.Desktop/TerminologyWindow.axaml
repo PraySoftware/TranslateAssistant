@@ -7,6 +7,9 @@
         Background="{DynamicResource ReaderCanvas}" Foreground="{DynamicResource ReaderInk}" FontSize="13">
   <Window.Resources>
     <StreamGeometry x:Key="GlossaryIcon">M4,4 H14 A4,4 0 0 1 18,8 V20 H6 A2,2 0 0 1 4,18 Z M6,6 V18 H16 V8 A2,2 0 0 0 14,6 Z M8,9 H14 V10.6 H8 Z M8,12.4 H13 V14 H8 Z M20,7 V20 H18 V7 Z</StreamGeometry>
+    <StreamGeometry x:Key="ConfirmIcon">M2 9 L7 14 L18 3 L20 5 L7 18 L0 11 Z</StreamGeometry>
+    <StreamGeometry x:Key="LockIcon">M5 9 V6 A5 5 0 0 1 15 6 V9 H17 V20 H3 V9 Z M7 9 H13 V6 A3 3 0 0 0 7 6 Z M9 13 V16 H11 V13 Z</StreamGeometry>
+    <StreamGeometry x:Key="DismissIcon">M2 0 L9 7 L16 0 L18 2 L11 9 L18 16 L16 18 L9 11 L2 18 L0 16 L7 9 L0 2 Z</StreamGeometry>
   </Window.Resources>
   <Window.Styles>
     <Style Selector="TextBlock.termMeta">
@@ -149,70 +152,60 @@
     <Grid Grid.Row="1" ColumnDefinitions="248,6,*,6,376" Margin="14,12,14,10">
       <!-- Left Pane: MD3 Navigation Drawer & Filter Chips -->
       <Border Classes="mdCard" Padding="12,14">
-        <Grid RowDefinitions="*,Auto">
-          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Spacing="16">
-              <Border Classes="mdTonalCard" Padding="12,10">
-                <StackPanel Spacing="7">
-                  <StackPanel Name="ScanRangeControls" Spacing="7">
-                    <WrapPanel ItemSpacing="8">
-                      <TextBlock Text="{l:Tr '扫描页码'}" Classes="termSection" VerticalAlignment="Center" />
-                      <StackPanel Orientation="Horizontal" Spacing="3">
-                        <Button Classes="quiet" Content="{l:Tr '全书'}" Click="AllPagesClicked" Padding="6,3" FontSize="12" />
-                        <Button Classes="quiet" Content="{l:Tr '当前页'}" Click="CurrentPageClicked" Padding="6,3" FontSize="12" />
-                      </StackPanel>
-                    </WrapPanel>
-                    <TextBox Name="ScanPages" Classes="outlineInput" Padding="9,6" Watermark="1-5, 8, 12-16"
-                             AutomationProperties.Name="{l:Tr '扫描页码'}" KeyDown="ScanPagesKeyDown" />
-                    <TextBlock Text="{l:Tr '可用逗号分隔，如 1-5, 8, 12'}" Classes="termMeta" TextWrapping="Wrap" />
-                  </StackPanel>
-                  <Button Name="ScanButton" Classes="primary" Content="{l:Tr '扫描术语'}" Click="ScanClicked"
-                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-                  <TextBlock Name="ScanMessage" Classes="termMeta" IsVisible="False" TextWrapping="Wrap" />
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="16">
+            <Border Classes="mdTonalCard" Padding="12,10">
+              <StackPanel Spacing="7">
+                <StackPanel Name="ScanRangeControls" Spacing="7">
+                  <WrapPanel ItemSpacing="8">
+                    <TextBlock Text="{l:Tr '扫描页码'}" Classes="termSection" VerticalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" Spacing="3">
+                      <Button Classes="quiet" Content="{l:Tr '全书'}" Click="AllPagesClicked" Padding="6,3" FontSize="12" />
+                      <Button Classes="quiet" Content="{l:Tr '当前页'}" Click="CurrentPageClicked" Padding="6,3" FontSize="12" />
+                    </StackPanel>
+                  </WrapPanel>
+                  <TextBox Name="ScanPages" Classes="outlineInput" Padding="9,6" Watermark="{l:Tr '页码或页码范围'}"
+                           AutomationProperties.Name="{l:Tr '扫描页码'}" KeyDown="ScanPagesKeyDown" />
                 </StackPanel>
-              </Border>
-              <StackPanel Spacing="3">
-                <TextBlock Text="{l:Tr '审核状态'}" Classes="termSection" Margin="12,0,0,4" />
-                <Button Name="StatusAllButton" Classes="termNav active" Tag="all" Click="StatusFilterClicked">
-                  <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{l:Tr '全部术语'}" /><TextBlock Grid.Column="1" Name="CountAll" Classes="termMeta" VerticalAlignment="Center" /></Grid>
-                </Button>
-                <Button Name="StatusCandidateButton" Classes="termNav" Tag="candidate" Click="StatusFilterClicked">
-                  <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{l:Tr '待审核'}" /><TextBlock Grid.Column="1" Name="CountCandidate" Classes="termMeta" VerticalAlignment="Center" /></Grid>
-                </Button>
-                <Button Name="StatusConfirmedButton" Classes="termNav" Tag="confirmed" Click="StatusFilterClicked">
-                  <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{l:Tr '已确认 / 锁定'}" /><TextBlock Grid.Column="1" Name="CountConfirmed" Classes="termMeta" VerticalAlignment="Center" /></Grid>
-                </Button>
-                <Button Name="StatusNeedsContextButton" Classes="termNav" Tag="needs_context" Click="StatusFilterClicked">
-                  <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{l:Tr '需上下文'}" /><TextBlock Grid.Column="1" Name="CountNeedsContext" Classes="termMeta" VerticalAlignment="Center" /></Grid>
-                </Button>
-                <Button Name="StatusRejectedButton" Classes="termNav" Tag="rejected" Click="StatusFilterClicked">
-                  <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{l:Tr '已排除'}" /><TextBlock Grid.Column="1" Name="CountRejected" Classes="termMeta" VerticalAlignment="Center" /></Grid>
-                </Button>
+                <Button Name="ScanButton" Classes="primary" Content="{l:Tr '扫描术语'}" Click="ScanClicked"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                <TextBlock Name="ScanMessage" Classes="termMeta" IsVisible="False" TextWrapping="Wrap" />
               </StackPanel>
-
-              <StackPanel Spacing="7" Margin="4,0">
-                <TextBlock Text="{l:Tr '概念分类'}" Classes="termSection" Margin="8,0,0,0" />
-                <WrapPanel Name="KindChipsPanel" Orientation="Horizontal" ItemSpacing="5" LineSpacing="5">
-                  <Button Name="KindAllChip" Classes="mdChip active" Tag="all" Content="{l:Tr '全部'}" Click="KindFilterClicked" />
-                  <Button Name="KindPersonChip" Classes="mdChip" Tag="Person" Content="{l:Tr '人物'}" Click="KindFilterClicked" />
-                  <Button Name="KindPlaceChip" Classes="mdChip" Tag="Place" Content="{l:Tr '地点'}" Click="KindFilterClicked" />
-                  <Button Name="KindOrgChip" Classes="mdChip" Tag="Organization" Content="{l:Tr '组织'}" Click="KindFilterClicked" />
-                  <Button Name="KindWorldChip" Classes="mdChip" Tag="World" Content="{l:Tr '世界观'}" Click="KindFilterClicked" />
-                  <Button Name="KindSpeciesChip" Classes="mdChip" Tag="Species" Content="{l:Tr '种族/能力'}" Click="KindFilterClicked" />
-                  <Button Name="KindItemChip" Classes="mdChip" Tag="Item" Content="{l:Tr '物品/称谓'}" Click="KindFilterClicked" />
-                  <Button Name="KindExprChip" Classes="mdChip" Tag="Expr" Content="{l:Tr '固定表达'}" Click="KindFilterClicked" />
-                </WrapPanel>
-              </StackPanel>
-            </StackPanel>
-          </ScrollViewer>
-
-          <StackPanel Grid.Row="1" Spacing="8" Margin="0,10,0,0">
-            <Border Classes="mdTonalCard" Padding="12,9">
-              <TextBlock Text="{l:Tr '已确认与锁定的术语会自动注入「辅助翻译」「Pi Agent」与「语言分析」，保持全书译名一致。'}"
-                         Classes="termMeta" TextWrapping="Wrap" LineHeight="16" />
             </Border>
+            <StackPanel Spacing="3">
+              <TextBlock Text="{l:Tr '审核状态'}" Classes="termSection" Margin="12,0,0,4" />
+              <Button Name="StatusAllButton" Classes="termNav active" Tag="all" Click="StatusFilterClicked">
+                <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{l:Tr '全部术语'}" /><TextBlock Grid.Column="1" Name="CountAll" Classes="termMeta" VerticalAlignment="Center" /></Grid>
+              </Button>
+              <Button Name="StatusCandidateButton" Classes="termNav" Tag="candidate" Click="StatusFilterClicked">
+                <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{l:Tr '待审核'}" /><TextBlock Grid.Column="1" Name="CountCandidate" Classes="termMeta" VerticalAlignment="Center" /></Grid>
+              </Button>
+              <Button Name="StatusConfirmedButton" Classes="termNav" Tag="confirmed" Click="StatusFilterClicked">
+                <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{l:Tr '已确认 / 锁定'}" /><TextBlock Grid.Column="1" Name="CountConfirmed" Classes="termMeta" VerticalAlignment="Center" /></Grid>
+              </Button>
+              <Button Name="StatusNeedsContextButton" Classes="termNav" Tag="needs_context" Click="StatusFilterClicked">
+                <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{l:Tr '需上下文'}" /><TextBlock Grid.Column="1" Name="CountNeedsContext" Classes="termMeta" VerticalAlignment="Center" /></Grid>
+              </Button>
+              <Button Name="StatusRejectedButton" Classes="termNav" Tag="rejected" Click="StatusFilterClicked">
+                <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{l:Tr '已排除'}" /><TextBlock Grid.Column="1" Name="CountRejected" Classes="termMeta" VerticalAlignment="Center" /></Grid>
+              </Button>
+            </StackPanel>
+
+            <StackPanel Spacing="7" Margin="4,0">
+              <TextBlock Text="{l:Tr '概念分类'}" Classes="termSection" Margin="8,0,0,0" />
+              <WrapPanel Name="KindChipsPanel" Orientation="Horizontal" ItemSpacing="5" LineSpacing="5">
+                <Button Name="KindAllChip" Classes="mdChip active" Tag="all" Content="{l:Tr '全部'}" Click="KindFilterClicked" />
+                <Button Name="KindPersonChip" Classes="mdChip" Tag="Person" Content="{l:Tr '人物'}" Click="KindFilterClicked" />
+                <Button Name="KindPlaceChip" Classes="mdChip" Tag="Place" Content="{l:Tr '地点'}" Click="KindFilterClicked" />
+                <Button Name="KindOrgChip" Classes="mdChip" Tag="Organization" Content="{l:Tr '组织'}" Click="KindFilterClicked" />
+                <Button Name="KindWorldChip" Classes="mdChip" Tag="World" Content="{l:Tr '世界观'}" Click="KindFilterClicked" />
+                <Button Name="KindSpeciesChip" Classes="mdChip" Tag="Species" Content="{l:Tr '种族/能力'}" Click="KindFilterClicked" />
+                <Button Name="KindItemChip" Classes="mdChip" Tag="Item" Content="{l:Tr '物品/称谓'}" Click="KindFilterClicked" />
+                <Button Name="KindExprChip" Classes="mdChip" Tag="Expr" Content="{l:Tr '固定表达'}" Click="KindFilterClicked" />
+              </WrapPanel>
+            </StackPanel>
           </StackPanel>
-        </Grid>
+        </ScrollViewer>
       </Border>
 
       <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
@@ -231,10 +224,10 @@
               <ComboBox Grid.Row="1" Margin="0,7,0,0" Name="TargetPicker" FontSize="12" Padding="7,5" MinWidth="78" CornerRadius="10"
                         ToolTip.Tip="{l:Tr '新建和列表显示的译名语言'}" SelectionChanged="TargetChanged" />
               <TextBox Grid.Row="1" Grid.Column="1" Margin="0,7,0,0" Name="QuickTranslationBox" Classes="outlineInput"
-                       Watermark="{l:Tr '项目译名（留空则标为待审）'}" MinHeight="34" Padding="9,6" MaxLength="120" KeyDown="QuickAddKeyDown" />
+                       Watermark="{l:Tr '译名（可选）'}" ToolTip.Tip="{l:Tr '项目译名（留空则标为待审）'}" MinHeight="34" Padding="9,6" MaxLength="120" KeyDown="QuickAddKeyDown" />
               <ComboBox Grid.Column="2" Name="QuickKindPicker" Width="112" MinHeight="34"
                         CornerRadius="10" FontSize="12" Padding="8,5" SelectionChanged="KindChanged" />
-              <Button Grid.Row="1" Grid.Column="2" Margin="0,7,0,0" Name="QuickAddButton" Classes="tonal" Content="{l:Tr '＋ 添加'}"
+              <Button Grid.Row="1" Grid.Column="2" Margin="0,7,0,0" Name="QuickAddButton" Classes="tonal" Content="{l:Tr '添加'}"
                       HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" FontSize="12" Click="QuickAddClicked" />
               <TextBox Grid.Row="3" Grid.ColumnSpan="3" Margin="0,7,0,0" Name="QuickCustomKind" IsVisible="False" Classes="outlineInput"
                        Watermark="{l:Tr '输入自定义类型名称'}" MaxLength="48" Padding="9,6" KeyDown="QuickAddKeyDown" />
@@ -244,11 +237,13 @@
           <!-- Search + Sort + Batch Action Row -->
           <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,0,0,10">
             <Grid>
-              <TextBox Name="SearchBox" Classes="mdSearch" Watermark="{l:Tr '搜索原文、译名、别名或说明… (按 / 聚焦)'}"
+              <TextBox Name="SearchBox" Classes="mdSearch" Watermark="{l:Tr '搜索'}" ToolTip.Tip="{l:Tr '搜索原文、译名、别名或说明… (按 / 聚焦)'}"
                        MinHeight="34" TextChanged="SearchChanged" />
-              <Button Name="ClearSearchButton" Classes="quiet" Content="✕" IsVisible="False"
+              <Button Name="ClearSearchButton" Classes="quiet" AutomationProperties.Name="{l:Tr '清空搜索'}" IsVisible="False"
                       HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0" Padding="8,2" FontSize="11"
-                      Click="ClearSearchClicked" ToolTip.Tip="{l:Tr '清空搜索'}" />
+                      Click="ClearSearchClicked" ToolTip.Tip="{l:Tr '清空搜索'}">
+                <PathIcon Data="{StaticResource DismissIcon}" Width="11" Height="11" />
+              </Button>
             </Grid>
             <ComboBox Grid.Column="1" Name="SortPicker" MinWidth="118" MinHeight="34" CornerRadius="17"
                       FontSize="12" Padding="10,5" SelectionChanged="SortChanged" />
@@ -262,16 +257,8 @@
             <StackPanel Name="CandidateList" Spacing="8" Margin="0,2,4,6" />
           </ScrollViewer>
 
-          <!-- Clean Empty State -->
-          <Border Grid.Row="2" Name="EmptyListHint" IsVisible="False" Classes="mdTonalCard"
-                  HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420" Padding="24,20">
-            <StackPanel Spacing="8" HorizontalAlignment="Center">
-              <TextBlock Name="EmptyListTitle" Text="{l:Tr '当前筛选下暂无术语'}" FontSize="15" FontWeight="SemiBold"
-                         HorizontalAlignment="Center" />
-              <TextBlock Name="EmptyListBody" Classes="termMeta" TextAlignment="Center" TextWrapping="Wrap" LineHeight="18"
-                         Text="{l:Tr '输入源词添加术语，或在左侧指定页码后点「扫描术语」。'}" />
-            </StackPanel>
-          </Border>
+          <TextBlock Grid.Row="2" Name="EmptyListHint" IsVisible="False" Classes="termMeta"
+                     HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" />
         </Grid>
       </Border>
 
@@ -309,7 +296,7 @@
                   <TextBox Name="DetailSurface" Classes="outlineInput" Padding="10,7" TextChanging="DetailFieldChanged" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Spacing="4">
-                  <TextBlock Text="{l:Tr '词元 / Lemma'}" Classes="termSection" />
+                  <TextBlock Text="{l:Tr '词元'}" Classes="termSection" />
                   <TextBox Name="DetailLemma" Classes="outlineInput" Padding="10,7" TextChanging="DetailFieldChanged" />
                 </StackPanel>
               </Grid>
@@ -334,12 +321,12 @@
 
               <StackPanel Spacing="4">
                 <TextBlock Text="{l:Tr '别名 / 变体（逗号或顿号分隔）'}" Classes="termSection" />
-                <TextBox Name="DetailAliases" Classes="outlineInput" Watermark="{l:Tr '例如：에린님, 艾琳大人'}"
+                <TextBox Name="DetailAliases" Classes="outlineInput"
                          Padding="10,7" TextChanging="DetailFieldChanged" />
               </StackPanel>
 
               <StackPanel Spacing="4">
-                <TextBlock Text="{l:Tr '定义与世界观备注（供 AI 辅助参考）'}" Classes="termSection" />
+                <TextBlock Text="{l:Tr '定义与备注'}" Classes="termSection" />
                 <TextBox Name="DetailDefinition" Classes="outlineInput" AcceptsReturn="True" TextWrapping="Wrap"
                          MinHeight="62" MaxHeight="116" Padding="10,7" TextChanging="DetailFieldChanged" />
               </StackPanel>
@@ -375,9 +362,9 @@
               <Button Classes="secondary" Content="{l:Tr '保存修改'}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                       Click="SaveDetailClicked" />
               <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-                <Button Classes="primary" Content="{l:Tr '✓ 确认术语'}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                <Button Classes="primary" Content="{l:Tr '确认术语'}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                         Click="AcceptClicked" />
-                <Button Grid.Column="1" Classes="tonal" Content="{l:Tr '🔒 锁定译名'}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                <Button Grid.Column="1" Classes="tonal" Content="{l:Tr '锁定译名'}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                         Click="LockClicked" />
               </Grid>
               <Grid ColumnDefinitions="*,*" ColumnSpacing="8">

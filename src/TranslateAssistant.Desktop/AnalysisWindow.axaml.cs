@@ -1567,14 +1567,6 @@ public sealed partial class AnalysisWindow : Window
                     Classes = { "analysisMuted" },
                     TextWrapping = TextWrapping.Wrap
                 });
-                if (!string.IsNullOrWhiteSpace(info.Examples))
-                    box.Children.Add(new TextBlock
-                    {
-                        Text = Ui.Text("例：") + info.Examples,
-                        FontSize = 11,
-                        Classes = { "analysisMuted" },
-                        TextWrapping = TextWrapping.Wrap
-                    });
                 if (!string.IsNullOrWhiteSpace(info.Caution))
                     box.Children.Add(new Border
                     {

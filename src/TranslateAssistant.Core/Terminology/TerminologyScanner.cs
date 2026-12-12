@@ -78,12 +78,10 @@ public static partial class TerminologyScanner
 
             var evidence = new List<TermEvidence>
             {
-                new("NLP", isPropn
-                    ? $"词性标注为 {token.Xpos ?? token.Upos}（专有名词词性，不自动确认实体身份）"
-                    : $"词性标注为 {token.Xpos ?? token.Upos}（普通名词不排除作品术语，单句证据不足）")
+                new("NLP", token.Xpos ?? token.Upos)
             };
             if (dictMissing)
-                evidence.Add(new("Dictionary", "传统词典未命中该词形（仅作弱证据，不自动判定为造词或术语）"));
+                evidence.Add(new("Dictionary", "传统词典未命中该词形"));
             else
             {
                 AnalysisDictionaryCandidate firstHit = candidatesByToken[token.Id].First();
@@ -106,7 +104,7 @@ public static partial class TerminologyScanner
                 Evidence: [.. evidence],
                 Reviews: [],
                 Rule: new GlossaryRule(),
-                Definition: isPropn ? "专有名称候选，需人工核实上下文与实体类型。" : "单句不足以确认是否为作品术语，需结合后续上下文评估。",
+                Definition: "",
                 CreatedAt: now,
                 UpdatedAt: now));
         }
@@ -214,11 +212,11 @@ public static partial class TerminologyScanner
                 Occurrences: occs,
                 Evidence:
                 [
-                    new TermEvidence("Rule", $"在扫描范围内出现 {list.Count} 次（频率仅作候选线索，需人工审核）")
+                    new TermEvidence("Rule", $"在扫描范围内出现 {list.Count} 次")
                 ],
                 Reviews: [],
                 Rule: new GlossaryRule(),
-                Definition: "自动扫描发现的候选词，尚未经译者确认。",
+                Definition: "",
                 CreatedAt: now,
                 UpdatedAt: now));
         }

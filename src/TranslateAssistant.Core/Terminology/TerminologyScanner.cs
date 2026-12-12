@@ -4,7 +4,7 @@ using TranslateAssistant.Core.Assistant;
 
 namespace TranslateAssistant.Core.Terminology;
 
-/// <summary>Evidence-driven terminology candidate discovery with spoiler-safe scope filtering.</summary>
+/// <summary>Evidence-driven terminology candidate discovery.</summary>
 public static partial class TerminologyScanner
 {
     private static readonly string[] KoreanParticles =
@@ -114,25 +114,32 @@ public static partial class TerminologyScanner
         return results;
     }
 
-    /// <summary>Scans visible sentences within the chosen spoiler-safe scope to discover recurring candidate terms.</summary>
-    public static IReadOnlyList<TermConcept> ScanVisibleSentences(
-        IReadOnlyList<AgentSentence> sentences,
-        int currentPage,
-        TermScopeMode scope,
-        AnalysisLanguage language,
-        string targetLanguageCode,
+    // Page numbers in the text field and AgentSentence are both one-based.
+    public static IReadOnlySet<int>? ParsePages(string? text, int pageCount)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return null;
+        var pages = new HashSet<int>();
+        foreach (string part in text.Split([',', '，', '、'], StringSplitOptions.TrimEntries))
+        {
+            string[] ends = part.Split(['-', '–', '—', '－'], StringSplitOptions.TrimEntries);
+            if (ends.Length > 2 || !int.TryParse(ends[0], out int first) || !int.TryParse(ends[^1], out int last)
+                || first < 1 || last < first || last > pageCount)
+                return null;
+            pages.UnionWith(Enumerable.Range(first, last - first + 1));
+        }
+        return pages;
+    }
+
+    public static IReadOnlyList<TermConcept> ScanSentences(
+        IReadOnlyList<AgentSentence> sentences, IReadOnlySet<int> pages, AnalysisLanguage language,
         IReadOnlyCollection<TermConcept> existing)
     {
-        IEnumerable<AgentSentence> visible = scope switch
-        {
-            TermScopeMode.CurrentPage => sentences.Where(s => s.Page - 1 == currentPage),
-            TermScopeMode.CurrentPageAndPrevious => sentences.Where(s => s.Page - 1 <= currentPage),
-            _ => sentences
-        };
-
         var existingByForm = new Dictionary<string, TermConcept>(StringComparer.OrdinalIgnoreCase);
         foreach (TermConcept concept in existing)
         {
+            if (!concept.PrimaryForm.Language.Equals(language.Code(), StringComparison.OrdinalIgnoreCase))
+                continue;
             string key = concept.PrimaryForm.Lemma ?? concept.PrimaryForm.Surface;
             existingByForm.TryAdd(key, concept);
             foreach (string alias in concept.PrimaryForm.SafeAliases)
@@ -140,7 +147,7 @@ public static partial class TerminologyScanner
         }
 
         var occurrences = new Dictionary<string, List<(AgentSentence Sentence, string Surface)>>(StringComparer.OrdinalIgnoreCase);
-        foreach (AgentSentence sentence in visible)
+        foreach (AgentSentence sentence in sentences.Where(s => pages.Contains(s.Page)))
         {
             foreach (string raw in ExtractCandidateStrings(sentence.Original, language))
             {
@@ -155,23 +162,25 @@ public static partial class TerminologyScanner
         }
 
         var discovered = new List<TermConcept>();
+        int newCandidates = 0;
         DateTimeOffset now = DateTimeOffset.UtcNow;
         foreach (var (key, list) in occurrences.OrderByDescending(pair => pair.Value.Count).ThenBy(pair => pair.Key, StringComparer.Ordinal))
         {
-            // Require at least 2 occurrences in multi-sentence scans, or capitalized / quoted terms.
-            bool strongSingle = language == AnalysisLanguage.English && list.Count == 1 && char.IsUpper(key[0]);
-            if (list.Count < 2 && !strongSingle)
+            // One occurrence is sufficient to attach evidence to an existing term.
+            existingByForm.TryGetValue(key, out TermConcept? prior);
+            bool strongSingle = language == AnalysisLanguage.English && char.IsUpper(key[0]);
+            if (prior is null && list.Count < 2 && !strongSingle)
                 continue;
 
             TermOccurrence[] occs = [.. list.Take(12).Select(item =>
                 new TermOccurrence(item.Sentence.Page - 1, item.Sentence.Id, item.Sentence.Original, item.Sentence.Translation))];
             string[] variants = [.. list.Select(item => item.Surface).Where(s => !string.Equals(s, key, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).Take(8)];
 
-            if (existingByForm.TryGetValue(key, out TermConcept? prior))
+            if (prior is not null)
             {
                 if (prior.Status == TermStatus.Rejected)
                     continue;
-                // Enrich existing term with newly visible occurrences without changing review status.
+                // Enrich existing term with new occurrences without changing review status.
                 var mergedOccs = prior.Occurrences
                     .Concat(occs.Where(o => prior.Occurrences.All(p => p.SentenceId != o.SentenceId)))
                     .OrderBy(o => o.Page)
@@ -192,8 +201,9 @@ public static partial class TerminologyScanner
                 continue;
             }
 
-            if (discovered.Count >= 40)
-                break;
+            if (newCandidates >= 40)
+                continue;
+            newCandidates++;
 
             discovered.Add(new TermConcept(
                 Id: "term-" + Guid.NewGuid().ToString("N")[..8],
@@ -204,7 +214,7 @@ public static partial class TerminologyScanner
                 Occurrences: occs,
                 Evidence:
                 [
-                    new TermEvidence("Rule", $"在当前可见范围出现 {list.Count} 次（频率仅作候选线索，需人工审核）")
+                    new TermEvidence("Rule", $"在扫描范围内出现 {list.Count} 次（频率仅作候选线索，需人工审核）")
                 ],
                 Reviews: [],
                 Rule: new GlossaryRule(),

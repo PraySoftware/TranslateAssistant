@@ -98,7 +98,7 @@ public sealed partial class MainWindow
             settings.AssistantTargetLanguage, AssistantDefaults.ChatInstructions, []) with
         {
             Context = ChosenAssistantContext(owner),
-            Glossary = owner.GetActiveAssistantGlossary(CurrentPage, settings.AssistantTargetLanguage, spoilerSafe: true),
+            Glossary = owner.GetActiveAssistantGlossary(settings.AssistantTargetLanguage),
             UseGlossary = settings.UseGlossaryInTranslation
         };
         ShowAssistantWindow(new AssistantWindow(owner, start, AssistantApiKey, null,

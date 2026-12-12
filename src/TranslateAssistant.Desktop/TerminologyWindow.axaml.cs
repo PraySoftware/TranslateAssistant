@@ -15,17 +15,21 @@ namespace TranslateAssistant.Desktop;
 public sealed partial class TerminologyWindow : Window
 {
     private static readonly TermKind[] AllKinds = Enum.GetValues<TermKind>();
-    private static readonly string[] SortLabels = [Ui.Text("默认优先级"), Ui.Text("出现频次 ↓"), Ui.Text("首次页码 ↑"), Ui.Text("源词 A–Z")];
+    private readonly string[] SortLabels = [Ui.Text("默认优先级"), Ui.Text("出现频次 ↓"), Ui.Text("首次页码 ↑"), Ui.Text("源词 A–Z")];
 
     private readonly DocumentSession owner = null!;
-    private readonly AnalysisLanguage sourceLanguage;
-    private readonly string targetLanguageCode = "zh";
+    private static readonly AnalysisLanguage[] Languages = Enum.GetValues<AnalysisLanguage>();
+    private readonly Dictionary<string, TextBox> translations = new();
+    private string[] customKinds = [];
+    private AnalysisLanguage SourceLanguage => Languages[SourcePicker.SelectedIndex];
+    private string TargetCode => Languages[TargetPicker.SelectedIndex].Code();
     private readonly Action<int>? navigateToPage;
     private readonly Action? onChanged;
 
     private string statusFilter = "all";
     private string kindFilter = "all";
     private string? selectedTermId;
+    private string? editingId;
     private TermConcept[] currentFiltered = [];
     private bool suppressDetailEvents;
     private bool detailDirty;
@@ -41,18 +45,34 @@ public sealed partial class TerminologyWindow : Window
         Action? onChanged = null) : this()
     {
         this.owner = owner;
-        this.sourceLanguage = sourceLanguage;
-        this.targetLanguageCode = targetLanguageCode;
         this.navigateToPage = navigateToPage;
         this.onChanged = onChanged;
 
         ProjectHeader.Text = Ui.Format($"{owner.State.OriginalName} · 项目术语库（第 {CurrentPage + 1} 页 / 共 {owner.Document.PageCount} 页）");
-        LanguagePairBadge.Text = $"{sourceLanguage.DisplayName()} → {AnalysisLanguages.FromCode(targetLanguageCode).DisplayName()}";
-
-        string[] kindLabels = AllKinds.Select(TermDisplay.KindLabel).ToArray();
-        DetailKindPicker.ItemsSource = kindLabels;
-        QuickKindPicker.ItemsSource = kindLabels;
-        QuickKindPicker.SelectedIndex = Math.Max(0, Array.IndexOf(AllKinds, TermKind.Person));
+        string[] languages = Languages.Select(lang => Ui.Text(lang.DisplayName())).ToArray();
+        SourcePicker.ItemsSource = TargetPicker.ItemsSource = DetailSourcePicker.ItemsSource = languages;
+        SourcePicker.SelectedIndex = Array.IndexOf(Languages, sourceLanguage);
+        var target = AnalysisLanguages.FromCode(targetLanguageCode);
+        TargetPicker.SelectedIndex = Array.IndexOf(Languages, target == sourceLanguage
+            ? DefaultTarget(sourceLanguage) : target);
+        foreach (var language in Languages)
+        {
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("72,*"), ColumnSpacing = 6 };
+            row.Children.Add(new TextBlock
+            {
+                Text = Ui.Text(language.DisplayName()), Classes = { "termMeta" }, VerticalAlignment = VerticalAlignment.Center
+            });
+            var box = new TextBox { Classes = { "outlineInput" }, Padding = new Thickness(9, 6),
+                Watermark = Ui.Text("输入确认译名…") };
+            Avalonia.Automation.AutomationProperties.SetName(box, Ui.Text(language.DisplayName()));
+            box.TextChanging += DetailFieldChanged;
+            box.KeyDown += DetailTranslationKeyDown;
+            translations.Add(language.Code(), box);
+            Grid.SetColumn(box, 1);
+            row.Children.Add(box);
+            TranslationRows.Children.Add(row);
+        }
+        ScanPages.Text = AllPages;
 
         SortPicker.ItemsSource = SortLabels;
         SortPicker.SelectedIndex = 0;
@@ -66,51 +86,145 @@ public sealed partial class TerminologyWindow : Window
             RefreshShortcutBar();
         };
 
-        UpdateSpoilerBanner();
         RefreshList();
         RefreshShortcutBar();
     }
 
-    private bool SpoilerSafe => SpoilerSafeToggle.IsChecked != false;
     private int CurrentPage => owner.State.CurrentPage;
-    private int? VisibleMaxPage => SpoilerSafe ? CurrentPage : null;
+    private string AllPages => owner.Document.PageCount == 1 ? "1" : $"1-{owner.Document.PageCount}";
     private bool IsTypingInField =>
-        QuickSourceBox.IsKeyboardFocusWithin ||
-        QuickTranslationBox.IsKeyboardFocusWithin ||
-        SearchBox.IsKeyboardFocusWithin ||
-        DetailSurface.IsKeyboardFocusWithin ||
-        DetailLemma.IsKeyboardFocusWithin ||
-        DetailTranslation.IsKeyboardFocusWithin ||
-        DetailAliases.IsKeyboardFocusWithin ||
-        DetailDefinition.IsKeyboardFocusWithin;
+        FocusManager?.GetFocusedElement() is TextBox or ComboBox;
 
-    private void UpdateSpoilerBanner()
+    private static AnalysisLanguage DefaultTarget(AnalysisLanguage source) =>
+        source == AnalysisLanguage.Chinese ? AnalysisLanguage.English : AnalysisLanguage.Chinese;
+
+    private void QuickGridResized(object? sender, SizeChangedEventArgs e)
     {
-        if (SpoilerSafe)
+        bool narrow = e.NewSize.Width < 380;
+        Grid.SetColumnSpan(QuickSourceBox, narrow ? 2 : 1);
+        Grid.SetColumnSpan(QuickTranslationBox, narrow ? 2 : 1);
+        Grid.SetColumn(QuickKindPicker, narrow ? 0 : 2);
+        Grid.SetRow(QuickKindPicker, narrow ? 2 : 0);
+        QuickKindPicker.Margin = new Thickness(0, narrow ? 7 : 0, 0, 0);
+        Grid.SetRow(QuickAddButton, narrow ? 2 : 1);
+        Grid.SetColumn(QuickAddButton, narrow ? 1 : 2);
+        Grid.SetColumnSpan(QuickAddButton, narrow ? 2 : 1);
+    }
+
+    private void SourceChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (SourcePicker.SelectedIndex < 0)
+            return;
+        ScanButton.Content = Ui.Format($"扫描术语 · {Ui.Text(SourceLanguage.DisplayName())}");
+        if (TargetPicker.SelectedIndex == SourcePicker.SelectedIndex)
+            TargetPicker.SelectedIndex = Array.IndexOf(Languages, DefaultTarget(SourceLanguage));
+    }
+
+    private void TargetChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (TargetPicker.SelectedIndex < 0 || SortPicker.SelectedIndex < 0)
+            return;
+        RefreshList(preserveEdits: true);
+    }
+
+    private void DetailSourceChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (suppressDetailEvents)
+            return;
+        UpdateTranslationRows();
+        DetailFieldChanged(sender, e);
+    }
+
+    private void UpdateTranslationRows()
+    {
+        if (DetailSourcePicker.SelectedIndex < 0)
+            return;
+        string source = Languages[DetailSourcePicker.SelectedIndex].Code();
+        foreach (var (code, box) in translations)
+            ((Grid)box.Parent!).IsVisible = code != source || !string.IsNullOrWhiteSpace(box.Text);
+        DetailKiwiSync.IsVisible = source == "ko";
+    }
+
+    private void UpdateKinds(IReadOnlyList<TermConcept> terms)
+    {
+        string[] names = [.. terms.Select(t => t.CustomKind).OfType<string>()
+            .Where(name => !string.IsNullOrWhiteSpace(name)).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase)];
+        if (QuickKindPicker.ItemsSource is not null && customKinds.SequenceEqual(names))
+            return;
+
+        int previous = QuickKindPicker.SelectedIndex;
+        string? previousCustom = SelectedCustom(QuickKindPicker, QuickCustomKind);
+        customKinds = names;
+        string[] labels = [.. AllKinds.Select(k => Ui.Text(TermDisplay.KindLabel(k))), .. names, Ui.Text("自定义…")];
+        suppressDetailEvents = true;
+        DetailKindPicker.ItemsSource = QuickKindPicker.ItemsSource = labels;
+        QuickKindPicker.SelectedIndex = previous < AllKinds.Length ? Math.Max(0, previous) : CustomIndex(previousCustom);
+        suppressDetailEvents = false;
+
+        while (KindChipsPanel.Children.Last() is Button { Tag: string tag } && tag.StartsWith("custom:"))
+            KindChipsPanel.Children.RemoveAt(KindChipsPanel.Children.Count - 1);
+        if (kindFilter.StartsWith("custom:") && !names.Contains(kindFilter[7..]))
+            kindFilter = "all";
+        KindAllChip.Classes.Set("active", kindFilter == "all");
+        foreach (string name in names)
         {
-            SpoilerHeadline.Text = Ui.Format($"防剧透模式 · 第 1–{CurrentPage + 1} 页");
-            SpoilerHeadline.Foreground = App.Brush("ReaderSuccess");
-            SpoilerDescription.Text = Ui.Text("仅展示当前阅读页及之前的术语证据，避免暴露后续章节。");
-            ScanButton.Content = Ui.Format($"扫描第 1–{CurrentPage + 1} 页");
-        }
-        else
-        {
-            SpoilerHeadline.Text = Ui.Format($"全书范围 · 共 {owner.Document.PageCount} 页");
-            SpoilerHeadline.Foreground = App.Brush("AnalysisOrange");
-            SpoilerDescription.Text = Ui.Text("已解除防剧透限制：可能显示后续章节中的人物与剧情证据。");
-            ScanButton.Content = Ui.Text("扫描全书范围");
+            var chip = new Button { Classes = { "mdChip" }, Tag = "custom:" + name,
+                Content = new TextBlock { Text = name, MaxWidth = 162, TextTrimming = TextTrimming.CharacterEllipsis } };
+            ToolTip.SetTip(chip, name);
+            chip.Classes.Set("active", kindFilter == "custom:" + name);
+            chip.Click += KindFilterClicked;
+            KindChipsPanel.Children.Add(chip);
         }
     }
 
-    private void SpoilerToggleChanged(object? sender, RoutedEventArgs e)
+    private int CustomIndex(string? name)
     {
-        if (owner is null)
-            return;
-        UpdateSpoilerBanner();
-        RefreshList();
-        StatusBarText.Text = SpoilerSafe
-            ? Ui.Format($"已切换为防剧透模式（限定第 1–{CurrentPage + 1} 页）。")
-            : Ui.Text("已切换为全书范围（可能包含后续页剧透）。");
+        int index = Array.FindIndex(customKinds, n => n.Equals(name, StringComparison.OrdinalIgnoreCase));
+        return AllKinds.Length + (index < 0 ? customKinds.Length : index);
+    }
+
+    private string? SelectedCustom(ComboBox picker, TextBox custom)
+    {
+        int index = picker.SelectedIndex - AllKinds.Length;
+        return index < 0 ? null : index < customKinds.Length ? customKinds[index] : custom.Text?.Trim() ?? "";
+    }
+
+    private bool ReadKind(ComboBox picker, TextBox custom, out TermKind kind, out string? name)
+    {
+        name = SelectedCustom(picker, custom);
+        kind = name is null ? AllKinds[Math.Max(0, picker.SelectedIndex)] : TermKind.Other;
+        if (!string.IsNullOrEmpty(name))
+        {
+            string entered = name;
+            name = customKinds.FirstOrDefault(n => n.Equals(entered, StringComparison.OrdinalIgnoreCase)) ?? entered;
+        }
+        if (name != "")
+            return true;
+        StatusBarText.Text = Ui.Text("请输入自定义类型名称。");
+        custom.Focus();
+        return false;
+    }
+
+    private void KindChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        bool quick = sender == QuickKindPicker;
+        var picker = quick ? QuickKindPicker : DetailKindPicker;
+        var custom = quick ? QuickCustomKind : DetailCustomKind;
+        custom.IsVisible = picker.SelectedIndex == AllKinds.Length + customKinds.Length;
+        if (!quick)
+            DetailFieldChanged(sender, e);
+    }
+
+    private void AllPagesClicked(object? sender, RoutedEventArgs e) => ScanPages.Text = AllPages;
+    private void CurrentPageClicked(object? sender, RoutedEventArgs e) => ScanPages.Text = (CurrentPage + 1).ToString();
+    private void ScanPagesKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && ScanButton.IsEnabled)
+        {
+            e.Handled = true;
+            ScanClicked(sender, e);
+        }
     }
 
     private void StatusFilterClicked(object? sender, RoutedEventArgs e)
@@ -154,7 +268,7 @@ public sealed partial class TerminologyWindow : Window
     private void SortChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (owner is not null)
-            RefreshList();
+            RefreshList(preserveEdits: true);
     }
 
     private void QuickAddKeyDown(object? sender, KeyEventArgs e)
@@ -177,27 +291,35 @@ public sealed partial class TerminologyWindow : Window
             return;
         }
         string translation = QuickTranslationBox.Text?.Trim() ?? "";
-        TermKind kind = AllKinds[Math.Clamp(QuickKindPicker.SelectedIndex, 0, AllKinds.Length - 1)];
+        if (!ReadKind(QuickKindPicker, QuickCustomKind, out var kind, out var customKind))
+            return;
         DateTimeOffset now = DateTimeOffset.UtcNow;
         TermStatus initialStatus = string.IsNullOrEmpty(translation) ? TermStatus.Candidate : TermStatus.Accepted;
-        bool autoKiwi = sourceLanguage == AnalysisLanguage.Korean && initialStatus == TermStatus.Accepted;
+        bool autoKiwi = SourceLanguage == AnalysisLanguage.Korean && initialStatus == TermStatus.Accepted;
         var concept = new TermConcept(
             Id: "term-" + Guid.NewGuid().ToString("N")[..8],
             Kind: kind,
             Status: initialStatus,
-            PrimaryForm: new TermForm(sourceLanguage.Code(), surface, surface),
-            Labels: string.IsNullOrEmpty(translation) ? [] : [new TermLabel(targetLanguageCode, translation)],
+            PrimaryForm: new TermForm(SourceLanguage.Code(), surface, surface),
+            Labels: string.IsNullOrEmpty(translation) ? [] : [new TermLabel(TargetCode, translation)],
             Occurrences: [],
             Evidence: [new TermEvidence("User", Ui.Text("在术语工作台快速添加"))],
             Reviews: [new TermReview(initialStatus, now, Ui.Text("快速新建"))],
             Rule: new GlossaryRule(SyncToKiwiUserDict: autoKiwi),
             Definition: "",
             CreatedAt: now,
-            UpdatedAt: now);
+            UpdatedAt: now) { CustomKind = customKind };
 
         owner.UpsertTerm(concept);
         QuickSourceBox.Text = "";
         QuickTranslationBox.Text = "";
+        SearchBox.Text = "";
+        statusFilter = "all";
+        foreach (var button in new[] { StatusAllButton, StatusCandidateButton, StatusConfirmedButton, StatusNeedsContextButton, StatusRejectedButton })
+            button.Classes.Set("active", button == StatusAllButton);
+        kindFilter = "all";
+        foreach (var button in KindChipsPanel.Children.OfType<Button>())
+            button.Classes.Set("active", button == KindAllChip);
         selectedTermId = concept.Id;
         RefreshList();
         onChanged?.Invoke();
@@ -208,21 +330,28 @@ public sealed partial class TerminologyWindow : Window
 
     private async void ScanClicked(object? sender, RoutedEventArgs e)
     {
-        using var trace = App.Log.Begin("术语", "扫描候选", $"工程 {owner.DiagnosticId} · 当前第 {CurrentPage + 1} 页");
-        ScanButton.IsEnabled = false;
-        StatusBarText.Text = Ui.Text("正在扫描当前可见范围的候选术语…");
+        var pages = TerminologyScanner.ParsePages(ScanPages.Text, owner.Document.PageCount);
+        ScanMessage.IsVisible = true;
+        if (pages is null)
+        {
+            ScanMessage.Text = Ui.Format($"请输入 1 到 {owner.Document.PageCount} 之间的页码，起始页不能大于结束页。");
+            ScanMessage.Foreground = App.Brush("ReaderError");
+            ScanPages.Focus();
+            return;
+        }
+        var language = SourceLanguage;
+        using var trace = App.Log.Begin("术语", "扫描候选", $"工程 {owner.DiagnosticId} · {language.Code()} · {pages.Count} 页");
+        ScanButton.IsEnabled = SourcePicker.IsEnabled = ScanRangeControls.IsEnabled = false;
+        ScanMessage.Foreground = App.Brush("ReaderMuted");
+        ScanMessage.Text = Ui.Format($"正在扫描 {pages.Count} 页…");
         try
         {
-            TermScopeMode scope = SpoilerSafe ? TermScopeMode.CurrentPageAndPrevious : TermScopeMode.EntireProject;
-            int added = await Task.Run(() =>
-            {
-                AgentProjectSnapshot snapshot = owner.CreateAgentSnapshot();
-                IReadOnlyList<TermConcept> existing = owner.GetTerms();
-                IReadOnlyList<TermConcept> discovered = TerminologyScanner.ScanVisibleSentences(
-                    snapshot.Sentences, CurrentPage, scope, sourceLanguage, targetLanguageCode, existing);
-                return owner.UpsertTerms(discovered);
-            });
-            RefreshList();
+            var existing = owner.GetTerms();
+            var discovered = await Task.Run(() => TerminologyScanner.ScanSentences(
+                owner.CreateAgentSnapshot(owner.Lifetime, pageNumbers: pages).Sentences, pages, language, existing));
+            int added = owner.ApplyTermScan(existing, discovered);
+            RefreshList(preserveEdits: true);
+            ScanMessage.Text = Ui.Format($"已扫描 {pages.Count} 页，新增或更新 {added} 条。");
             onChanged?.Invoke();
             trace.Complete($"新增或更新 {added} 条");
             StatusBarText.Text = added > 0
@@ -232,11 +361,11 @@ public sealed partial class TerminologyWindow : Window
         catch (Exception error)
         {
             trace.Fail(error);
-            StatusBarText.Text = Ui.Text("扫描失败：") + error.Message;
+            ScanMessage.Text = StatusBarText.Text = Ui.Text("扫描失败：") + error.Message;
         }
         finally
         {
-            ScanButton.IsEnabled = true;
+            ScanButton.IsEnabled = SourcePicker.IsEnabled = ScanRangeControls.IsEnabled = true;
         }
     }
 
@@ -245,7 +374,7 @@ public sealed partial class TerminologyWindow : Window
         TermConcept[] ready =
         [
             .. currentFiltered.Where(t => t.Status == TermStatus.Candidate &&
-                !string.IsNullOrWhiteSpace(t.PreferredTranslation(targetLanguageCode)))
+                t.Labels.Any(l => !string.IsNullOrWhiteSpace(l.PreferredLabel)))
         ];
         if (ready.Length == 0)
             return;
@@ -326,9 +455,10 @@ public sealed partial class TerminologyWindow : Window
         }
     }
 
-    private void RefreshList()
+    private void RefreshList(bool preserveEdits = false)
     {
-        IReadOnlyList<TermConcept> visible = owner.GetTerms(VisibleMaxPage);
+        IReadOnlyList<TermConcept> visible = owner.GetTerms();
+        UpdateKinds(visible);
         int lockedCount = visible.Count(t => t.Status == TermStatus.Locked);
         int acceptedCount = visible.Count(t => t.Status == TermStatus.Accepted);
         int candidateCount = visible.Count(t => t.Status == TermStatus.Candidate);
@@ -351,7 +481,7 @@ public sealed partial class TerminologyWindow : Window
         currentFiltered = SortTerms(matches).ToArray();
 
         int batchable = currentFiltered.Count(t => t.Status == TermStatus.Candidate &&
-            !string.IsNullOrWhiteSpace(t.PreferredTranslation(targetLanguageCode)));
+            t.Labels.Any(l => !string.IsNullOrWhiteSpace(l.PreferredLabel)));
         BatchConfirmButton.IsVisible = batchable > 0;
         BatchConfirmButton.Content = Ui.Format($"批量确认 ({batchable})");
 
@@ -362,7 +492,7 @@ public sealed partial class TerminologyWindow : Window
             EmptyListTitle.Text = query.Length > 0 ? Ui.Text("没有匹配的术语") : Ui.Text("当前筛选下暂无术语");
             EmptyListBody.Text = query.Length > 0
                 ? Ui.Format($"未找到包含「{query}」的术语，可清空搜索词或在上方直接快速新建。")
-                : Ui.Text("可在上方输入源词和译名快速添加，或点击右上角「扫描当前范围」自动提取候选。");
+                : Ui.Text("输入源词添加术语，或在左侧指定页码后点「扫描术语」。");
         }
 
         TermConcept? selected = currentFiltered.FirstOrDefault(t => t.Id == selectedTermId)
@@ -372,15 +502,16 @@ public sealed partial class TerminologyWindow : Window
         foreach (TermConcept term in currentFiltered)
             CandidateList.Children.Add(BuildRow(term, term.Id == selectedTermId));
 
-        RenderDetail(selected);
+        if (!preserveEdits || !detailDirty || selected?.Id != editingId)
+            RenderDetail(selected);
         RefreshShortcutBar();
     }
 
     private IEnumerable<TermConcept> SortTerms(IEnumerable<TermConcept> source) => SortPicker.SelectedIndex switch
     {
-        1 => source.OrderByDescending(t => t.VisibleOccurrences(VisibleMaxPage).Length)
+        1 => source.OrderByDescending(t => t.Occurrences.Length)
             .ThenBy(t => t.PrimaryForm.Surface, StringComparer.OrdinalIgnoreCase),
-        2 => source.OrderBy(t => t.VisibleOccurrences(VisibleMaxPage).FirstOrDefault()?.Page ?? int.MaxValue)
+        2 => source.OrderBy(t => t.Occurrences.FirstOrDefault()?.Page ?? int.MaxValue)
             .ThenBy(t => t.PrimaryForm.Surface, StringComparer.OrdinalIgnoreCase),
         3 => source.OrderBy(t => t.PrimaryForm.Surface, StringComparer.OrdinalIgnoreCase),
         _ => source
@@ -397,6 +528,7 @@ public sealed partial class TerminologyWindow : Window
 
     private bool MatchesKind(TermConcept term) => kindFilter switch
     {
+        _ when kindFilter.StartsWith("custom:") => string.Equals(term.CustomKind, kindFilter[7..], StringComparison.OrdinalIgnoreCase),
         "Person" => term.Kind == TermKind.Person,
         "Place" => term.Kind == TermKind.Place,
         "Organization" => term.Kind == TermKind.Organization,
@@ -411,7 +543,8 @@ public sealed partial class TerminologyWindow : Window
     {
         if (query.Length == 0)
             return true;
-        return term.PrimaryForm.Surface.Contains(query, StringComparison.OrdinalIgnoreCase)
+        return term.Category.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || term.PrimaryForm.Surface.Contains(query, StringComparison.OrdinalIgnoreCase)
             || (term.PrimaryForm.Lemma?.Contains(query, StringComparison.OrdinalIgnoreCase) == true)
             || term.PrimaryForm.SafeAliases.Any(a => a.Contains(query, StringComparison.OrdinalIgnoreCase))
             || term.Labels.Any(l => l.PreferredLabel.Contains(query, StringComparison.OrdinalIgnoreCase))
@@ -420,16 +553,16 @@ public sealed partial class TerminologyWindow : Window
 
     private Control BuildRow(TermConcept term, bool selected)
     {
-        TermOccurrence[] occs = term.VisibleOccurrences(VisibleMaxPage);
+        TermOccurrence[] occs = term.Occurrences;
         string lemma = term.PrimaryForm.Lemma ?? term.PrimaryForm.Surface;
         string pageInfo = occs.Length > 0 ? Ui.Format($"第 {occs[0].Page + 1} 页 · {occs.Length} 处") : Ui.Text("手动词条");
-        string? translation = term.PreferredTranslation(targetLanguageCode);
+        string? translation = term.PreferredTranslation(TargetCode);
         (IBrush fg, IBrush bg) = StatusColors(term.Status);
 
-        var topLine = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7 };
+        var topLine = new WrapPanel { ItemSpacing = 7, LineSpacing = 3 };
         topLine.Children.Add(new TextBlock
         {
-            Text = term.PrimaryForm.Surface,
+            Text = term.PrimaryForm.Surface, TextTrimming = TextTrimming.CharacterEllipsis,
             FontSize = 14.5,
             FontWeight = FontWeight.SemiBold,
             VerticalAlignment = VerticalAlignment.Center
@@ -450,13 +583,13 @@ public sealed partial class TerminologyWindow : Window
             TextTrimming = TextTrimming.CharacterEllipsis
         });
 
-        var metaLine = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        var metaLine = new WrapPanel { ItemSpacing = 6, LineSpacing = 3 };
         metaLine.Children.Add(new Border
         {
             Background = App.Brush("ReaderInset"),
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(6, 1),
-            Child = new TextBlock { Text = TermDisplay.KindLabel(term.Kind), FontSize = 10.5, Foreground = App.Brush("ReaderSecondaryInk") }
+            Child = new TextBlock { Text = term.CustomKind ?? Ui.Text(term.Category), TextWrapping = TextWrapping.Wrap, FontSize = 10.5, Foreground = App.Brush("ReaderSecondaryInk") }
         });
         if (!string.Equals(lemma, term.PrimaryForm.Surface, StringComparison.Ordinal))
         {
@@ -474,7 +607,13 @@ public sealed partial class TerminologyWindow : Window
             });
         }
 
-        var leftCol = new StackPanel { Spacing = 5, Children = { topLine, metaLine } };
+        var leftCol = new StackPanel { Spacing = 5, Children = { topLine } };
+        string otherLabels = string.Join("   ·   ", term.Labels
+            .Where(l => !l.Language.Equals(TargetCode, StringComparison.OrdinalIgnoreCase))
+            .Select(l => $"{l.Language.ToUpperInvariant()}  {l.PreferredLabel}"));
+        if (otherLabels.Length > 0)
+            leftCol.Children.Add(new TextBlock { Text = otherLabels, Classes = { "termMeta" }, TextWrapping = TextWrapping.Wrap });
+        leftCol.Children.Add(metaLine);
 
         // Status pill + 1-click inline triage actions
         var rightCol = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
@@ -498,10 +637,18 @@ public sealed partial class TerminologyWindow : Window
             Classes = { "termPill" },
             Background = bg,
             Margin = new Thickness(4, 0, 0, 0),
-            Child = new TextBlock { Text = TermDisplay.StatusLabel(term.Status), Foreground = fg, FontSize = 11, FontWeight = FontWeight.SemiBold }
+            Child = new TextBlock { Text = Ui.Text(TermDisplay.StatusLabel(term.Status)), Foreground = fg, FontSize = 11, FontWeight = FontWeight.SemiBold }
         });
 
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 10 };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto"), ColumnSpacing = 10 };
+        grid.SizeChanged += (_, e) =>
+        {
+            bool narrow = e.NewSize.Width < 330;
+            Grid.SetColumnSpan(leftCol, narrow ? 2 : 1);
+            Grid.SetColumn(rightCol, narrow ? 0 : 1);
+            Grid.SetColumnSpan(rightCol, narrow ? 2 : 1);
+            Grid.SetRow(rightCol, narrow ? 1 : 0);
+        };
         Grid.SetColumn(rightCol, 1);
         grid.Children.Add(leftCol);
         grid.Children.Add(rightCol);
@@ -534,8 +681,7 @@ public sealed partial class TerminologyWindow : Window
     private void QuickSetStatus(TermConcept term, TermStatus status, string message)
     {
         DateTimeOffset now = DateTimeOffset.UtcNow;
-        TermLabel[] labels = [.. term.Labels.Select(l => string.Equals(l.Language, targetLanguageCode, StringComparison.OrdinalIgnoreCase)
-            ? l with { IsLocked = status == TermStatus.Locked } : l)];
+        TermLabel[] labels = [.. term.Labels.Select(l => l with { IsLocked = status == TermStatus.Locked })];
         TermConcept updated = term with
         {
             Status = status,
@@ -552,6 +698,7 @@ public sealed partial class TerminologyWindow : Window
 
     private void RenderDetail(TermConcept? term)
     {
+        editingId = term?.Id;
         detailDirty = false;
         DirtyDot.IsVisible = false;
         if (term is null)
@@ -572,22 +719,27 @@ public sealed partial class TerminologyWindow : Window
         (IBrush fg, IBrush bg) = StatusColors(term.Status);
         DetailStatusPill.IsVisible = true;
         DetailStatusPill.Background = bg;
-        DetailStatusText.Text = TermDisplay.StatusLabel(term.Status);
+        DetailStatusText.Text = Ui.Text(TermDisplay.StatusLabel(term.Status));
         DetailStatusText.Foreground = fg;
 
         DetailSurface.Text = term.PrimaryForm.Surface;
         DetailLemma.Text = term.PrimaryForm.Lemma ?? term.PrimaryForm.Surface;
-        DetailKindPicker.SelectedIndex = Math.Max(0, Array.IndexOf(AllKinds, term.Kind));
-        DetailTranslation.Text = term.PreferredTranslation(targetLanguageCode) ?? "";
+        DetailKindPicker.SelectedIndex = string.IsNullOrWhiteSpace(term.CustomKind)
+            ? Math.Max(0, Array.IndexOf(AllKinds, term.Kind)) : CustomIndex(term.CustomKind);
+        DetailCustomKind.Text = "";
+        DetailSourcePicker.SelectedIndex = Array.IndexOf(Languages, AnalysisLanguages.FromCode(term.PrimaryForm.Language));
+        foreach (var (language, box) in translations)
+            box.Text = term.PreferredTranslation(language) ?? "";
+        UpdateTranslationRows();
         DetailAliases.Text = string.Join(", ", term.PrimaryForm.SafeAliases);
         DetailDefinition.Text = term.Definition;
         DetailKiwiSync.IsChecked = term.Rule.SyncToKiwiUserDict;
 
         DetailOccurrences.Children.Clear();
-        TermOccurrence[] visibleOccs = term.VisibleOccurrences(VisibleMaxPage);
+        TermOccurrence[] visibleOccs = term.Occurrences;
         if (visibleOccs.Length == 0)
         {
-            DetailOccurrences.Children.Add(new TextBlock { Text = Ui.Text("当前可见范围内暂无已定位例句。"), Classes = { "termMeta" } });
+            DetailOccurrences.Children.Add(new TextBlock { Text = Ui.Text("暂无已定位例句。"), Classes = { "termMeta" } });
         }
         else
         {
@@ -676,17 +828,18 @@ public sealed partial class TerminologyWindow : Window
 
         string surface = string.IsNullOrWhiteSpace(DetailSurface.Text) ? prior.PrimaryForm.Surface : DetailSurface.Text.Trim();
         string lemma = string.IsNullOrWhiteSpace(DetailLemma.Text) ? surface : DetailLemma.Text.Trim();
-        TermKind kind = AllKinds[Math.Clamp(DetailKindPicker.SelectedIndex, 0, AllKinds.Length - 1)];
-        string translation = DetailTranslation.Text?.Trim() ?? "";
+        if (!ReadKind(DetailKindPicker, DetailCustomKind, out var kind, out var customKind))
+            return null;
+        var source = Languages[DetailSourcePicker.SelectedIndex];
+        string language = source == AnalysisLanguages.FromCode(prior.PrimaryForm.Language)
+            ? prior.PrimaryForm.Language : source.Code();
         string[] aliases = (DetailAliases.Text ?? "")
             .Split([',', '，', '、'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
         TermStatus status = nextStatus ?? prior.Status;
 
-        List<TermLabel> labels = [.. prior.Labels.Where(l => !string.Equals(l.Language, targetLanguageCode, StringComparison.OrdinalIgnoreCase))];
-        if (!string.IsNullOrWhiteSpace(translation))
-            labels.Insert(0, new TermLabel(targetLanguageCode, translation, IsLocked: status == TermStatus.Locked));
+        var labels = prior.EditLabels(translations.ToDictionary(pair => pair.Key, pair => pair.Value.Text ?? ""), status);
 
         TermReview[] reviews = nextStatus is { } changed
             ? [.. prior.Reviews, new TermReview(changed, DateTimeOffset.UtcNow, reviewNote)]
@@ -695,11 +848,12 @@ public sealed partial class TerminologyWindow : Window
         return prior with
         {
             Kind = kind,
+            CustomKind = customKind,
             Status = status,
-            PrimaryForm = prior.PrimaryForm with { Surface = surface, Lemma = lemma, Aliases = aliases },
-            Labels = [.. labels],
+            PrimaryForm = prior.PrimaryForm with { Language = language, Surface = surface, Lemma = lemma, Aliases = aliases },
+            Labels = labels,
             Definition = DetailDefinition.Text?.Trim() ?? "",
-            Rule = prior.Rule with { SyncToKiwiUserDict = DetailKiwiSync.IsChecked == true },
+            Rule = prior.Rule with { SyncToKiwiUserDict = language == "ko" && DetailKiwiSync.IsChecked == true },
             Reviews = reviews,
             UpdatedAt = DateTimeOffset.UtcNow
         };
@@ -828,7 +982,14 @@ public sealed partial class TerminologyWindow : Window
             ]);
             return;
         }
-        if (QuickSourceBox.IsKeyboardFocusWithin || QuickTranslationBox.IsKeyboardFocusWithin)
+        if (ScanPages.IsKeyboardFocusWithin)
+        {
+            TermModeText.Text = Ui.Text("扫描页码");
+            BlenderShortcutBar.Populate(TermShortcutHints,
+                [new("Enter", Ui.Text("扫描术语")), new("Esc", Ui.Text("退出输入"))]);
+            return;
+        }
+        if (QuickSourceBox.IsKeyboardFocusWithin || QuickTranslationBox.IsKeyboardFocusWithin || QuickCustomKind.IsKeyboardFocusWithin)
         {
             TermModeText.Text = Ui.Text("快速新建");
             BlenderShortcutBar.Populate(TermShortcutHints,
@@ -869,7 +1030,7 @@ public sealed partial class TerminologyWindow : Window
     {
         if (selectedTermId is null)
             return;
-        TermConcept[] others = [.. owner.GetTerms(VisibleMaxPage).Where(t => t.Id != selectedTermId)];
+        TermConcept[] others = [.. owner.GetTerms().Where(t => t.Id != selectedTermId)];
         if (others.Length == 0)
         {
             StatusBarText.Text = Ui.Text("当前没有其他可合并的概念。");

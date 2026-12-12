@@ -7,7 +7,7 @@ namespace TranslateAssistant.Core.Projects;
 
 public sealed partial class DocumentSession
 {
-    public IReadOnlyList<TermConcept> GetTerms(int? maxPage = null)
+    public IReadOnlyList<TermConcept> GetTerms()
     {
         lock (gate)
         {
@@ -16,7 +16,6 @@ public sealed partial class DocumentSession
             return
             [
                 .. terms.Values
-                    .Where(term => term.IsVisibleAt(maxPage))
                     .OrderBy(term => term.Status switch
                     {
                         TermStatus.Locked => 0,
@@ -31,7 +30,7 @@ public sealed partial class DocumentSession
         }
     }
 
-    public TermConcept? FindTermMatch(string surfaceOrLemma, int? maxPage = null)
+    public TermConcept? FindTermMatch(string surfaceOrLemma, string? sourceLanguage = null)
     {
         if (string.IsNullOrWhiteSpace(surfaceOrLemma))
             return null;
@@ -41,7 +40,8 @@ public sealed partial class DocumentSession
             if (State.Terminology is not { Count: > 0 } terms)
                 return null;
             return terms.Values
-                .Where(term => term.Status != TermStatus.Deprecated && term.IsVisibleAt(maxPage))
+                .Where(term => term.Status != TermStatus.Deprecated
+                    && (sourceLanguage is null || term.PrimaryForm.Language.Equals(sourceLanguage, StringComparison.OrdinalIgnoreCase)))
                 .OrderByDescending(term => term.IsConfirmed)
                 .FirstOrDefault(term => MatchesForm(term, surfaceOrLemma) || MatchesForm(term, normalized));
         }
@@ -86,6 +86,18 @@ public sealed partial class DocumentSession
                 ApplyTerminology(map);
         }
         return changed;
+    }
+
+    public int ApplyTermScan(IReadOnlyList<TermConcept> before, IReadOnlyList<TermConcept> discovered)
+    {
+        lock (gate)
+        {
+            // A scan runs in the background. Never restore deleted terms or replace a newer manual edit.
+            var original = before.ToDictionary(t => t.Id);
+            var current = State.Terminology;
+            return UpsertTerms(discovered.Where(t => ReferenceEquals(
+                original.GetValueOrDefault(t.Id), current?.GetValueOrDefault(t.Id))));
+        }
     }
 
     public bool DeleteTerm(string id)
@@ -137,8 +149,25 @@ public sealed partial class DocumentSession
                 .. other.Evidence,
                 new TermEvidence("User", $"已合并概念「{other.PrimaryForm.Surface}」（{other.Id}）作为别名")
             ];
+            var labels = keep.Labels.ToList();
+            foreach (TermLabel label in other.Labels)
+            {
+                int index = labels.FindIndex(l => l.Language.Equals(label.Language, StringComparison.OrdinalIgnoreCase));
+                if (index < 0)
+                    labels.Add(label with { IsLocked = keep.Status == TermStatus.Locked });
+                else
+                {
+                    TermLabel preferred = labels[index];
+                    labels[index] = preferred with
+                    {
+                        AlternativeLabels = [.. preferred.SafeAlternatives.Concat(label.SafeAlternatives)
+                            .Append(label.PreferredLabel).Where(text => text != preferred.PreferredLabel).Distinct()]
+                    };
+                }
+            }
             TermConcept combined = keep with
             {
+                Labels = [.. labels],
                 PrimaryForm = keep.PrimaryForm with { Aliases = mergedAliases },
                 Occurrences = mergedOccs,
                 Evidence = mergedEvidence,
@@ -163,30 +192,29 @@ public sealed partial class DocumentSession
     /// <summary>Resolves a display target language (e.g. "简体中文") or ISO code into a normalized code.</summary>
     public static string ResolveTargetLanguageCode(string? targetLanguage)
     {
-        string value = targetLanguage?.Trim() ?? "";
-        if (value.Equals("ja", StringComparison.OrdinalIgnoreCase) || value.Contains('日'))
+        string value = targetLanguage?.Trim().ToLowerInvariant() ?? "";
+        if (value is "ja" or "japanese" or "にほんご" || value.StartsWith("ja-") || value.Contains("일본") || value.Contains('日'))
             return "ja";
-        if (value.Equals("en", StringComparison.OrdinalIgnoreCase) || value.Contains('英'))
+        if (value is "en" or "english" || value.StartsWith("en-") || value.StartsWith("english ") || value.Contains("영어") || value.Contains('英'))
             return "en";
-        if (value.Equals("ko", StringComparison.OrdinalIgnoreCase) || value.Contains('韩'))
+        if (value is "ko" or "korean" || value.StartsWith("ko-") || value.Contains("한국") || value.Contains('韓') || value.Contains('韩'))
             return "ko";
-        return "zh";
+        if (value.Length == 0 || value is "zh" or "chinese" || value.StartsWith("zh-") || value.Contains('中') || value.Contains("중국"))
+            return "zh";
+        return value;
     }
 
     /// <summary>Returns confirmed/locked project terms formatted for DeepSeek / Pi Agent translation assistance.</summary>
     public IReadOnlyList<AssistantGlossaryTerm> GetActiveAssistantGlossary(
-        int currentPage,
         string? targetLanguage,
         string? focusText = null,
-        bool spoilerSafe = true,
         int maxCount = 60)
     {
         string code = ResolveTargetLanguageCode(targetLanguage);
-        int? maxPage = spoilerSafe ? currentPage : null;
         string focus = focusText ?? "";
         return
         [
-            .. GetTerms(maxPage)
+            .. GetTerms()
                 .Where(term => term.IsConfirmed)
                 .Select(term => (
                     Term: term,
@@ -200,7 +228,7 @@ public sealed partial class DocumentSession
                 .Select(item => new AssistantGlossaryTerm(
                     item.Term.PrimaryForm.Lemma ?? item.Term.PrimaryForm.Surface,
                     item.Translation,
-                    TermDisplay.KindLabel(item.Term.Kind),
+                    item.Term.Category,
                     item.Term.Status == TermStatus.Locked,
                     string.IsNullOrWhiteSpace(item.Term.Definition) ? null : item.Term.Definition.Trim(),
                     item.Term.PrimaryForm.SafeAliases.Length > 0 ? item.Term.PrimaryForm.SafeAliases : null))
@@ -218,20 +246,20 @@ public sealed partial class DocumentSession
         }
     }
 
-    /// <summary>Returns confirmed/locked project terms visible up to currentPage for terminology-aware analysis.</summary>
-    public IReadOnlyList<AnalysisTermHint> GetActiveAnalysisTermHints(int currentPage, string targetLanguageCode, bool spoilerSafe = true)
+    /// <summary>Returns confirmed/locked project terms for terminology-aware analysis.</summary>
+    public IReadOnlyList<AnalysisTermHint> GetActiveAnalysisTermHints(string targetLanguageCode, string? sourceLanguage = null)
     {
         string code = ResolveTargetLanguageCode(targetLanguageCode);
-        int? maxPage = spoilerSafe ? currentPage : null;
         return
         [
-            .. GetTerms(maxPage)
+            .. GetTerms()
                 .Where(term => term.IsConfirmed)
+                .Where(term => sourceLanguage is null || term.PrimaryForm.Language.Equals(sourceLanguage, StringComparison.OrdinalIgnoreCase))
                 .Select(term => new AnalysisTermHint(
                     term.Id,
                     term.PrimaryForm.Lemma ?? term.PrimaryForm.Surface,
                     term.PreferredTranslation(code),
-                    TermDisplay.KindLabel(term.Kind),
+                    term.Category,
                     term.Status == TermStatus.Locked,
                     string.IsNullOrWhiteSpace(term.Definition) ? null : term.Definition.Trim(),
                     term.PrimaryForm.SafeAliases.Length > 0 ? term.PrimaryForm.SafeAliases : null))
@@ -239,12 +267,11 @@ public sealed partial class DocumentSession
     }
 
     /// <summary>Returns Korean terms explicitly approved by the translator for Kiwi user dictionary injection.</summary>
-    public IReadOnlyList<string> GetKiwiUserWords(int currentPage, bool spoilerSafe = true)
+    public IReadOnlyList<string> GetKiwiUserWords()
     {
-        int? maxPage = spoilerSafe ? currentPage : null;
         return
         [
-            .. GetTerms(maxPage)
+            .. GetTerms()
                 .Where(term => term.IsConfirmed && term.Rule.SyncToKiwiUserDict &&
                     string.Equals(term.PrimaryForm.Language, "ko", StringComparison.OrdinalIgnoreCase))
                 .Select(term => term.PrimaryForm.Lemma ?? term.PrimaryForm.Surface)

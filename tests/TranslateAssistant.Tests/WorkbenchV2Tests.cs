@@ -139,7 +139,7 @@ public sealed class WorkbenchV2Tests
     }
 
     [Fact]
-    public async Task TerminologySupportsAntiSpoilerFilteringHomonymsAndPersistence()
+    public async Task TerminologyIsProjectWideAcrossAnalysisKiwiAndAssistant()
     {
         using var files = new TestFiles();
         using var input = File.OpenRead(files.WritePdf());
@@ -162,7 +162,7 @@ public sealed class WorkbenchV2Tests
             new TermForm("ko", "세계수", "세계수", "NNG", "NOUN"),
             [new TermLabel("zh", "世界树")],
             [new TermOccurrence(5, "s99", "세계수의 비밀이 밝혀졌다.")],
-            [new TermEvidence("User", "后续章节剧透")],
+            [new TermEvidence("User", "后续章节")],
             [], new GlossaryRule(SyncToKiwiUserDict: true), "世界核心", now, now);
         var unconfirmedCandidate = new TermConcept(
             "term-003", TermKind.WorldConcept, TermStatus.Candidate,
@@ -174,32 +174,24 @@ public sealed class WorkbenchV2Tests
 
         session.UpsertTerms([page1Term, futureTerm, unconfirmedCandidate]);
 
-        // T10: Spoiler-safe mode at page 0 hides page 5 term
-        IReadOnlyList<TermConcept> visiblePage0 = session.GetTerms(maxPage: 0);
-        Assert.Contains(visiblePage0, t => t.Id == "term-001");
-        Assert.DoesNotContain(visiblePage0, t => t.Id == "term-002");
-
-        // T11: Only confirmed + explicitly opted-in terms enter Kiwi user dictionary; candidate never enters
-        IReadOnlyList<string> kiwiWords = session.GetKiwiUserWords(currentPage: 0, spoilerSafe: true);
-        Assert.Equal(["에린"], kiwiWords);
+        Assert.Equal("世界树", session.FindTermMatch("세계수")?.PreferredTranslation("zh"));
+        Assert.Equal(2, session.GetActiveAnalysisTermHints("zh", "ko").Count);
+        Assert.Empty(session.GetActiveAnalysisTermHints("zh", "ja"));
+        Assert.Equal(["에린", "세계수"], session.GetKiwiUserWords());
 
         // Save and reopen .taproj verifies persistence
         string path = files.PathFor("terms.taproj");
         await session.SaveAsync(path);
         using var reopened = await DocumentSession.OpenProjectAsync(path);
         Assert.Equal(3, reopened.GetTerms().Count);
-        Assert.Equal("艾琳", reopened.FindTermMatch("에린이", maxPage: 0)?.PreferredTranslation("zh"));
-
-        // Assistant glossary helper resolves display target language, prioritizes focus matches & locked terms, respects anti-spoiler
-        IReadOnlyList<AssistantGlossaryTerm> glossaryPage0 = reopened.GetActiveAssistantGlossary(0, "简体中文", focusText: "에린이 말했다", spoilerSafe: true);
-        Assert.Single(glossaryPage0);
-        Assert.Equal("에린", glossaryPage0[0].Source);
-        Assert.Equal("艾琳", glossaryPage0[0].Translation);
-        Assert.True(glossaryPage0[0].Locked);
-
-        IReadOnlyList<AssistantGlossaryTerm> glossaryAll = reopened.GetActiveAssistantGlossary(0, "简体中文", spoilerSafe: false);
-        Assert.Equal(2, glossaryAll.Count);
-        Assert.DoesNotContain(glossaryAll, term => term.Source == "빛");
+        Assert.Equal("艾琳", reopened.FindTermMatch("에린이")?.PreferredTranslation("zh"));
+        var glossary = reopened.GetActiveAssistantGlossary("简体中文", focusText: "에린이 말했다");
+        Assert.Equal(2, glossary.Count);
+        Assert.Equal("에린", glossary[0].Source);
+        Assert.Equal("艾琳", glossary[0].Translation);
+        Assert.True(glossary[0].Locked);
+        Assert.Contains(glossary, t => t.Source == "세계수");
+        Assert.DoesNotContain(glossary, t => t.Source == "빛");
     }
 
     [Fact]
@@ -359,6 +351,8 @@ public sealed class WorkbenchV2Tests
         });
         bob.UpsertTerm(baseTerm with
         {
+            Kind = TermKind.Other, CustomKind = "精灵",
+            Labels = [new TermLabel("ja", "エリン"), new TermLabel("en", "Erin")],
             PrimaryForm = baseTerm.PrimaryForm with { Aliases = ["에린님"] },
             Occurrences = [.. baseTerm.Occurrences, new TermOccurrence(0, "s2", "에린님")],
             UpdatedAt = t0.AddMinutes(2)
@@ -370,6 +364,9 @@ public sealed class WorkbenchV2Tests
         TermConcept merged = Assert.Single(bob.GetTerms());
         Assert.Equal(TermStatus.Locked, merged.Status);
         Assert.Equal("艾琳", merged.PreferredTranslation("zh"));
+        Assert.Equal("精灵", merged.Category);
+        Assert.Equal("エリン", merged.PreferredTranslation("ja"));
+        Assert.Equal("Erin", merged.PreferredTranslation("en"));
         Assert.Contains("에린님", merged.PrimaryForm.SafeAliases);
         Assert.Equal(2, merged.Occurrences.Length);
         Assert.Empty(bob.GetAssistantConversations());

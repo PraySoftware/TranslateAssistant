@@ -42,13 +42,8 @@ public sealed partial class MainWindow
         window.Activate();
     }
 
-    private AnalysisLanguage TargetAnalysisLanguage() => (settings.AssistantTargetLanguage ?? "") switch
-    {
-        var value when value.Contains('日') => AnalysisLanguage.Japanese,
-        var value when value.Contains('英') => AnalysisLanguage.English,
-        var value when value.Contains('韩') => AnalysisLanguage.Korean,
-        _ => AnalysisLanguage.Chinese
-    };
+    private AnalysisLanguage TargetAnalysisLanguage() =>
+        AnalysisLanguages.FromCode(DocumentSession.ResolveTargetLanguageCode(settings.AssistantTargetLanguage));
 
     private void OpenLanguageAnalysis(SentenceOutlineEntry? entry = null)
     {

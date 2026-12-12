@@ -172,7 +172,7 @@ public sealed partial class AssistantWindow : Window
     {
         IReadOnlyList<AssistantGlossaryTerm> available = current.Glossary.Count > 0
             ? current.Glossary
-            : owner.GetActiveAssistantGlossary(owner.State.CurrentPage, current.TargetLanguage, current.Source, spoilerSafe: true);
+            : owner.GetActiveAssistantGlossary(current.TargetLanguage, current.Source);
         updatingGlossaryUi = true;
         GlossaryToggle.IsVisible = current.Task != AssistantTask.OcrReview;
         GlossaryToggle.IsChecked = current.UseGlossary;
@@ -190,12 +190,12 @@ public sealed partial class AssistantWindow : Window
             return;
         bool use = GlossaryToggle.IsChecked == true;
         IReadOnlyList<AssistantGlossaryTerm> glossary = use
-            ? owner.GetActiveAssistantGlossary(owner.State.CurrentPage, current.TargetLanguage, current.Source, spoilerSafe: true)
+            ? owner.GetActiveAssistantGlossary(current.TargetLanguage, current.Source)
             : [];
         current = current with { UseGlossary = use, Glossary = glossary };
         RefreshGlossaryControls();
         Status.Text = use
-            ? (glossary.Count > 0 ? Ui.Format($"已启用项目术语表（{glossary.Count} 条已确认术语）。") : Ui.Text("已启用术语表，但当前范围尚无已确认术语。"))
+            ? (glossary.Count > 0 ? Ui.Format($"已启用项目术语表（{glossary.Count} 条已确认术语）。") : Ui.Text("已启用术语表，但当前目标语言暂无可用术语。"))
             : Ui.Text("已停用本次对话的术语表注入。");
     }
 
@@ -235,7 +235,7 @@ public sealed partial class AssistantWindow : Window
         if (sent.UseGlossary && sent.Task != AssistantTask.OcrReview)
         {
             IReadOnlyList<AssistantGlossaryTerm> liveGlossary = owner.GetActiveAssistantGlossary(
-                owner.State.CurrentPage, sent.TargetLanguage, sent.Source, spoilerSafe: true);
+                sent.TargetLanguage, sent.Source);
             sent = sent with { Glossary = liveGlossary };
             current = sent;
         }

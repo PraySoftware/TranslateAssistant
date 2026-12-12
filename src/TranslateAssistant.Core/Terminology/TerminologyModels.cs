@@ -27,13 +27,6 @@ public enum TermStatus
     Deprecated
 }
 
-public enum TermScopeMode
-{
-    CurrentPageAndPrevious,
-    CurrentPage,
-    EntireProject
-}
-
 public sealed record TermForm(
     string Language,
     string Surface,
@@ -95,19 +88,32 @@ public sealed record TermConcept(
 {
     public bool IsConfirmed => Status is TermStatus.Accepted or TermStatus.Locked;
 
+    // Older readers still see Other when the project uses a custom category.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CustomKind { get; init; }
+
+    [JsonIgnore]
+    public string Category => string.IsNullOrWhiteSpace(CustomKind) ? TermDisplay.KindLabel(Kind) : CustomKind;
+
     public string? PreferredTranslation(string targetLanguageCode) =>
-        Labels.FirstOrDefault(label => string.Equals(label.Language, targetLanguageCode, StringComparison.OrdinalIgnoreCase))?.PreferredLabel
-        ?? Labels.FirstOrDefault()?.PreferredLabel;
+        Labels.FirstOrDefault(label => string.Equals(label.Language, targetLanguageCode, StringComparison.OrdinalIgnoreCase))?.PreferredLabel;
 
-    public TermOccurrence[] VisibleOccurrences(int? maxPage) =>
-        maxPage is not { } limit
-            ? Occurrences
-            : [.. Occurrences.Where(item => item.Page <= limit)];
-
-    public bool IsVisibleAt(int? maxPage) =>
-        maxPage is not { } limit
-        || Occurrences.Length == 0
-        || Occurrences.Any(item => item.Page <= limit);
+    public TermLabel[] EditLabels(IReadOnlyDictionary<string, string> edits, TermStatus status)
+    {
+        var result = Labels.ToList();
+        foreach (var (language, value) in edits)
+        {
+            int index = result.FindIndex(label => label.Language.Equals(language, StringComparison.OrdinalIgnoreCase));
+            string text = value.Trim();
+            if (text.Length == 0)
+                result.RemoveAll(label => label.Language.Equals(language, StringComparison.OrdinalIgnoreCase));
+            else if (index < 0)
+                result.Add(new TermLabel(language, text));
+            else
+                result[index] = result[index] with { PreferredLabel = text };
+        }
+        return [.. result.Select(label => label with { IsLocked = status == TermStatus.Locked })];
+    }
 }
 
 public sealed record TerminologyExportBundle(

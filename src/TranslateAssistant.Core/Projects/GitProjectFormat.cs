@@ -249,6 +249,8 @@ internal static class GitProjectFormat
         TermConcept? prior = baseBytes is not null ? Decode<TermConcept>(baseBytes) : null;
 
         if (!TryMergeStruct(prior?.Kind, local.Kind, remote.Kind, out TermKind kind) ||
+            !TryMergeScalar(prior?.PrimaryForm.Language, local.PrimaryForm.Language, remote.PrimaryForm.Language, out string language) ||
+            !TryMergeScalar(prior?.CustomKind, local.CustomKind, remote.CustomKind, out string? customKind) ||
             !TryMergeScalar(prior?.Definition, local.Definition, remote.Definition, out string? definition))
             return false;
 
@@ -276,7 +278,8 @@ internal static class GitProjectFormat
             if (!string.IsNullOrWhiteSpace(chosenText))
             {
                 bool isLocked = status == TermStatus.Locked || leftLabel?.IsLocked == true || rightLabel?.IsLocked == true;
-                mergedLabels.Add(new TermLabel(lang, chosenText, IsLocked: isLocked));
+                TermLabel chosen = (leftLabel?.PreferredLabel == chosenText ? leftLabel : rightLabel)!;
+                mergedLabels.Add(chosen with { IsLocked = isLocked });
             }
         }
 
@@ -308,9 +311,11 @@ internal static class GitProjectFormat
         TermConcept combined = local with
         {
             Kind = kind,
+            CustomKind = customKind,
             Status = status,
             PrimaryForm = local.PrimaryForm with
             {
+                Language = language,
                 Aliases = aliases.Length > 0 ? aliases : null,
                 Variants = variants.Length > 0 ? variants : null
             },

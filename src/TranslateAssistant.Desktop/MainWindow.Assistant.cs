@@ -90,7 +90,7 @@ public sealed partial class MainWindow
                 ? Ui.Text("请先完成 PaddleOCR 和 Surya 比对，再发起判断。") : !review && source.Length == 0 ? Ui.Text("请先选定待翻译的原文。") : null;
             AssistantContextLine[] context = ChosenAssistantContext(owner);
             IReadOnlyList<AssistantGlossaryTerm> glossary = owner.GetActiveAssistantGlossary(
-                entry.Page, settings.AssistantTargetLanguage, focusText: source, spoilerSafe: true);
+                settings.AssistantTargetLanguage, focusText: source);
             var start = AssistantConversation.Start(entry.Id, task, source, review ? comparison.PaddleText : "",
                 review ? comparison.SuryaText : "", review ? "" : settings.AssistantTargetLanguage,
                 review ? settings.AssistantReviewInstructions : settings.AssistantTranslationInstructions,

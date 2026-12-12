@@ -107,23 +107,19 @@
     <!-- MD3 Top App Bar -->
     <Border Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}"
             BorderThickness="0,0,0,1" Padding="18,12">
-      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
-        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" VerticalAlignment="Center">
           <Border Background="{DynamicResource MdTonalContainer}" Width="38" Height="38" CornerRadius="12">
             <PathIcon Data="{StaticResource GlossaryIcon}" Width="19" Height="19"
                       Foreground="{DynamicResource MdOnTonalContainer}" />
           </Border>
-          <StackPanel Spacing="1" VerticalAlignment="Center">
+          <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <TextBlock Text="{l:Tr '术语工作台'}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
-              <Border Classes="kpiPill">
-                <TextBlock Name="LanguagePairBadge" FontSize="11.5" FontWeight="SemiBold"
-                           Foreground="{DynamicResource ReaderAccent}" />
-              </Border>
             </StackPanel>
             <TextBlock Name="ProjectHeader" Classes="termMeta" TextTrimming="CharacterEllipsis" />
           </StackPanel>
-        </StackPanel>
+        </Grid>
 
         <!-- Live KPI Summary Pills -->
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -145,7 +141,6 @@
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <Button Classes="secondary" Content="{l:Tr '导入 JSON'}" Padding="12,6" FontSize="12" Click="ImportClicked" />
           <Button Classes="secondary" Content="{l:Tr '导出 JSON'}" Padding="12,6" FontSize="12" Click="ExportClicked" />
-          <Button Name="ScanButton" Classes="primary" Content="{l:Tr '扫描当前范围'}" Padding="16,7" FontSize="12" Click="ScanClicked" />
         </StackPanel>
       </Grid>
     </Border>
@@ -157,6 +152,25 @@
         <Grid RowDefinitions="*,Auto">
           <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Spacing="16">
+              <Border Classes="mdTonalCard" Padding="12,10">
+                <StackPanel Spacing="7">
+                  <StackPanel Name="ScanRangeControls" Spacing="7">
+                    <WrapPanel ItemSpacing="8">
+                      <TextBlock Text="{l:Tr '扫描页码'}" Classes="termSection" VerticalAlignment="Center" />
+                      <StackPanel Orientation="Horizontal" Spacing="3">
+                        <Button Classes="quiet" Content="{l:Tr '全书'}" Click="AllPagesClicked" Padding="6,3" FontSize="12" />
+                        <Button Classes="quiet" Content="{l:Tr '当前页'}" Click="CurrentPageClicked" Padding="6,3" FontSize="12" />
+                      </StackPanel>
+                    </WrapPanel>
+                    <TextBox Name="ScanPages" Classes="outlineInput" Padding="9,6" Watermark="1-5, 8, 12-16"
+                             AutomationProperties.Name="{l:Tr '扫描页码'}" KeyDown="ScanPagesKeyDown" />
+                    <TextBlock Text="{l:Tr '可用逗号分隔，如 1-5, 8, 12'}" Classes="termMeta" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Button Name="ScanButton" Classes="primary" Content="{l:Tr '扫描术语'}" Click="ScanClicked"
+                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                  <TextBlock Name="ScanMessage" Classes="termMeta" IsVisible="False" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
               <StackPanel Spacing="3">
                 <TextBlock Text="{l:Tr '审核状态'}" Classes="termSection" Margin="12,0,0,4" />
                 <Button Name="StatusAllButton" Classes="termNav active" Tag="all" Click="StatusFilterClicked">
@@ -192,19 +206,7 @@
             </StackPanel>
           </ScrollViewer>
 
-          <!-- Bottom Tonal Cards: Anti-Spoiler Scope + AI Integration Note -->
           <StackPanel Grid.Row="1" Spacing="8" Margin="0,10,0,0">
-            <Border Classes="mdTonalCard" Padding="12,10">
-              <StackPanel Spacing="5">
-                <TextBlock Text="{l:Tr '阅读范围保护'}" Classes="termSection" />
-                <TextBlock Name="SpoilerHeadline" Text="{l:Tr '防剧透模式 · 当前页及之前'}" FontSize="12" FontWeight="SemiBold"
-                           Foreground="{DynamicResource ReaderSuccess}" TextWrapping="Wrap" />
-                <TextBlock Name="SpoilerDescription" Text="{l:Tr '仅显示当前阅读页及之前的证据，避免后续章节剧透。'}"
-                           Classes="termMeta" TextWrapping="Wrap" />
-                <CheckBox Name="SpoilerSafeToggle" IsChecked="True" Content="{l:Tr '限制未来页内容'}" FontSize="12" MinHeight="28"
-                          IsCheckedChanged="SpoilerToggleChanged" />
-              </StackPanel>
-            </Border>
             <Border Classes="mdTonalCard" Padding="12,9">
               <TextBlock Text="{l:Tr '已确认与锁定的术语会自动注入「辅助翻译」「Pi Agent」与「语言分析」，保持全书译名一致。'}"
                          Classes="termMeta" TextWrapping="Wrap" LineHeight="16" />
@@ -220,15 +222,22 @@
         <Grid RowDefinitions="Auto,Auto,*">
           <!-- Inline Quick-Add Composer -->
           <Border Classes="mdTonalCard" Padding="10,9" Margin="0,0,0,12">
-            <Grid ColumnDefinitions="1.1*,1.1*,118,Auto" ColumnSpacing="8">
-              <TextBox Name="QuickSourceBox" Classes="outlineInput" Watermark="{l:Tr '快速新建：输入源词 / lemma…'}"
-                       MinHeight="34" Padding="10,6" MaxLength="120" KeyDown="QuickAddKeyDown" />
-              <TextBox Grid.Column="1" Name="QuickTranslationBox" Classes="outlineInput" Watermark="{l:Tr '项目译名（留空则标为待审）'}"
-                       MinHeight="34" Padding="10,6" MaxLength="120" KeyDown="QuickAddKeyDown" />
-              <ComboBox Grid.Column="2" Name="QuickKindPicker" HorizontalAlignment="Stretch" MinHeight="34"
-                        CornerRadius="12" FontSize="12" Padding="8,5" />
-              <Button Grid.Column="3" Name="QuickAddButton" Classes="tonal" Content="{l:Tr '＋ 添加'}" Padding="14,6"
-                      FontSize="12" Click="QuickAddClicked" VerticalAlignment="Center" />
+            <Grid Name="QuickGrid" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto"
+                  ColumnSpacing="7" SizeChanged="QuickGridResized">
+              <ComboBox Name="SourcePicker" FontSize="12" Padding="7,5" MinWidth="78" CornerRadius="10"
+                        ToolTip.Tip="{l:Tr '扫描和新建术语的源语言'}" SelectionChanged="SourceChanged" />
+              <TextBox Grid.Column="1" Name="QuickSourceBox" Classes="outlineInput" Watermark="{l:Tr '源词表形'}"
+                       MinHeight="34" Padding="9,6" MaxLength="120" KeyDown="QuickAddKeyDown" />
+              <ComboBox Grid.Row="1" Margin="0,7,0,0" Name="TargetPicker" FontSize="12" Padding="7,5" MinWidth="78" CornerRadius="10"
+                        ToolTip.Tip="{l:Tr '新建和列表显示的译名语言'}" SelectionChanged="TargetChanged" />
+              <TextBox Grid.Row="1" Grid.Column="1" Margin="0,7,0,0" Name="QuickTranslationBox" Classes="outlineInput"
+                       Watermark="{l:Tr '项目译名（留空则标为待审）'}" MinHeight="34" Padding="9,6" MaxLength="120" KeyDown="QuickAddKeyDown" />
+              <ComboBox Grid.Column="2" Name="QuickKindPicker" Width="112" MinHeight="34"
+                        CornerRadius="10" FontSize="12" Padding="8,5" SelectionChanged="KindChanged" />
+              <Button Grid.Row="1" Grid.Column="2" Margin="0,7,0,0" Name="QuickAddButton" Classes="tonal" Content="{l:Tr '＋ 添加'}"
+                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" FontSize="12" Click="QuickAddClicked" />
+              <TextBox Grid.Row="3" Grid.ColumnSpan="3" Margin="0,7,0,0" Name="QuickCustomKind" IsVisible="False" Classes="outlineInput"
+                       Watermark="{l:Tr '输入自定义类型名称'}" MaxLength="48" Padding="9,6" KeyDown="QuickAddKeyDown" />
             </Grid>
           </Border>
 
@@ -257,10 +266,10 @@
           <Border Grid.Row="2" Name="EmptyListHint" IsVisible="False" Classes="mdTonalCard"
                   HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420" Padding="24,20">
             <StackPanel Spacing="8" HorizontalAlignment="Center">
-              <TextBlock Name="EmptyListTitle" Text="{l:Tr '当前范围暂无术语'}" FontSize="15" FontWeight="SemiBold"
+              <TextBlock Name="EmptyListTitle" Text="{l:Tr '当前筛选下暂无术语'}" FontSize="15" FontWeight="SemiBold"
                          HorizontalAlignment="Center" />
               <TextBlock Name="EmptyListBody" Classes="termMeta" TextAlignment="Center" TextWrapping="Wrap" LineHeight="18"
-                         Text="{l:Tr '可在上方输入框快速添加术语，或点击右上角「扫描当前范围」自动发现高频与专名候选。'}" />
+                         Text="{l:Tr '输入源词添加术语，或在左侧指定页码后点「扫描术语」。'}" />
             </StackPanel>
           </Border>
         </Grid>
@@ -276,13 +285,13 @@
                   Background="{DynamicResource ReaderInset}">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
               <StackPanel Spacing="2">
-                <StackPanel Orientation="Horizontal" Spacing="6">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                   <TextBlock Name="DetailTitle" Text="{l:Tr '选择一个术语'}" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                  <Border Name="DirtyDot" IsVisible="False" Background="{DynamicResource AnalysisAmberFill}"
+                  <Border Grid.Column="1" Name="DirtyDot" IsVisible="False" Background="{DynamicResource AnalysisAmberFill}"
                           CornerRadius="999" Padding="7,2" VerticalAlignment="Center">
                     <TextBlock Text="{l:Tr '未保存'}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource AnalysisAmber}" />
                   </Border>
-                </StackPanel>
+                </Grid>
                 <TextBlock Name="DetailSubhead" Classes="termMeta" TextTrimming="CharacterEllipsis" />
               </StackPanel>
               <Border Grid.Column="1" Name="DetailStatusPill" Classes="termPill" IsVisible="False">
@@ -297,37 +306,42 @@
               <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
                 <StackPanel Spacing="4">
                   <TextBlock Text="{l:Tr '源词表形'}" Classes="termSection" />
-                  <TextBox Name="DetailSurface" Classes="outlineInput" Padding="10,7" TextChanged="DetailFieldChanged" />
+                  <TextBox Name="DetailSurface" Classes="outlineInput" Padding="10,7" TextChanging="DetailFieldChanged" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Spacing="4">
                   <TextBlock Text="{l:Tr '词元 / Lemma'}" Classes="termSection" />
-                  <TextBox Name="DetailLemma" Classes="outlineInput" Padding="10,7" TextChanged="DetailFieldChanged" />
+                  <TextBox Name="DetailLemma" Classes="outlineInput" Padding="10,7" TextChanging="DetailFieldChanged" />
                 </StackPanel>
               </Grid>
 
               <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
                 <StackPanel Spacing="4">
-                  <TextBlock Text="{l:Tr '项目偏好译名'}" Classes="termSection" />
-                  <TextBox Name="DetailTranslation" Classes="outlineInput" Watermark="{l:Tr '输入确认译名…'}"
-                           Padding="10,7" TextChanged="DetailFieldChanged" KeyDown="DetailTranslationKeyDown" />
+                  <TextBlock Text="{l:Tr '源语言'}" Classes="termSection" />
+                  <ComboBox Name="DetailSourcePicker" HorizontalAlignment="Stretch" CornerRadius="10" SelectionChanged="DetailSourceChanged" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Spacing="4">
                   <TextBlock Text="{l:Tr '概念分类'}" Classes="termSection" />
                   <ComboBox Name="DetailKindPicker" HorizontalAlignment="Stretch" MinHeight="34"
-                            CornerRadius="12" SelectionChanged="DetailFieldChanged" />
+                            CornerRadius="10" SelectionChanged="KindChanged" />
                 </StackPanel>
               </Grid>
+              <TextBox Name="DetailCustomKind" IsVisible="False" Classes="outlineInput" Watermark="{l:Tr '输入自定义类型名称'}"
+                       MaxLength="48" Padding="9,6" TextChanging="DetailFieldChanged" />
+              <StackPanel Spacing="6">
+                <TextBlock Text="{l:Tr '多语言译名'}" Classes="termSection" />
+                <StackPanel Name="TranslationRows" Spacing="6" />
+              </StackPanel>
 
               <StackPanel Spacing="4">
                 <TextBlock Text="{l:Tr '别名 / 变体（逗号或顿号分隔）'}" Classes="termSection" />
                 <TextBox Name="DetailAliases" Classes="outlineInput" Watermark="{l:Tr '例如：에린님, 艾琳大人'}"
-                         Padding="10,7" TextChanged="DetailFieldChanged" />
+                         Padding="10,7" TextChanging="DetailFieldChanged" />
               </StackPanel>
 
               <StackPanel Spacing="4">
                 <TextBlock Text="{l:Tr '定义与世界观备注（供 AI 辅助参考）'}" Classes="termSection" />
                 <TextBox Name="DetailDefinition" Classes="outlineInput" AcceptsReturn="True" TextWrapping="Wrap"
-                         MinHeight="62" MaxHeight="116" Padding="10,7" TextChanged="DetailFieldChanged" />
+                         MinHeight="62" MaxHeight="116" Padding="10,7" TextChanging="DetailFieldChanged" />
               </StackPanel>
 
               <Border Classes="mdTonalCard" Padding="11,8">
@@ -346,10 +360,9 @@
               </StackPanel>
 
               <Border Height="1" Background="{DynamicResource ReaderDivider}" Margin="0,4,0,0" />
-              <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="4">
-                <Button Classes="secondary" Content="{l:Tr '保存修改'}" FontSize="12" Padding="12,5" Click="SaveDetailClicked" />
-                <Button Grid.Column="2" Classes="quiet" Content="{l:Tr '合并概念…'}" FontSize="12" Padding="10,5" Click="MergeConceptClicked" />
-                <Button Grid.Column="3" Classes="quiet" Content="{l:Tr '删除'}" FontSize="12" Padding="10,5"
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                <Button Grid.Column="1" Classes="quiet" Content="{l:Tr '合并概念…'}" FontSize="12" Padding="10,5" Click="MergeConceptClicked" />
+                <Button Grid.Column="2" Classes="quiet" Content="{l:Tr '删除'}" FontSize="12" Padding="10,5"
                         Foreground="{DynamicResource ReaderError}" Click="DeleteTermClicked" />
               </Grid>
             </StackPanel>
@@ -359,6 +372,8 @@
           <Border Grid.Row="2" Name="DetailActions" Padding="14,12" Background="{DynamicResource ReaderInset}"
                   BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,1,0,0" IsVisible="False">
             <StackPanel Spacing="7">
+              <Button Classes="secondary" Content="{l:Tr '保存修改'}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                      Click="SaveDetailClicked" />
               <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
                 <Button Classes="primary" Content="{l:Tr '✓ 确认术语'}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                         Click="AcceptClicked" />
@@ -368,7 +383,7 @@
               <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
                 <Button Classes="secondary" Content="{l:Tr '稍后再审'}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                         Click="NeedsContextClicked" />
-                <Button Grid.Column="1" Classes="secondary" Content="{l:Tr '排除为普通词'}" Foreground="{DynamicResource ReaderError}"
+                <Button Grid.Column="1" Classes="secondary" Content="{l:Tr '排除为普通词'}" Padding="6,5" Foreground="{DynamicResource ReaderError}"
                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="RejectClicked" />
               </Grid>
             </StackPanel>

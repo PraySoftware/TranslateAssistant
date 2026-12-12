@@ -162,8 +162,7 @@ public sealed partial class PiAgentWindow : Window
         string accessText = AccessPicker.SelectedItem as string ?? Ui.Text("审核后修改");
         string scopeText = AccessPicker.SelectedIndex == (int)AgentAccess.Conversation
             ? Ui.Text("不读取工程") : ScopePicker.SelectedItem as string ?? Ui.Text("当前页");
-        bool spoilerSafe = ScopePicker.SelectedIndex == 0;
-        int glossaryCount = owner.GetActiveAssistantGlossary(owner.State.CurrentPage, conversation.TargetLanguage, spoilerSafe: spoilerSafe).Count;
+        int glossaryCount = owner.GetActiveAssistantGlossary(conversation.TargetLanguage).Count;
         bool useGlossary = GlossaryChip.IsChecked == true;
         GlossaryChip.Content = useGlossary
             ? (glossaryCount > 0 ? Ui.Format($"术语表 · {glossaryCount}") : Ui.Text("术语表 · 开"))
@@ -223,8 +222,7 @@ public sealed partial class PiAgentWindow : Window
                 return;
             turn.SetStatus(options.Access == AgentAccess.Conversation ? Ui.Text("等待回复…") : Ui.Format($"第 {snapshot.CurrentPage} 页 · 思考与调用工具…"), Muted);
             IReadOnlyList<AssistantGlossaryTerm> glossary = GlossaryChip.IsChecked == true
-                ? owner.GetActiveAssistantGlossary(Math.Max(0, snapshot.CurrentPage - 1), conversation.TargetLanguage,
-                    spoilerSafe: options.Scope == AgentScope.CurrentPage, maxCount: 120)
+                ? owner.GetActiveAssistantGlossary(conversation.TargetLanguage, maxCount: 120)
                 : [];
             var reply = await agent.AskAsync(snapshot, conversation, prompt, key, options, inputs, activity => Enqueue(job, activity), job.Token, glossary);
             DrainActivities();

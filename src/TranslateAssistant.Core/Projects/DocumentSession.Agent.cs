@@ -5,7 +5,8 @@ namespace TranslateAssistant.Core.Projects;
 
 public sealed partial class DocumentSession
 {
-    public AgentProjectSnapshot CreateAgentSnapshot(CancellationToken token = default, bool readProject = true, bool currentPageOnly = false)
+    public AgentProjectSnapshot CreateAgentSnapshot(CancellationToken token = default, bool readProject = true, bool currentPageOnly = false,
+        IReadOnlySet<int>? pageNumbers = null)
     {
         ProjectState snapshot;
         lock (gate)
@@ -18,7 +19,9 @@ public sealed partial class DocumentSession
         var edits = snapshot.SentenceEdits?.ToLookup(pair => pair.Value.Page);
         var sentences = new List<AgentSentence>();
         var outline = BuildOutline(snapshot);
-        var entries = currentPageOnly ? outline.GetPage(snapshot.CurrentPage) : outline.Entries;
+        IEnumerable<SentenceOutlineEntry> entries = currentPageOnly ? outline.GetPage(snapshot.CurrentPage)
+            : pageNumbers is null ? outline.Entries
+            : pageNumbers.Order().SelectMany(page => outline.GetPage(page - 1));
         foreach (SentenceOutlineEntry entry in entries)
         {
             token.ThrowIfCancellationRequested();

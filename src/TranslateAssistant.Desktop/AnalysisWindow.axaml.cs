@@ -274,8 +274,7 @@ public sealed partial class AnalysisWindow : Window
     {
         if (owner is null)
             return;
-        int zeroBasedPage = sentencePage > 0 ? sentencePage - 1 : owner.State.CurrentPage;
-        int count = owner.GetActiveAnalysisTermHints(zeroBasedPage, SelectedTargetLanguage.Code(), spoilerSafe: true).Count;
+        int count = owner.GetActiveAnalysisTermHints(SelectedTargetLanguage.Code(), SelectedLanguage.Code()).Count;
         GlossaryToggle.Content = useGlossary
             ? (count > 0 ? Ui.Format($"术语表 · {count}") : Ui.Text("术语表 · 开"))
             : Ui.Text("术语表 · 关");
@@ -289,7 +288,7 @@ public sealed partial class AnalysisWindow : Window
             IReadOnlyList<TermConcept> extracted = TerminologyScanner.ExtractFromAnalysis(
                 document, Math.Max(0, sentencePage - 1), sentenceId, SelectedTargetLanguage.Code());
             IReadOnlyList<TermConcept> existing = owner.GetTerms();
-            var existingKeys = existing.Select(t => t.PrimaryForm.Lemma ?? t.PrimaryForm.Surface)
+            var existingKeys = existing.Where(t => t.PrimaryForm.Language == document.Language.Code()).Select(t => t.PrimaryForm.Lemma ?? t.PrimaryForm.Surface)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
             TermConcept[] fresh = [.. extracted.Where(item => !existingKeys.Contains(item.PrimaryForm.Lemma ?? item.PrimaryForm.Surface))];
             if (fresh.Length > 0)
@@ -374,12 +373,11 @@ public sealed partial class AnalysisWindow : Window
         if (lastSourceText is not null && lastSourceText != source)
             lockedSenses.Clear();
         lastSourceText = source;
-        int zeroBasedPage = Math.Max(0, sentencePage - 1);
         IReadOnlyList<AnalysisTermHint> projectTerms = useGlossary
-            ? owner.GetActiveAnalysisTermHints(zeroBasedPage, SelectedTargetLanguage.Code(), spoilerSafe: true)
+            ? owner.GetActiveAnalysisTermHints(SelectedTargetLanguage.Code(), SelectedLanguage.Code())
             : [];
         IReadOnlyList<string> kiwiWords = useGlossary
-            ? owner.GetKiwiUserWords(zeroBasedPage, spoilerSafe: true)
+            ? owner.GetKiwiUserWords()
             : [];
         UpdateGlossaryChip();
         if (cjkNlp is CjkNlpSegmenter localSegmenter)
@@ -2114,10 +2112,10 @@ public sealed partial class AnalysisWindow : Window
     {
         if (document is null || selected.Upos is "PUNCT" or "SYM")
             return;
-        AddSection(Ui.Text("作品术语（防剧透范围）"));
-        int maxPage = Math.Max(0, sentencePage - 1);
-        TermConcept? matched = owner.FindTermMatch(selected.Lemma, maxPage)
-            ?? owner.FindTermMatch(selected.Surface, maxPage);
+        AddSection(Ui.Text("作品术语"));
+        int pageIndex = Math.Max(0, sentencePage - 1);
+        TermConcept? matched = owner.FindTermMatch(selected.Lemma, document.Language.Code())
+            ?? owner.FindTermMatch(selected.Surface, document.Language.Code());
         if (matched is not null)
         {
             var stack = new StackPanel { Spacing = 4 };
@@ -2130,8 +2128,8 @@ public sealed partial class AnalysisWindow : Window
                 TermStatus.NeedsContext => "colorOrange",
                 _ => "colorAmber"
             };
-            pills.Children.Add(TagLabel(TermDisplay.StatusLabel(matched.Status), statusColor));
-            pills.Children.Add(TagLabel(TermDisplay.KindLabel(matched.Kind), "colorBlue"));
+            pills.Children.Add(TagLabel(Ui.Text(TermDisplay.StatusLabel(matched.Status)), statusColor));
+            pills.Children.Add(TagLabel(matched.CustomKind ?? Ui.Text(matched.Category), "colorBlue"));
             stack.Children.Add(pills);
             string? preferred = matched.PreferredTranslation(SelectedTargetLanguage.Code());
             stack.Children.Add(new TextBlock
@@ -2164,7 +2162,7 @@ public sealed partial class AnalysisWindow : Window
         var actions = new StackPanel { Spacing = 4 };
         actions.Children.Add(new TextBlock
         {
-            Text = Ui.Text("当前可见范围内尚未收录此词。"),
+            Text = Ui.Text("项目术语表尚未收录此词。"),
             FontSize = 11.5,
             Classes = { "analysisMuted" }
         });
@@ -2182,7 +2180,7 @@ public sealed partial class AnalysisWindow : Window
                 Status: TermStatus.Candidate,
                 PrimaryForm: new TermForm(SelectedLanguage.Code(), selected.Surface, lemma, selected.Xpos, selected.Upos),
                 Labels: [],
-                Occurrences: [new TermOccurrence(maxPage, sentenceId, document.SourceText, document.TargetText)],
+                Occurrences: [new TermOccurrence(pageIndex, sentenceId, document.SourceText, document.TargetText)],
                 Evidence: [new TermEvidence("User", Ui.Text("从语言分析检查器加入待审核候选队列"))],
                 Reviews: [],
                 Rule: new GlossaryRule(),

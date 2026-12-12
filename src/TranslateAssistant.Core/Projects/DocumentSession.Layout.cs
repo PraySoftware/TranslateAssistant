@@ -26,6 +26,9 @@ public sealed partial class DocumentSession
     public IReadOnlyList<SentenceOutlineEntry> SplitSentenceAtPeriods(string id) =>
         SplitSentence(id, SentenceLayoutEdit.SplitAtPeriods);
 
+    public IReadOnlyList<SentenceOutlineEntry> SplitSentenceByRegex(string id, SentenceRegexSplit preview) =>
+        SplitSentence(id, (entry, text) => SentenceLayoutEdit.SplitByRegex(entry, text, preview));
+
     private IReadOnlyList<SentenceOutlineEntry> SplitSentence(string id, Func<SentenceOutlineEntry, string, SentenceLayoutEdit> split)
     {
         lock (gate)

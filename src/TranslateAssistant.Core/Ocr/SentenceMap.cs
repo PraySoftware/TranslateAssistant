@@ -101,21 +101,34 @@ public sealed class SentenceMap
         return [.. spans];
     }
 
-    internal static IEnumerable<(int Start, int End, bool Complete)> Segments(string text)
+    internal static IEnumerable<(int Start, int End, bool Complete)> Segments(string text, bool periodsOnly = false)
     {
+        const string closing = "\"')]}”’」』";
+        const string otherClosing = "）】〉》〗〕";
+        string trailing = "。！？?!．." + closing + (periodsOnly ? otherClosing : "");
         int start = 0;
         for (int position = 0; position < text.Length; position++)
         {
             char value = text[position];
-            if (!"。！？?!．.".Contains(value))
+            if (!(periodsOnly ? "。．." : "。！？?!．.").Contains(value))
                 continue;
             int end = position + 1;
-            if (value == '.' && end < text.Length && !char.IsWhiteSpace(text[end]) &&
-                !OcrLineLayout.IsCjk(text[end]) && !".?!\"')]}”’」』".Contains(text[end]))
+            if (periodsOnly && (value is '.' or '．') && end < text.Length && (text[end] is '.' or '．'))
+            {
+                while (end < text.Length && (text[end] is '.' or '．'))
+                    end++;
+                position = end - 1;
                 continue;
-            if (value == '.' && IsAbbreviation(text, start, position))
+            }
+
+            bool dotted = value == '.' || periodsOnly && value == '．';
+            if (dotted && end < text.Length && !char.IsWhiteSpace(text[end]) && !OcrLineLayout.IsCjk(text[end]) &&
+                !(".?!" + closing).Contains(text[end]) &&
+                !(periodsOnly && (otherClosing.Contains(text[end]) || text[end] is >= '\uac00' and <= '\ud7a3')))
                 continue;
-            while (end < text.Length && "。！？?!．.\"')]}”’」』".Contains(text[end]))
+            if (dotted && IsAbbreviation(text, start, position))
+                continue;
+            while (end < text.Length && trailing.Contains(text[end]))
                 end++;
             if (start < end)
                 yield return (start, end, true);

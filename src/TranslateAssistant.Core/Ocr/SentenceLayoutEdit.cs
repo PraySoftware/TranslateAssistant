@@ -12,11 +12,39 @@ public sealed record SentenceLayoutEdit(Guid Id, DateTimeOffset Created, IReadOn
     {
         if (character <= 0 || character >= text.Length || !StringInfo.ParseCombiningCharacters(text).Contains(character))
             throw new ArgumentException("请把光标放在两个字之间。");
-        Guid id = Guid.NewGuid();
         int firstEnd = text[..character].TrimEnd().Length;
         int secondStart = text.Length - text[character..].TrimStart().Length;
         if (firstEnd == 0 || secondStart == text.Length)
             throw new ArgumentException("拆分后的两段都需要有文字。");
+        return Split(entry, text, [(0, firstEnd), (secondStart, text.Length)]);
+    }
+
+    public static bool CanSplitAtPeriods(string text) => PeriodParts(text).Skip(1).Any();
+
+    internal static SentenceLayoutEdit SplitAtPeriods(SentenceOutlineEntry entry, string text)
+    {
+        (int Start, int End)[] parts = [.. PeriodParts(text)];
+        if (parts.Length < 2)
+            throw new InvalidOperationException("原文没有可用于拆分的句号。");
+        return Split(entry, text, parts);
+    }
+
+    private static IEnumerable<(int Start, int End)> PeriodParts(string text)
+    {
+        foreach (var (start, end, _) in SentenceMap.Segments(text, periodsOnly: true))
+        {
+            ReadOnlySpan<char> segment = text.AsSpan(start, end - start);
+            int left = end - segment.TrimStart().Length;
+            int right = start + segment.TrimEnd().Length;
+            if (left < right)
+                yield return (left, right);
+        }
+    }
+
+    private static SentenceLayoutEdit Split(SentenceOutlineEntry entry, string text, (int Start, int End)[] parts)
+    {
+        Guid id = Guid.NewGuid();
+        Guid[] selections = Selections([entry]);
         var textRegions = entry.TextRegions;
         if (text != entry.Text)
         {
@@ -25,7 +53,7 @@ public sealed record SentenceLayoutEdit(Guid Id, DateTimeOffset Created, IReadOn
                 .Where(span => span.Start < span.End)];
         }
         return new(id, DateTimeOffset.UtcNow, [new(entry.Id, entry.Locations)],
-            [Part(0, firstEnd, 0), Part(secondStart, text.Length, 1)]);
+            [.. parts.Select((part, index) => Part(part.Start, part.End, index))]);
 
         SentenceOutlineEntry Part(int start, int end, int index)
         {
@@ -39,7 +67,7 @@ public sealed record SentenceLayoutEdit(Guid Id, DateTimeOffset Created, IReadOn
             })];
             if (regions.Length == 0)
                 throw new InvalidOperationException("这个位置缺少 OCR 字符坐标，无法拆分。");
-            return NewEntry(id, index, text[start..end], regions, Selections([entry]));
+            return NewEntry(id, index, text[start..end], regions, selections);
         }
     }
 
@@ -103,7 +131,7 @@ public sealed record SentenceLayoutEdit(Guid Id, DateTimeOffset Created, IReadOn
                     inputs.Add(exact);
                 else if (!input.Id.StartsWith("layout:", StringComparison.Ordinal))
                     // An explicit box is a new entry unless the layout names that exact selection.
-                    inputs.UnionWith(entries.Where(entry => entry.SelectionId is null && !entry.HasCustomLayout && CoveredBy(entry, input)));
+                    inputs.UnionWith(entries.Where(entry => entry.SelectionId is null && !entry.HasCustomLayout && CoveredBy(entry.ComparisonSource ?? entry, input)));
             }
             int index = entries.FindIndex(inputs.Contains);
             entries.RemoveAll(inputs.Contains);

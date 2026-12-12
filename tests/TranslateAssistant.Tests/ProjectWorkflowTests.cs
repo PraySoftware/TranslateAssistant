@@ -58,6 +58,54 @@ public sealed class ProjectWorkflowTests
     }
 
     [Fact]
+    public async Task PeriodSplitUsesConfirmedTextAndSavesEveryPartAsOneUndoableLayout()
+    {
+        using var files = new TestFiles();
+        using var session = await Open(files.WritePdf());
+        session.TryApplyOcr(0, [Line("아이는 잤다.작은 상자는 닫혔다.새 이름이 정해졌다.", .20)], false, default);
+        var source = Assert.Single(session.CreateSentenceOutline().Entries);
+        Assert.Throws<InvalidOperationException>(() => session.SplitSentenceAtPeriods(source.Id));
+
+        const string corrected = "아이들은 잤다.작은 상자는 닫혔다.새 이름이 정해졌다.";
+        session.ConfirmSentenceOriginal(source, corrected);
+        session.ConfirmSentenceTranslation(source, "整句译文");
+        session.SetSentenceTags(source, ["待复查"]);
+        var parts = session.SplitSentenceAtPeriods(source.Id);
+        Assert.Equal(["아이들은 잤다.", "작은 상자는 닫혔다.", "새 이름이 정해졌다."], parts.Select(entry => entry.Text));
+        Assert.All(parts, part =>
+        {
+            Assert.True(session.GetSentenceEdit(part)?.OriginalConfirmed);
+            Assert.Contains("待复查", session.GetSentenceEdit(part)!.Tags!);
+        });
+
+        string archive = files.PathFor("period-split.taproj");
+        await session.SaveAsync(archive);
+        using var reopened = await DocumentSession.OpenProjectAsync(archive);
+        Assert.Equal(parts.Select(part => part.Id), reopened.CreateSentenceOutline().Entries.Select(entry => entry.Id));
+        Assert.All(parts, part => Assert.True(reopened.GetSentenceEdit(part)?.OriginalConfirmed));
+        Assert.True(reopened.UndoSentenceLayout());
+        Assert.Equal("整句译文", reopened.GetSentenceEdit(source)?.Translation);
+        Assert.Equal(ProjectUndoKind.Layout, session.UndoLastChange());
+        Assert.Equal(source.Id, Assert.Single(session.CreateSentenceOutline().Entries).Id);
+    }
+
+    [Theory]
+    [InlineData("价格是 3.14 元。下一句。", "价格是 3.14 元。", "下一句。")]
+    [InlineData("「一つ目です。」次はいかがですか？", "「一つ目です。」", "次はいかがですか？")]
+    [InlineData("Dr. Kim waited... then left. End.", "Dr. Kim waited... then left.", "End.")]
+    [InlineData("첫 문장이다．다음 문장이다.", "첫 문장이다．", "다음 문장이다.")]
+    public void PeriodSplitKeepsQuotedTerminatorsDecimalsAndAbbreviations(string text, string first, string second)
+    {
+        var region = PageQuad.FromRect(new(.1, .2, .8, .04));
+        var entry = new SentenceOutlineEntry("source", 0, text, [new(0, [region])])
+        {
+            TextRegions = [new(0, 0, text.Length, region)]
+        };
+        Assert.Equal([first, second], SentenceLayoutEdit.SplitAtPeriods(entry, text).Outputs.Select(part => part.Text));
+        Assert.False(SentenceLayoutEdit.CanSplitAtPeriods("有问号？这里没有用来断句的句号。"));
+    }
+
+    [Fact]
     public async Task GitRoundTripMergesIndependentFieldsAndDoesNotUploadThePdf()
     {
         using var files = new TestFiles();

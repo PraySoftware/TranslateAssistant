@@ -7,7 +7,11 @@ public sealed partial class DocumentSession
 {
     private static SentenceOutline BuildOutline(ProjectState state)
     {
-        SentenceOutline outline = SentenceOutline.Create(state.Ocr);
+        var reviews = state.SentenceEdits is { Count: > 0 } edits && state.Ocr.Values.Any(page => page.OutlineSelections is not null)
+            ? edits.ToLookup(pair => pair.Value.Page) : null;
+        SentenceOutline outline = SentenceOutline.Create(state.Ocr, reviews is null ? null : entry =>
+            FindSentenceEdits(entry, reviews).Any(match => match.ExactSentence &&
+                (HasReview(match.Edit) || match.Edit.OriginalText is not null || match.Edit.Translation is not null)));
         return state.SentenceLayouts is { Count: > 0 } layouts ? SentenceLayoutEdit.Apply(outline, layouts.Values) : outline;
     }
 
@@ -16,7 +20,13 @@ public sealed partial class DocumentSession
 
     public bool HasLayoutEdits => State.SentenceLayouts is { Count: > 0 };
 
-    public IReadOnlyList<SentenceOutlineEntry> SplitSentence(string id, int character)
+    public IReadOnlyList<SentenceOutlineEntry> SplitSentence(string id, int character) =>
+        SplitSentence(id, (entry, text) => SentenceLayoutEdit.Split(entry, text, character));
+
+    public IReadOnlyList<SentenceOutlineEntry> SplitSentenceAtPeriods(string id) =>
+        SplitSentence(id, SentenceLayoutEdit.SplitAtPeriods);
+
+    private IReadOnlyList<SentenceOutlineEntry> SplitSentence(string id, Func<SentenceOutlineEntry, string, SentenceLayoutEdit> split)
     {
         lock (gate)
         {
@@ -24,7 +34,7 @@ public sealed partial class DocumentSession
                 throw new InvalidOperationException("该 OCR 条目已发生变化，请重新选择。");
             if (GetSentenceEdit(entry) is not { OriginalConfirmed: true } confirmed)
                 throw new InvalidOperationException("请先确认原文，再拆分句子。");
-            SentenceLayoutEdit layout = SentenceLayoutEdit.Split(entry, confirmed.OriginalText ?? entry.Text, character);
+            SentenceLayoutEdit layout = split(entry, confirmed.OriginalText ?? entry.Text);
             GroupUndo(ProjectUndoKind.Layout, () =>
             {
                 ApplyLayout(layout);

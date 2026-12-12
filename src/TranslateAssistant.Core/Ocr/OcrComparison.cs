@@ -45,8 +45,15 @@ public sealed record OcrComparison(OcrAgreement Agreement, string PaddleText, st
             {
                 bool pending = page.PendingComparisonRegions?.Any(area => regions.Any(region => IntersectsText(area, region))) == true;
                 covered &= !pending && page.ComparedSelections?.Contains(selectionId) == true;
-                ReadFragments(Remaining(primary.Where(line => line.SelectionId == selectionId && line.Engine == OcrEngine.Paddle)), location.Page, paddle, paddleLines, join: false);
-                ReadFragments(Remaining((page.Surya ?? []).Where(line => line.SelectionId == selectionId)), location.Page, surya, suryaLines, join: false);
+                PageRect[]? boxes = page.SelectionAreas?.GetValueOrDefault(selectionId);
+                IEnumerable<OcrLine> BoxLines(IEnumerable<OcrLine> source)
+                {
+                    var tagged = source.Where(line => line.SelectionId == selectionId);
+                    return Remaining(boxes is null ? tagged : OcrSelectionScope.Constrain(tagged, boxes));
+                }
+
+                ReadFragments(BoxLines(primary.Where(line => line.Engine == OcrEngine.Paddle)), location.Page, paddle, paddleLines, join: false);
+                ReadFragments(BoxLines(page.Surya ?? []), location.Page, surya, suryaLines, join: false);
                 showUncomparedSurya |= surya.Length > 0;
                 continue;
             }
@@ -104,15 +111,13 @@ public sealed record OcrComparison(OcrAgreement Agreement, string PaddleText, st
         }
 
         if (entry.SelectionId is { } box)
-            foreach ((int page, OcrHighlight[] marks) in differences.Regions)
+            foreach ((int page, OcrHighlight[] marks) in differences.Regions.ToArray())
                 if (pages[page].SelectionAreas?.GetValueOrDefault(box) is { } areas)
-                    for (int index = 0; index < marks.Length; index++)
+                    differences.Regions[page] = [.. marks.Select(mark => mark with
                     {
-                        PageRect bounds = marks[index].Region.Bounds;
-                        PageRect? boundary = areas.Where(area => OcrSelectionScope.Contains(area, bounds))
-                            .OrderBy(area => area.Area).Select(area => (PageRect?)area).FirstOrDefault();
-                        marks[index] = marks[index] with { SelectionBoundary = boundary };
-                    }
+                        SelectionBoundary = areas.Where(area => OcrSelectionScope.Contains(area, mark.Region.Bounds))
+                            .OrderBy(area => area.Area).Select(area => (PageRect?)area).FirstOrDefault()
+                    }).Where(mark => mark.SelectionBoundary.HasValue)];
 
         return comparison with
         {

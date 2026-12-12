@@ -112,6 +112,130 @@ public sealed class BoxedOcrTests
             region => Assert.Contains(boxes, box => OcrSelectionScope.Contains(box, region.Bounds)));
     }
 
+    [Theory]
+    [InlineData(true, OcrEngine.Paddle)]
+    [InlineData(true, OcrEngine.Surya)]
+    [InlineData(false, OcrEngine.Paddle)]
+    [InlineData(false, OcrEngine.Surya)]
+    public async Task APartialBoxDoesNotRestoreADeletedSentenceOrModifyAConfirmedOne(bool deleted, OcrEngine firstEngine)
+    {
+        using var files = new TestFiles();
+        using var input = File.OpenRead(files.WritePdf());
+        using var document = await DocumentSession.ImportAsync(input, "boxed-reviewed.pdf");
+        OcrLine original = Line("Keep the first part and correct this ending.", .10, .30, .72);
+        document.TryApplyOcr(0, [original], false, default);
+        document.TryApplySurya(0, [original with { Text = "Keep the first part and correct that ending." }], null, default);
+        var before = Assert.Single(document.CreateSentenceOutline().Entries);
+        if (deleted)
+            document.SetSentenceDeleted(before, deleted: true);
+        else
+        {
+            document.ConfirmSentenceOriginal(before, "A previously reviewed source sentence.");
+            document.ConfirmSentenceTranslation(before, "已确认的整句译文");
+        }
+
+        Guid selection = Guid.NewGuid();
+        var crop = Line("correct this ending.", .48, .30, .34);
+        PageRect[] boxes = [crop.Region.Bounds];
+        var otherEngine = firstEngine == OcrEngine.Paddle ? OcrEngine.Surya : OcrEngine.Paddle;
+        Assert.True(document.TryApplyRegionOcr(0, selection, [crop], firstEngine, boxes, default, comparisonPending: true));
+        CheckOutline();
+        Assert.True(document.TryApplyRegionOcr(0, selection, [crop], otherEngine, boxes, default, comparisonPending: false));
+        CheckOutline();
+
+        string archive = files.PathFor("boxed-reviewed.taproj");
+        await document.SaveAsync(archive);
+        using var reopened = await DocumentSession.OpenProjectAsync(archive);
+        Assert.Equal(deleted ? [selection] : new Guid?[] { null, selection },
+            reopened.CreateSentenceOutline().GetPage(0).Select(entry => entry.SelectionId));
+
+        void CheckOutline()
+        {
+            var after = document.CreateSentenceOutline();
+            var boxed = Assert.Single(after.Entries, entry => entry.SelectionId == selection);
+            Assert.Equal(boxes[0], Assert.Single(boxed.Locations[0].Regions).Bounds);
+            Assert.Same(boxed, after.Find(0, new PagePoint(.61, .312)));
+            if (deleted)
+            {
+                Assert.Single(after.Entries);
+                Assert.Null(after.Find(0, new PagePoint(.20, .312)));
+                return;
+            }
+            var remaining = Assert.Single(after.Entries, entry => entry.Id == before.Id);
+            Assert.Equal(before.Text, remaining.Text);
+            Assert.Equal(before.Locations[0].Regions, remaining.Locations[0].Regions);
+            Assert.True(document.GetSentenceEdit(remaining)?.OriginalConfirmed);
+            Assert.Equal("已确认的整句译文", document.GetSentenceEdit(remaining)?.Translation);
+        }
+    }
+
+    [Fact]
+    public void BoxedRemainderCannotResurfaceAnInputConsumedByAnOlderLayout()
+    {
+        var original = Line("This source was already manually split.", .10, .30, .72);
+        var pages = new Dictionary<int, PageOcr> { [0] = new([original], []) };
+        var input = Assert.Single(SentenceOutline.Create(pages).Entries);
+        var layout = SentenceLayoutEdit.Split(input, input.Text, 15) with
+        {
+            Inputs = [new("old-id", [new(0, [PageQuad.FromRect(new(.10, .30, .69, .024))])])]
+        };
+        Assert.DoesNotContain(SentenceLayoutEdit.Apply(SentenceOutline.Create(pages), [layout]).Entries, x => x.Id == input.Id);
+        Guid selected = Guid.NewGuid();
+        var crop = Line("This source was already manually", .10, .30, .65) with { SelectionId = selected };
+        pages[0] = pages[0].WithRegionOcr([crop], OcrEngine.Paddle, [crop.Region.Bounds], null, selected);
+
+        var outline = SentenceLayoutEdit.Apply(SentenceOutline.Create(pages), [layout]);
+
+        Assert.DoesNotContain(outline.Entries, x => x.Id == input.Id);
+        Assert.Single(outline.Entries, x => x.SelectionId == selected);
+        Assert.Equal(3, outline.Entries.Count);
+    }
+
+    [Fact]
+    public void ReloadedBoxedResultsCannotDrawOrReadOutsideTheirRecordedSelection()
+    {
+        Guid selected = Guid.NewGuid();
+        var inside = Line("Inside.", .10, .30, .18) with { SelectionId = selected };
+        var outside = Line("Outside.", .40, .30, .23) with { SelectionId = selected, Engine = OcrEngine.Surya };
+        PageRect box = inside.Region.Bounds;
+        var pages = new Dictionary<int, PageOcr>
+        {
+            [0] = new([], [inside], [outside])
+            {
+                SelectionAreas = new() { [selected] = [box] },
+                ComparedSelections = [selected]
+            }
+        };
+
+        SentenceOutlineEntry entry = Assert.Single(SentenceOutline.Create(pages).Entries);
+        Assert.Equal(inside.Text, entry.Text);
+        var comparison = OcrComparison.Compare(entry, pages);
+        Assert.Empty(comparison.SuryaText);
+        Assert.NotEmpty(comparison.DifferenceRegions(0));
+        Assert.All(comparison.DifferenceRegions(0), quad => Assert.True(OcrSelectionScope.Contains(box, quad.Bounds)));
+    }
+
+    [Fact]
+    public async Task TheNewestBoxWinsHitTestingOverAnOverlappingReviewedBox()
+    {
+        using var files = new TestFiles();
+        using var input = File.OpenRead(files.WritePdf());
+        using var document = await DocumentSession.ImportAsync(input, "boxed-overlap.pdf");
+        var previous = Line("A longer confirmed sentence.", .10, .30, .62);
+        Guid oldId = Guid.NewGuid();
+        document.TryApplyRegionOcr(0, oldId, [previous], OcrEngine.Paddle, [previous.Region.Bounds], default);
+        var old = Assert.Single(document.CreateSentenceOutline().Entries);
+        document.ConfirmSentenceOriginal(old, old.Text);
+
+        var crop = Line("confirmed", .34, .30, .18);
+        Guid latest = Guid.NewGuid();
+        document.TryApplyRegionOcr(0, latest, [crop], OcrEngine.Paddle, [crop.Region.Bounds], default);
+
+        var outline = document.CreateSentenceOutline();
+        Assert.Equal(latest, outline.Find(0, new PagePoint(.42, .312))?.SelectionId);
+        Assert.Equal(oldId, outline.Find(0, new PagePoint(.25, .312))?.SelectionId);
+    }
+
     [Fact]
     public async Task UndoRemovesNewOcrWhenThePageHadNoResults()
     {

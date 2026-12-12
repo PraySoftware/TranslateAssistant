@@ -11,6 +11,7 @@ public sealed record SentenceOutlineEntry(string Id, int Page, string Text, IRea
     public Guid? SelectionId { get; init; }
     public IReadOnlyList<SentenceTextRegion> TextRegions { get; init; } = [];
     public IReadOnlyList<Guid> LayoutSelections { get; init; } = [];
+    internal int SelectionOrder { get; init; } = -1;
     internal SentenceOutlineEntry? ComparisonSource { get; init; }
     internal IReadOnlyDictionary<int, PageRect[]>? ReplacedAreas { get; init; }
     public bool HasCustomLayout => Id.StartsWith("layout:", StringComparison.Ordinal);
@@ -27,12 +28,15 @@ public sealed class SentenceOutline
         entriesByPage = entries.GroupBy(entry => entry.Page).ToDictionary(group => group.Key, group => group.ToArray());
         locationsByPage = entries.SelectMany(entry => entry.Locations.Select(location => (Entry: entry, Location: location)))
             .GroupBy(hit => hit.Location.Page).ToDictionary(group => group.Key,
-                group => group.OrderByDescending(hit => hit.Entry.SelectionId.HasValue).ToArray());
+                group => group.OrderByDescending(hit => hit.Entry.SelectionId.HasValue)
+                    .ThenByDescending(hit => hit.Entry.SelectionOrder).ToArray());
     }
 
     public IReadOnlyList<SentenceOutlineEntry> Entries { get; }
 
-    public static SentenceOutline Create(IReadOnlyDictionary<int, PageOcr> pages)
+    public static SentenceOutline Create(IReadOnlyDictionary<int, PageOcr> pages) => Create(pages, preserveReviewed: null);
+
+    internal static SentenceOutline Create(IReadOnlyDictionary<int, PageOcr> pages, Func<SentenceOutlineEntry, bool>? preserveReviewed)
     {
         var rowsByPage = pages.ToDictionary(pair => pair.Key, pair => OcrLineLayout.JoinRowFragments(
             pair.Value.VisibleLines(includeBoxed: false).Where(line => !string.IsNullOrWhiteSpace(line.Text))).ToArray());
@@ -65,7 +69,15 @@ public sealed class SentenceOutline
             var areas = entry.SelectionId is { } id && replacementAreas.ContainsKey(entry.Page)
                 ? new Dictionary<int, PageRect[]> { [entry.Page] = pages[entry.Page].ReadOutlineSelections(id) }
                 : entry.SelectionId is null ? replacementAreas : null;
+            if (entry.SelectionId is { } selection && pages[entry.Page].OutlineSelections is { } order)
+                entry = entry with { SelectionOrder = Array.IndexOf(order, selection) };
             SentenceOutlineEntry? retained = areas is { Count: > 0 } ? KeepUnselectedText(entry, areas) : entry;
+            // Edits still describe the entire source sentence. A crop of one part must not turn
+            // a deletion, confirmation or translation into an apparently new, unreviewed remainder.
+            if (areas is not null && !ReferenceEquals(retained, entry) && preserveReviewed?.Invoke(entry) == true &&
+                !entry.Locations.All(location => location.Regions.All(region => areas.GetValueOrDefault(location.Page, [])
+                    .Any(box => OcrSelectionScope.Contains(box, region.Bounds)))))
+                retained = entry;
             if (retained is not null)
                 entries.Add(retained);
         }
@@ -204,10 +216,14 @@ public sealed class SentenceOutline
             .Where(line => line.SelectionId.HasValue && !string.IsNullOrWhiteSpace(line.Text));
         foreach (var group in primary.GroupBy(line => line.SelectionId!.Value))
         {
-            OcrEngine preferred = group.Any(line => line.Engine == OcrEngine.Paddle) ? OcrEngine.Paddle : OcrEngine.Surya;
-            OcrLine[] primaryGroup = [.. group.Where(line => line.Engine == preferred)];
+            OcrLine[] scoped = pageOcr.SelectionAreas?.GetValueOrDefault(group.Key) is { } boxes
+                ? OcrSelectionScope.Constrain(group, boxes) : [.. group];
+            if (scoped.Length == 0)
+                continue;
+            OcrEngine preferred = scoped.Any(line => line.Engine == OcrEngine.Paddle) ? OcrEngine.Paddle : OcrEngine.Surya;
+            OcrLine[] primaryGroup = [.. scoped.Where(line => line.Engine == preferred)];
             OcrLine[] lines = preferred == OcrEngine.Paddle
-                ? [.. primaryGroup, .. group.Where(line => line.Engine == OcrEngine.Surya)
+                ? [.. primaryGroup, .. scoped.Where(line => line.Engine == OcrEngine.Surya)
                     .SelectMany(line => OcrComparison.UnmatchedFragments(line, primaryGroup.Select(item => item.Region.Bounds).ToArray()))]
                 : primaryGroup;
             // Preserve each box's geometry, including the gaps between boxes in the same row.

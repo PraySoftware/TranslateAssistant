@@ -9,7 +9,7 @@ using TranslateAssistant.Core.Settings;
 
 namespace TranslateAssistant.Desktop;
 
-public sealed record SettingsResult(AppSettings Defaults, int? ProjectDpi, string DeepSeekKey);
+public sealed record SettingsResult(AppSettings Defaults, int? ProjectDpi, AiProvider[] Providers);
 
 public sealed partial class SettingsWindow : Window
 {
@@ -38,7 +38,7 @@ public sealed partial class SettingsWindow : Window
 
     public SettingsWindow() : this(new AppSettings(), null) { }
 
-    public SettingsWindow(AppSettings current, int? projectDpi, string? activeDevices = null, string? deepSeekKey = null,
+    public SettingsWindow(AppSettings current, int? projectDpi, string? activeDevices = null, AiProvider[]? configured = null,
         string? credentialError = null)
     {
         InitializeComponent();
@@ -60,8 +60,10 @@ public sealed partial class SettingsWindow : Window
         Accelerate.IsEnabled = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
         ProjectRow.IsVisible = ProjectDpi.IsEnabled = hasProject;
         ProjectDpi.SelectedIndex = projectDpi == 600 ? 1 : 0;
-        DeepSeekKey.Text = deepSeekKey;
-        CredentialStatus.Text = credentialError ?? Ui.Text("密钥保存在此设备的用户凭据中。");
+        providers.AddRange(configured ?? [AiProvider.DeepSeek("")]);
+        RenderProviders();
+        CredentialStatus.Text = credentialError;
+        CredentialStatus.IsVisible = credentialError != null;
         SetupWordSettings();
         ShowDefaults(current);
         InitializeNavigation();
@@ -190,7 +192,7 @@ public sealed partial class SettingsWindow : Window
             UseGlossaryInTranslation = UseGlossaryInTranslation.IsChecked == true,
             UseGlossaryInAnalysis = UseGlossaryInAnalysis.IsChecked == true
         };
-        Close(new SettingsResult(defaults, hasProject ? ReadDpi(ProjectDpi) : null, DeepSeekKey.Text?.Trim() ?? string.Empty));
+        Close(new SettingsResult(defaults, hasProject ? ReadDpi(ProjectDpi) : null, [.. providers]));
     }
 
     protected override void OnKeyDown(KeyEventArgs e)

@@ -16,7 +16,7 @@ public sealed partial class AssistantWindow : Window
     private readonly DocumentSession owner = null!;
     private readonly AssistantConversation startingPoint = null!;
     private readonly string? unavailable;
-    private readonly string apiKey = "";
+    private readonly Func<AiProvider[]> providers = () => [];
     private readonly AssistantThinkingEffort thinkingEffort;
     private readonly Func<AssistantConversation, CancellationToken, Task<AssistantImage[]>> capture = null!;
     private readonly bool canApply;
@@ -30,13 +30,13 @@ public sealed partial class AssistantWindow : Window
 
     public AssistantWindow() => InitializeComponent();
 
-    public AssistantWindow(DocumentSession owner, AssistantConversation startingPoint, string apiKey, string? unavailable,
+    public AssistantWindow(DocumentSession owner, AssistantConversation startingPoint, Func<AiProvider[]> providers, string? unavailable,
         Func<AssistantConversation, CancellationToken, Task<AssistantImage[]>> capture, AssistantThinkingEffort thinkingEffort,
         bool canApply = true) : this()
     {
         this.owner = owner;
         this.startingPoint = startingPoint;
-        this.apiKey = apiKey;
+        this.providers = providers;
         this.unavailable = unavailable;
         this.capture = capture;
         this.thinkingEffort = thinkingEffort;
@@ -54,6 +54,7 @@ public sealed partial class AssistantWindow : Window
             new("Esc", Ui.Text("关闭"))
         ]);
         ShowConversation();
+        Activated += (_, _) => { if (!closed && request == null) SetControls(); };
     }
 
     internal async Task<string?> ShowFromActionAsync(Window parent)
@@ -109,7 +110,7 @@ public sealed partial class AssistantWindow : Window
     private void ShowConversation()
     {
         bool review = current.Task == AssistantTask.OcrReview;
-        SourceLabel.Text = review ? Ui.Text("OCR 比对") : current.Task == AssistantTask.Chat ? "DeepSeek" : Ui.Format($"原文 · 译为{current.TargetLanguage}");
+        SourceLabel.Text = review ? Ui.Text("OCR 比对") : current.Task == AssistantTask.Chat ? Ui.Text("AI 对话") : Ui.Format($"原文 · 译为{current.TargetLanguage}");
         SourceText.Text = review ? $"PaddleOCR：{DisplayReading(current.Paddle)}\nSurya：{DisplayReading(current.Surya)}" :
             current.Source;
         RefreshGlossaryControls();
@@ -126,6 +127,8 @@ public sealed partial class AssistantWindow : Window
                 Child = new SelectableTextBlock { Text = turn.Question, TextWrapping = TextWrapping.Wrap }
             });
             var response = new StackPanel { Spacing = 8 };
+            if (turn.ProviderLabel is { } label)
+                response.Children.Add(new TextBlock { Text = label, Foreground = App.Brush("ReaderMuted"), FontSize = 12, TextWrapping = TextWrapping.Wrap });
             response.Children.Add(new SelectableTextBlock { Text = turn.Reply.Answer, TextWrapping = TextWrapping.Wrap });
             foreach (AssistantOption option in turn.Reply.Options)
                 response.Children.Add(MakeOption(option, review ? Ui.Text("填入原文") : Ui.Text("填入译文")));
@@ -133,7 +136,7 @@ public sealed partial class AssistantWindow : Window
         }
         Status.Text = GetAvailability() ?? (current.Turns.Count == 0
             ? current.Task == AssistantTask.Chat ? Ui.Text("AI 对话仅保留在当前会话中，不随工程文件保存。") :
-                review ? Ui.Text("发送时会将对应的选区图片及两份 OCR 结果发给 DeepSeek。") : Ui.Text("发送时会将选定的原文发给 DeepSeek。")
+                review ? Ui.Text("发送时会将对应的选区图片及两份 OCR 结果发给 AI 服务。") : Ui.Text("发送时会将选定的原文发给 AI 服务。")
             : Ui.Text("AI 对话仅保留在当前会话中，不随工程文件保存。"));
         SetControls();
         Dispatcher.UIThread.Post(() => ChatScroll.ScrollToEnd(), DispatcherPriority.Loaded);
@@ -165,8 +168,8 @@ public sealed partial class AssistantWindow : Window
         };
     }
 
-    private string? GetAvailability() => string.IsNullOrWhiteSpace(apiKey)
-        ? Ui.Text("请在设置 → DeepSeek 辅助中填写 API 密钥。") : current.Turns.Count == 0 ? unavailable : null;
+    private string? GetAvailability() => providers().Length == 0
+        ? Ui.Text("请先在设置中配置 AI 服务。") : current.Turns.Count == 0 ? unavailable : null;
 
     private void RefreshGlossaryControls()
     {
@@ -244,21 +247,22 @@ public sealed partial class AssistantWindow : Window
             AssistantTask.OcrReview => "辅助判断",
             AssistantTask.Translation => "辅助翻译",
             _ => "AI 对话"
-        }, $"工程 {owner.DiagnosticId} · 第 {sent.Turns.Count + 1} 轮 · {DeepSeekClient.Model} · {thinkingEffort}");
+        }, $"工程 {owner.DiagnosticId} · 第 {sent.Turns.Count + 1} 轮 · {thinkingEffort}");
         using var job = CancellationTokenSource.CreateLinkedTokenSource(owner.Lifetime);
         request = job;
         initialAttempted = true;
         SetControls();
-        Status.Text = sent.Task == AssistantTask.Chat || sent.Turns.Count > 0 ? Ui.Text("正在等待 DeepSeek 回复…") :
-            sent.Task == AssistantTask.OcrReview ? Ui.Text("DeepSeek 正在核对选区和 OCR 结果…") : Ui.Text("DeepSeek 正在生成译文候选…");
+        Status.Text = sent.Task == AssistantTask.Chat || sent.Turns.Count > 0 ? Ui.Text("正在等待回复…") :
+            sent.Task == AssistantTask.OcrReview ? Ui.Text("正在核对选区和 OCR 结果…") : Ui.Text("正在生成译文候选…");
         try
         {
             AssistantImage[] images = sent.Task == AssistantTask.OcrReview ? await capture(sent, job.Token) : [];
-            AssistantReply reply = await client.ReplyAsync(apiKey, sent, question, images, thinkingEffort, job.Token);
-            if (closed || owner.TryAppendAssistantTurn(sent, new AssistantTurn(question, reply), job.Token) is not { } saved)
+            var result = await client.ReplyAsync(providers(), sent, question, images, thinkingEffort, job.Token, MainWindow.ReportProviderFailure);
+            var reply = result.Value;
+            if (closed || owner.TryAppendAssistantTurn(sent, new AssistantTurn(question, reply) { ProviderLabel = result.Provider.ToString() }, job.Token) is not { } saved)
                 return;
             current = saved;
-            trace.Complete($"选区图片 {images.Length} 张 · 候选 {reply.Options.Count} 条");
+            trace.Complete($"{result.Provider} · 选区图片 {images.Length} 张 · 候选 {reply.Options.Count} 条");
             Question.Text = null;
             RefreshHistory();
             ShowConversation();

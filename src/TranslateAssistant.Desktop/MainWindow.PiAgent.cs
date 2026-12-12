@@ -14,7 +14,7 @@ public sealed partial class MainWindow
             return;
         AssistantConversation conversation = existing ?? AssistantConversation.Start("", AssistantTask.Agent, "", "", "",
             settings.AssistantTargetLanguage, "Pi Agent", []);
-        var window = new PiAgentWindow(owner, conversation, () => AssistantApiKey, () => ShowSettings(),
+        var window = new PiAgentWindow(owner, conversation, ActiveProviders, () => ShowSettings(),
             OpenAssistantHub, SetControls, ApplyProposals, settings.UseGlossaryInTranslation);
         ShowAssistantWindow(window);
         if (entry is not null)

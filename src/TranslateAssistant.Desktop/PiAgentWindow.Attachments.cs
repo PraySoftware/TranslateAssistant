@@ -25,16 +25,14 @@ public sealed partial class PiAgentWindow
         AccessPicker.SelectedIndex = (int)AgentAccess.ProposeEdits;
         ScopePicker.ItemsSource = new[] { Ui.Text("当前页"), Ui.Text("整份工程") };
         ScopePicker.SelectedIndex = (int)AgentScope.CurrentPage;
-        ModelPicker.ItemsSource = new[] { "V4.1 Flash", "V4 Pro" };
-        ModelPicker.SelectedIndex = 0;
+        RefreshModels();
         UpdateEfforts("off");
         ModelPicker.SelectionChanged += (_, _) => UpdateEfforts((EffortPicker.SelectedItem as Effort)?.Value);
         AccessPicker.SelectionChanged += (_, _) => UpdateComposer();
         ToolTip.SetTip(AccessPicker, Ui.Text("仅对话：只发送对话和附件。只读：允许查询选定范围。审核后修改：可提出修改，由你勾选应用。"));
         ToolTip.SetTip(ScopePicker, Ui.Text("限定本轮可查询的工程范围。切换权限或页范围后，该轮只继续使用相同权限和范围的历史。"));
         ToolTip.SetTip(EffortPicker, Ui.Text("选择思考强度。更高强度会增加等待时间。"));
-        ToolTip.SetTip(ModelPicker, Ui.Text("V4.1 Flash 支持图像，V4 Pro 仅支持文本。"));
-        ToolTip.SetTip(AttachButton, Ui.Text("图片、PDF 首页或 UTF-8 文本。发送时会把附件内容提交给 DeepSeek。"));
+        ToolTip.SetTip(AttachButton, Ui.Text("图片、PDF 首页或 UTF-8 文本。发送时会把附件内容提交给 AI 服务。"));
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DragEnterEvent, AttachmentDragOver, handledEventsToo: true);
         AddHandler(DragDrop.DragOverEvent, AttachmentDragOver, handledEventsToo: true);
@@ -45,7 +43,7 @@ public sealed partial class PiAgentWindow
     private void UpdateEfforts(string? selected)
     {
         var efforts = new List<Effort> { new(Ui.Text("即时"), "off") };
-        if (ModelPicker.SelectedIndex == 0)
+        if (OrderedProviders().FirstOrDefault()?.Model != "deepseek-v4-pro")
             efforts.Add(new(Ui.Text("低 · 思考"), "low"));
         efforts.AddRange([new(Ui.Text("高 · 思考"), "high"), new(Ui.Text("最高 · 思考"), "max")]);
         EffortPicker.ItemsSource = efforts;
@@ -54,7 +52,38 @@ public sealed partial class PiAgentWindow
         UpdateComposer();
     }
 
-    private AgentRunOptions ReadRunOptions() => new(ModelPicker.SelectedIndex == 0 ? "deepseek-flash" : "deepseek-v4-pro",
+    private sealed record ModelChoice(int Index, string Model, string Label)
+    {
+        public override string ToString() => Label;
+    }
+
+    private void RefreshModels()
+    {
+        var available = providers();
+        var list = new List<ModelChoice> { new(-1, "", Ui.Text("按优先级")) };
+        for (int i = 0; i < available.Length; i++)
+        {
+            var p = available[i];
+            list.Add(new(i, p.Model, p.ToString()));
+            if (p.Kind != ProviderKind.DeepSeek) continue;
+            foreach (string id in new[] { "deepseek-flash", "deepseek-v4-pro" })
+                if (id != p.Model) list.Add(new(i, id, p.Name + " · " + id));
+        }
+        if (ModelPicker.ItemsSource is List<ModelChoice> old && list.SequenceEqual(old)) return;
+        ModelPicker.ItemsSource = list;
+        ModelPicker.SelectedIndex = 0;
+        ToolTip.SetTip(ModelPicker, string.Join(" → ", available.Select(p => p.Name)));
+    }
+
+    private AiProvider[] OrderedProviders()
+    {
+        var items = providers();
+        if (ModelPicker.SelectedItem is not ModelChoice { Index: >= 0 } choice || choice.Index >= items.Length) return items;
+        var chosen = items[choice.Index] with { Model = choice.Model };
+        return [chosen, .. items.Where((_, i) => i != choice.Index)];
+    }
+
+    private AgentRunOptions ReadRunOptions(string model) => new(model,
         ((Effort?)EffortPicker.SelectedItem)?.Value ?? "off", (AgentAccess)AccessPicker.SelectedIndex,
         (AgentScope)ScopePicker.SelectedIndex);
 

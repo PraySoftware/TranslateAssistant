@@ -1,3 +1,4 @@
+using TranslateAssistant.Core.Assistant;
 using TranslateAssistant.Core.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -11,15 +12,15 @@ public sealed partial class MainWindow
     private readonly AppSettingsStore settingsStore = new();
     private readonly AssistantCredentialStore credentialStore = new();
     private AppSettings settings = new();
-    private string deepSeekKey = string.Empty;
+    private AiProvider[] configured = [];
     private string? credentialError;
-    private string AssistantApiKey => string.IsNullOrWhiteSpace(deepSeekKey)
-        ? Environment.GetEnvironmentVariable("DEEPSEEK_API_KEY") ?? "" : deepSeekKey;
+    private AiProvider[] ActiveProviders() => AiProvider.Resolve(configured);
+    internal static void ReportProviderFailure(string details) => App.Log.Write("AI", "服务请求", "失败", details);
 
     private void LoadAssistantKey()
     {
-        try { deepSeekKey = credentialStore.Load(); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+        try { configured = credentialStore.LoadProviders(); }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
         {
             App.Log.Write("设置", "读取 AI 凭据", "失败", level: LogLevel.Error, error: error);
             credentialError = error.Message;
@@ -37,7 +38,7 @@ public sealed partial class MainWindow
         int? projectDpi = document?.ProjectPath is not null ? document.State.Dpi : null;
         string paddleDevice = $"PaddleOCR {DeviceLabel(worker.Device)}";
         var dialog = new SettingsWindow(settings, projectDpi,
-            Ui.Format($"当前设备 · {paddleDevice} · Surya {DeviceLabel(suryaWorker.Device)}"), deepSeekKey, credentialError);
+            Ui.Format($"当前设备 · {paddleDevice} · Surya {DeviceLabel(suryaWorker.Device)}"), configured, credentialError);
         if (focusShortcuts)
             dialog.Opened += (_, _) => dialog.FocusShortcutSettings();
         if (await dialog.ShowDialog<SettingsResult?>(this) is not { } result)
@@ -51,10 +52,10 @@ public sealed partial class MainWindow
             bool needsRestart = result.Defaults.UseGpuAcceleration != settings.UseGpuAcceleration ||
                 result.Defaults.OcrDataDirectory != settings.OcrDataDirectory;
             bool languageChanged = result.Defaults.UiLanguage != settings.UiLanguage;
-            if (result.DeepSeekKey != deepSeekKey)
+            if (!result.Providers.SequenceEqual(configured))
             {
-                await Task.Run(() => credentialStore.Save(result.DeepSeekKey));
-                deepSeekKey = result.DeepSeekKey;
+                await Task.Run(() => credentialStore.SaveProviders(result.Providers));
+                configured = result.Providers;
                 credentialError = null;
             }
             await settingsStore.SaveAsync(result.Defaults);
@@ -123,7 +124,7 @@ public sealed partial class MainWindow
             await settingsStore.SaveAsync(next);
             settings = next;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
         {
             StatusText.Text = Ui.Format($"无法保存外观。{error.Message}");
         }

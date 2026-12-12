@@ -75,7 +75,7 @@ public sealed partial class MainWindow
             Content = review ? Ui.Text("辅助判断") : Ui.Text("辅助翻译"), Classes = { "quiet", "outlineAssistant" },
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
         };
-        ToolTip.SetTip(button, $"{(review ? Ui.Text("用 DeepSeek 核对选区和两份 OCR 结果") : Ui.Text("用 DeepSeek 为选定原文提供译文候选"))} · " +
+        ToolTip.SetTip(button, $"{(review ? Ui.Text("用 AI 核对选区和两份 OCR 结果") : Ui.Text("用 AI 为选定原文提供译文候选"))} · " +
             Chord(review ? ShortcutAction.AssistReview : ShortcutAction.AssistTranslation).Label);
         if (review)
             assistantReviewButton = button;
@@ -100,7 +100,7 @@ public sealed partial class MainWindow
                 Glossary = glossary,
                 UseGlossary = settings.UseGlossaryInTranslation
             };
-            var dialog = new AssistantWindow(owner, start, AssistantApiKey, unavailable,
+            var dialog = new AssistantWindow(owner, start, ActiveProviders, unavailable,
                 (conversation, token) => CaptureAssistantImages(owner.Document, conversation.ImageLocations, token),
                 settings.ThinkingEffortFor(start.Task));
             string? result = await dialog.ShowFromActionAsync(this);

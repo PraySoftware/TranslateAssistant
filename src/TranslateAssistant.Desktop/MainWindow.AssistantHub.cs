@@ -101,7 +101,7 @@ public sealed partial class MainWindow
             Glossary = owner.GetActiveAssistantGlossary(settings.AssistantTargetLanguage),
             UseGlossary = settings.UseGlossaryInTranslation
         };
-        ShowAssistantWindow(new AssistantWindow(owner, start, AssistantApiKey, null,
+        ShowAssistantWindow(new AssistantWindow(owner, start, ActiveProviders, null,
             (chat, token) => CaptureAssistantImages(owner.Document, chat.ImageLocations, token),
             settings.ThinkingEffortFor(start.Task), canApply: false));
     }

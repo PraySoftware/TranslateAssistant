@@ -2,7 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:l="using:TranslateAssistant.Desktop.Localization"
         x:Class="TranslateAssistant.Desktop.AssistantWindow"
-        Title="{l:Tr 'DeepSeek 辅助'}" Width="640" Height="670" MinWidth="440" MinHeight="440"
+        Title="{l:Tr 'AI 服务'}" Width="640" Height="670" MinWidth="440" MinHeight="440"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Background="{DynamicResource ReaderCanvas}" Foreground="{DynamicResource ReaderInk}" FontSize="13">
   <Window.Styles>
@@ -39,7 +39,7 @@
           <TextBlock Name="SourceLabel" FontSize="11" Foreground="{DynamicResource ReaderMuted}" VerticalAlignment="Center" />
           <CheckBox Grid.Column="1" Name="GlossaryToggle" Content="{l:Tr '使用项目术语表'}" FontSize="11.5" MinHeight="24"
                     IsCheckedChanged="GlossaryToggleChanged"
-                    ToolTip.Tip="{l:Tr '将已确认/锁定的项目术语发送给 DeepSeek 以保持译名一致'}" />
+                    ToolTip.Tip="{l:Tr '将已确认/锁定的项目术语发送给 AI 服务以保持译名一致'}" />
         </Grid>
         <ScrollViewer MaxHeight="90" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <SelectableTextBlock Name="SourceText" TextWrapping="Wrap" />
@@ -70,7 +70,7 @@
         <ProgressBar Name="RequestProgress" Height="3" IsIndeterminate="True" IsVisible="False" Foreground="{DynamicResource ReaderAccent}" />
         <Grid Name="Composer" ColumnDefinitions="*,Auto" ColumnSpacing="8">
           <TextBox Name="Question" Classes="outlineInput" PlaceholderText="{l:Tr '输入追问'}" AcceptsReturn="True" TextWrapping="Wrap"
-                   MinHeight="42" MaxHeight="104" MaxLength="8000" AutomationProperties.Name="{l:Tr '输入给 DeepSeek 的问题'}" />
+                   MinHeight="42" MaxHeight="104" MaxLength="8000" AutomationProperties.Name="{l:Tr '输入给 AI 的问题'}" />
           <Button Grid.Column="1" Name="Send" Classes="primary" Content="{l:Tr '发送'}" IsEnabled="False" Click="SendClicked" VerticalAlignment="Center" />
         </Grid>
       </StackPanel>

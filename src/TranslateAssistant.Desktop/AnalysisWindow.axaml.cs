@@ -21,7 +21,7 @@ public sealed partial class AnalysisWindow : Window
 
     private readonly DocumentSession owner = null!;
     private readonly string sentenceId = "";
-    private readonly Func<string> apiKey = () => "";
+    private readonly Func<AiProvider[]> providers = () => [];
     private readonly Action<string>? openDictionary;
     private readonly Action<AnalysisLanguage, string>? openTerminology;
     private readonly ICjkNlpSegmenter? cjkNlp;
@@ -62,13 +62,13 @@ public sealed partial class AnalysisWindow : Window
     public AnalysisWindow() => InitializeComponent();
 
     public AnalysisWindow(DocumentSession owner, string sentenceId, AnalysisLanguage initialLanguage,
-        AnalysisLanguage initialTargetLanguage, Func<string> apiKey, LexiconPackProvider dictionaries,
+        AnalysisLanguage initialTargetLanguage, Func<AiProvider[]> providers, LexiconPackProvider dictionaries,
         Action<string>? openDictionary = null, ICjkNlpSegmenter? cjkNlp = null,
         Action<AnalysisLanguage, string>? openTerminology = null, bool initialUseGlossary = true) : this()
     {
         this.owner = owner;
         this.sentenceId = sentenceId;
-        this.apiKey = apiKey;
+        this.providers = providers;
         this.dictionaries = dictionaries;
         this.openDictionary = openDictionary;
         this.openTerminology = openTerminology;
@@ -326,10 +326,10 @@ public sealed partial class AnalysisWindow : Window
     {
         if (closed || job is not null)
             return;
-        string key = apiKey();
-        if (string.IsNullOrWhiteSpace(key))
+        var available = providers();
+        if (available.Length == 0)
         {
-            ShowError(Ui.Text("请先在设置 → DeepSeek 辅助中填写 API 密钥。"));
+            ShowError(Ui.Text("请先在设置中配置 AI 服务。"));
             return;
         }
 
@@ -410,7 +410,7 @@ public sealed partial class AnalysisWindow : Window
 
         try
         {
-            var model = new DeepSeekAnalysisModel(key);
+            var model = new DeepSeekAnalysisModel(available, report: MainWindow.ReportProviderFailure);
             var dictionary = new SqliteAnalysisDictionarySource(async (language, progress, token) =>
                 await dictionaries.EnsureAsync(language, progress, token));
             var coordinator = new AnalysisCoordinator(model, dictionary, cache, cjkNlp);
@@ -453,6 +453,7 @@ public sealed partial class AnalysisWindow : Window
                 return;
             }
             Apply(outcome, latest.Sentences[latestIndex]);
+            if (model.UsedProviders.Length > 0) StatusText.Text += " · " + model.UsedProviders;
             string[] syntaxIssues = [.. outcome.Document.Diagnostics.Where(item =>
                 item.Code is "syntax_empty" or "syntax_rejected" or "syntax_failed" or "syntax_coverage")
                 .Select(item => item.Code).Distinct()];

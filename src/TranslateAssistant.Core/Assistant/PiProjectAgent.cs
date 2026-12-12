@@ -13,11 +13,8 @@ public sealed record AgentProjectReply(string Answer, IReadOnlyList<AgentProject
 public enum AgentAccess { Conversation, ReadProject, ProposeEdits }
 public enum AgentScope { CurrentPage, EntireProject }
 public sealed record AgentAttachment(string Name, string? Text = null, string? MimeType = null, byte[]? Data = null);
-public sealed record AgentRunOptions(string Model, string Effort, AgentAccess Access, AgentScope Scope)
-{
-    public bool SupportsImages => Model == "deepseek-flash";
-}
-public enum AgentActivityKind { ReplyStarted, ReplyDelta, ThinkingDelta, ToolStarted, ToolFinished }
+public sealed record AgentRunOptions(string Model, string Effort, AgentAccess Access, AgentScope Scope);
+public enum AgentActivityKind { ProviderChanged, ReplyStarted, ReplyDelta, ThinkingDelta, ToolStarted, ToolFinished }
 public sealed record AgentActivity(AgentActivityKind Kind, string? Text = null, string? ToolId = null,
     string? Tool = null, int? Page = null, bool Failed = false, string? Detail = null);
 
@@ -29,19 +26,18 @@ public sealed class PiProjectAgent
     };
 
     public async Task<AgentProjectReply> AskAsync(AgentProjectSnapshot snapshot, AssistantConversation conversation, string question,
-        string apiKey, AgentRunOptions options, IReadOnlyList<AgentAttachment> attachments,
+        AiProvider provider, AgentRunOptions options, IReadOnlyList<AgentAttachment> attachments,
         Action<AgentActivity> progress, CancellationToken token,
         IReadOnlyList<AssistantGlossaryTerm>? glossary = null)
     {
-        if (string.IsNullOrWhiteSpace(apiKey))
-            throw new InvalidOperationException("请先在设置中填写 DeepSeek API 密钥。");
-        if (options.Model is not ("deepseek-flash" or "deepseek-v4-pro") ||
+        if (!provider.Ready) throw new ArgumentException("AI 服务配置无效。");
+        string apiKey = provider.ApiKey.Length > 0 ? provider.ApiKey : "local";
+        if (provider.Model != options.Model ||
             options.Effort is not ("off" or "low" or "high" or "max") ||
-            (!options.SupportsImages && options.Effort == "low") ||
             !Enum.IsDefined(options.Access) || !Enum.IsDefined(options.Scope))
             throw new ArgumentException("Pi Agent 的模型、思考强度或权限无效。");
         if (attachments.Count > 6 || attachments.Any(item => item.Name.Length is 0 or > 250 ||
-            (item.Data is null ? item.Text is not { Length: > 0 and <= 40000 } : !options.SupportsImages ||
+            (item.Data is null ? item.Text is not { Length: > 0 and <= 40000 } : !provider.CanReadImages ||
             item.Data.Length is 0 or > 4_000_000 || item.MimeType is not ("image/png" or "image/jpeg" or "image/gif" or "image/webp"))))
             throw new ArgumentException("请检查附件类型、大小和当前模型的图像支持。");
         var allowedSentences = (options.Access == AgentAccess.Conversation ? [] : snapshot.Sentences
@@ -78,7 +74,8 @@ public sealed class PiProjectAgent
         {
             await JsonSerializer.SerializeAsync(process.StandardInput.BaseStream, new
             {
-                apiKey, question, snapshot.PageCount, snapshot.CurrentPage, sentences = allowedSentences, language = conversation.TargetLanguage,
+                apiKey, kind = provider.Kind.ToString(), apiRoot = provider.ApiRoot(), images = provider.CanReadImages,
+                question, snapshot.PageCount, snapshot.CurrentPage, sentences = allowedSentences, language = conversation.TargetLanguage,
                 options.Model, options.Effort, readProject = options.Access != AgentAccess.Conversation,
                 editProject = options.Access == AgentAccess.ProposeEdits, attachments,
                 glossary = glossary is { Count: > 0 } ? glossary : null,
@@ -102,8 +99,8 @@ public sealed class PiProjectAgent
             if (process.ExitCode != 0 || reply is null || string.IsNullOrWhiteSpace(reply.Answer) || reply.Edits.Count > 80)
             {
                 string? diagnostic = agentError ?? (await log);
-                string safe = diagnostic.Replace(apiKey, "[hidden]", StringComparison.Ordinal).Trim();
-                throw new InvalidOperationException(safe.Length > 0 ? safe[..Math.Min(safe.Length, 450)] : "Pi Agent 未返回可用结果。");
+                var code = System.Text.RegularExpressions.Regex.Match(diagnostic, @"\b[45]\d\d\b");
+                throw new ProviderFailure(code.Success ? "HTTP " + code.Value : "Pi Agent 请求失败");
             }
             if (reply.Edits.Count > 0)
             {
@@ -115,7 +112,7 @@ public sealed class PiProjectAgent
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
-            throw new InvalidOperationException("Pi Agent 请求超时，可重试。");
+            throw new ProviderFailure("请求超时");
         }
         finally { Stop(process); }
     }

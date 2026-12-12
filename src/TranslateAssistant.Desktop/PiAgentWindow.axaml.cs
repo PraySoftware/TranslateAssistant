@@ -23,7 +23,7 @@ public sealed partial class PiAgentWindow : Window
     private static readonly bool Mac = OperatingSystem.IsMacOS();
     private readonly PiProjectAgent agent = new();
     private readonly DocumentSession owner = null!;
-    private readonly Func<string> apiKey = null!;
+    private readonly Func<AiProvider[]> providers = null!;
     private readonly Func<Task> configure = null!;
     private readonly Action openHistory = null!;
     private readonly Action conversationChanged = null!;
@@ -43,13 +43,13 @@ public sealed partial class PiAgentWindow : Window
 
     public PiAgentWindow() => InitializeComponent();
 
-    internal PiAgentWindow(DocumentSession owner, AssistantConversation conversation, Func<string> apiKey,
+    internal PiAgentWindow(DocumentSession owner, AssistantConversation conversation, Func<AiProvider[]> providers,
         Func<Task> configure, Action openHistory, Action conversationChanged,
         Action<AgentProjectSnapshot, IReadOnlyList<AgentProjectEdit>> apply, bool initialUseGlossary = true) : this()
     {
         this.owner = owner;
         this.conversation = conversation;
-        this.apiKey = apiKey;
+        this.providers = providers;
         this.configure = configure;
         this.openHistory = openHistory;
         this.conversationChanged = conversationChanged;
@@ -72,13 +72,13 @@ public sealed partial class PiAgentWindow : Window
         {
             var turn = AddTurn(saved.Question, saved.Attachments);
             turn.SetFinalAnswer(saved.Reply.Answer);
-            turn.SetStatus(Ui.Text("历史记录"), Muted);
+            turn.SetStatus(saved.ProviderLabel ?? Ui.Text("历史记录"), Muted);
         }
         InitializeRunControls();
         ScopePicker.SelectionChanged += (_, _) => UpdateComposer();
         Draft.TextChanged += (_, _) => UpdateComposer();
         AddHandler(KeyDownEvent, SendShortcut, RoutingStrategies.Tunnel);
-        Activated += (_, _) => UpdateComposer();
+        Activated += (_, _) => { RefreshModels(); UpdateComposer(); };
         Opened += (_, _) =>
         {
             UpdateComposer();
@@ -115,6 +115,7 @@ public sealed partial class PiAgentWindow : Window
     private async void ConfigureClicked(object? sender, RoutedEventArgs e)
     {
         await configure();
+        RefreshModels();
         if (!closed)
         {
             Activate();
@@ -157,7 +158,8 @@ public sealed partial class PiAgentWindow : Window
         if (closed)
             return;
         bool busy = request is not null;
-        bool missingKey = string.IsNullOrWhiteSpace(apiKey());
+        var available = OrderedProviders();
+        bool missingKey = available.Length == 0;
         string pageInfo = Ui.Format($"第 {owner.State.CurrentPage + 1} 页 / 共 {owner.Document.PageCount} 页");
         ProjectContext.Text = $"{owner.State.OriginalName}  ·  {pageInfo}";
         string accessText = AccessPicker.SelectedItem as string ?? Ui.Text("审核后修改");
@@ -171,9 +173,10 @@ public sealed partial class PiAgentWindow : Window
         ScopeBadge.Text = $"{scopeText} · {accessText}" + (useGlossary && glossaryCount > 0 ? Ui.Format($" · 术语 {glossaryCount}") : "");
         NewThreadButton.IsEnabled = !busy && choices.Count == 0 && ConversationTurns.Children.Count > 0;
         RunControls.IsEnabled = !busy && !addingAttachments;
+        EffortPicker.IsEnabled = available.FirstOrDefault()?.Kind == ProviderKind.DeepSeek;
         ScopePicker.IsEnabled = AccessPicker.SelectedIndex != (int)AgentAccess.Conversation;
-        bool imageConflict = ModelPicker.SelectedIndex == 1 && attachments.Any(item => item.Data is not null);
-        AttachmentMessage.Text = imageConflict ? Ui.Text("V4 Pro 仅支持文本。切换 Flash 或移除图像附件。") : attachmentNotice;
+        bool imageConflict = !missingKey && !available.Any(p => p.CanReadImages) && attachments.Any(item => item.Data is not null);
+        AttachmentMessage.Text = imageConflict ? Ui.Text("没有可用的图像模型。") : attachmentNotice;
         AttachmentMessage.IsVisible = !string.IsNullOrEmpty(AttachmentMessage.Text);
         AttachmentChips.IsEnabled = !busy && !addingAttachments;
         SendHint.Text = Mac ? Ui.Text("⌘+Enter 发送") : Ui.Text("Ctrl+Enter 发送");
@@ -190,18 +193,18 @@ public sealed partial class PiAgentWindow : Window
         ComposerNotice.IsVisible = !busy && (missingKey || choices.Count > 0);
         ConfigureButton.IsVisible = missingKey && choices.Count == 0;
         ComposerMessage.Text = choices.Count > 0 ? Ui.Text("本轮有待确认的修改，请在右侧审核面板应用或放弃后继续对话。") :
-            Ui.Text("填写 DeepSeek API 密钥后即可发送任务。");
+            Ui.Text("请先在设置中配置 AI 服务。");
     }
 
     private async Task SendAsync()
     {
         if (closed || !SendButton.IsEnabled || request is not null || choices.Count > 0 || Draft.Text?.Trim() is not { Length: > 0 } prompt ||
-            apiKey() is not { } key || string.IsNullOrWhiteSpace(key))
+            OrderedProviders() is not { Length: > 0 } available)
             return;
 
         using var job = CancellationTokenSource.CreateLinkedTokenSource(owner.Lifetime);
         request = job;
-        AgentRunOptions options = ReadRunOptions();
+        AgentRunOptions options = ReadRunOptions(available[0].Model);
         AgentAttachment[] inputs = [.. attachments];
         using var trace = App.Log.Begin("AI", "Pi Agent", $"工程 {owner.DiagnosticId} · {options.Model} · {options.Effort} · " +
             $"{options.Access} · {options.Scope} · 附件 {inputs.Length} 份");
@@ -225,13 +228,20 @@ public sealed partial class PiAgentWindow : Window
             IReadOnlyList<AssistantGlossaryTerm> glossary = GlossaryChip.IsChecked == true
                 ? owner.GetActiveAssistantGlossary(conversation.TargetLanguage, maxCount: 120)
                 : [];
-            var reply = await agent.AskAsync(snapshot, conversation, prompt, key, options, inputs, activity => Enqueue(job, activity), job.Token, glossary);
+            var result = await ProviderChain.RunAsync(available, inputs.Any(a => a.Data != null), p =>
+            {
+                Enqueue(job, new AgentActivity(AgentActivityKind.ProviderChanged, Text: p.ToString()));
+                return agent.AskAsync(snapshot, conversation, prompt, p, options with { Model = p.Model }, inputs,
+                    activity => Enqueue(job, activity), job.Token, glossary);
+            }, job.Token, MainWindow.ReportProviderFailure);
+            var reply = result.Value;
             DrainActivities();
             if (closed)
                 return;
             job.Token.ThrowIfCancellationRequested();
             var savedTurn = new AssistantTurn(prompt, new(reply.Answer, []))
             {
+                ProviderLabel = result.Provider.ToString(),
                 Attachments = filenames.Length > 0 ? filenames : null,
                 Access = options.Access,
                 AgentScopePage = options.Access != AgentAccess.Conversation && options.Scope == AgentScope.CurrentPage
@@ -240,7 +250,7 @@ public sealed partial class PiAgentWindow : Window
             AssistantConversation saved = owner.TryAppendAssistantTurn(conversation, savedTurn, job.Token)
                 ?? throw new InvalidOperationException(Ui.Text("对话已在其他窗口更新。请从历史记录重新打开后继续。"));
             conversation = saved;
-            trace.Complete($"提出修改 {reply.Edits.Count} 项");
+            trace.Complete($"{result.Provider} · 提出修改 {reply.Edits.Count} 项");
             attachments.Clear();
             attachmentNotice = null;
             RenderAttachments();
@@ -248,11 +258,11 @@ public sealed partial class PiAgentWindow : Window
             turn.SetFinalAnswer(reply.Answer);
             if (reply.Edits.Count > 0)
             {
-                turn.SetStatus(Ui.Format($"待确认 {reply.Edits.Count} 项修改 · {Math.Max(1, (int)clock.Elapsed.TotalSeconds)}s"), Accent);
+                turn.SetStatus(result.Provider + " · " + Ui.Format($"待确认 {reply.Edits.Count} 项修改 · {Math.Max(1, (int)clock.Elapsed.TotalSeconds)}s"), Accent);
                 ShowReview(snapshot, reply.Edits);
             }
             else
-                turn.SetStatus(Ui.Format($"已完成 · {Math.Max(1, (int)clock.Elapsed.TotalSeconds)}s"), Success);
+                turn.SetStatus(result.Provider + " · " + Ui.Format($"已完成 · {Math.Max(1, (int)clock.Elapsed.TotalSeconds)}s"), Success);
             conversationChanged();
             if (NearBottom)
                 QueueScroll();
@@ -860,6 +870,15 @@ public sealed partial class PiAgentWindow : Window
         {
             switch (update.Kind)
             {
+                case AgentActivityKind.ProviderChanged:
+                    text.Clear();
+                    thinkingBuffer.Clear();
+                    thinkingCard.IsVisible = activity.IsVisible = false;
+                    steps.Children.Clear();
+                    toolStates.Clear();
+                    finished.Clear();
+                    SetStatus(update.Text ?? "", window.Muted);
+                    break;
                 case AgentActivityKind.ReplyStarted:
                     text.Clear();
                     SetStatus(Ui.Text("正在生成回复…"), window.Muted);

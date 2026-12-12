@@ -1,5 +1,7 @@
 import { Agent } from "@earendil-works/pi-agent-core";
 import { createModels } from "@earendil-works/pi-ai";
+import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
+import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
 import { deepseekProvider } from "@earendil-works/pi-ai/providers/deepseek";
 import { str, obj, int, opt, lit, oneOf, union, nullable, arr } from "@earendil-works/pi-schema";
 import { createTools } from "./tools.mjs";
@@ -10,8 +12,30 @@ const input = JSON.parse(Buffer.concat(chunks));
 const proposals = new Map();
 const models = createModels();
 models.setProvider(deepseekProvider());
-const model = models.getModel("deepseek", input.model);
-if (!model) throw new Error("找不到所选 DeepSeek 模型。");
+const anthropic = input.kind === "Anthropic";
+const builtin = (!input.kind || input.kind === "DeepSeek") && models.getModel("deepseek", input.model);
+const model = builtin || {
+  type: "chat", provider: "translateassistant", name: input.model, id: input.model,
+  api: anthropic ? "anthropic-messages" : "openai-completions",
+  baseUrl: input.apiRoot, input: input.images ? ["text", "image"] : ["text"],
+  contextWindow: 65536, maxTokens: 8192, reasoning: false,
+  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  compat: anthropic ? undefined : {
+    supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false,
+    supportsUsageInStreaming: false, supportsStrictMode: false,
+    maxTokensField: new URL(input.apiRoot).hostname === "api.openai.com" ? "max_completion_tokens" : "max_tokens"
+  }
+};
+const streaming = builtin ? models : anthropic ? anthropicMessagesApi() : openAICompletionsApi();
+// Keep API keys on the configured origin, including when a gateway redirects a POST.
+const send = (url, init) => {
+  const original = url instanceof Request ? url.url : String(url);
+  const target = new URL(original);
+  const root = new URL(model.baseUrl);
+  if (target.origin !== root.origin) throw new Error("Unexpected API origin");
+  if (anthropic) target.pathname = root.pathname.replace(/\/$/, "") + "/messages";
+  return fetch(url instanceof Request ? new Request(target, url) : target, { ...init, redirect: "error" });
+};
 
 const schema = {
   String: str,
@@ -125,7 +149,7 @@ const agent = new Agent({
       }
     ])
   },
-  streamFn: (selected, context, options) => models.streamSimple(selected, context, { ...options, apiKey: input.apiKey }),
+  streamFn: (selected, context, options) => streaming.streamSimple(selected, context, { ...options, apiKey: input.apiKey, fetch: send, maxRetries: 0 }),
   toolExecution: "sequential",
   beforeToolCall: async () => (++calls > 64 ? { block: true, reason: "本轮工具调用上限已到。" } : undefined)
 });
@@ -178,7 +202,7 @@ try {
   const answer = agent.state.messages.findLast(message => message.role === "assistant");
   const text = answer?.content.filter(part => part.type === "text").map(part => part.text).join("\n").trim();
   if (answer?.stopReason === "error") {
-    throw new Error(answer.errorMessage || "DeepSeek 请求失败。");
+    throw new Error(answer.errorMessage || "模型请求失败。");
   }
   if (!text && proposals.size === 0) {
     throw new Error("Pi Agent 没有返回可用的答复。");

@@ -78,7 +78,7 @@ public sealed partial class MainWindow
         analysisDictionaries ??= new LexiconPackProvider(InstalledFiles.ResourceDirectory("dictionaries"));
         if (analysisWindow is { IsVisible: true } prior)
             prior.Close();
-        var window = new AnalysisWindow(owner, entry.Id, language, targetLanguage, () => AssistantApiKey,
+        var window = new AnalysisWindow(owner, entry.Id, language, targetLanguage, ActiveProviders,
             analysisDictionaries, query => _ = ShowDictionaryQuery(query), CreateCjkNlpSegmenter(),
             (src, tgt) => OpenTerminologyWorkbench(src, tgt), settings.UseGlossaryInAnalysis);
         analysisWindow = window;

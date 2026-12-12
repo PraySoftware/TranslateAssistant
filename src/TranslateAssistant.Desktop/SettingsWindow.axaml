@@ -124,13 +124,17 @@
           <CheckBox Name="UseGlossaryInAnalysis" Content="{l:Tr '语言分析默认使用项目术语表与 Kiwi 用户词典'}" />
         </StackPanel>
         </StackPanel>
-        <StackPanel Tag="{l:Tr 'DeepSeek 辅助'}" Spacing="6">
+        <StackPanel Tag="{l:Tr 'AI 服务'}" Spacing="6">
         <StackPanel Spacing="6">
-
-          <TextBlock Text="DeepSeek-V4.1-Flash" Foreground="{DynamicResource ReaderMuted}" />
-          <TextBox Name="DeepSeekKey" Classes="outlineInput" PlaceholderText="{l:Tr 'API 密钥'}" PasswordChar="●" MaxLength="512" AutomationProperties.Name="{l:Tr 'DeepSeek API 密钥'}" />
-          <TextBlock Name="CredentialStatus"
-                     Foreground="{DynamicResource ReaderMuted}" TextWrapping="Wrap" />
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="section" VerticalAlignment="Center" Text="{l:Tr '服务优先级'}"/>
+            <Button Classes="secondary" Grid.Column="1" Click="AddProvider" Content="{l:Tr '添加服务'}"/>
+          </Grid>
+          <TextBlock Text="{l:Tr '按从上到下的顺序尝试已启用的服务。失败时会将本次请求和上下文发送给下一家。'}"
+                     Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+          <StackPanel Name="ProviderRows"/>
+          <TextBlock Name="CredentialStatus" Foreground="{DynamicResource ReaderError}" TextWrapping="Wrap"/>
+          <TextBlock Classes="section" Margin="0,8,0,0" Text="{l:Tr '辅助判断与翻译'}"/>
           <TextBlock Text="{l:Tr '目标语言'}" />
           <TextBox Name="AssistantTarget" Classes="outlineInput" MaxLength="80" AutomationProperties.Name="{l:Tr '辅助翻译目标语言'}" />
           <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">

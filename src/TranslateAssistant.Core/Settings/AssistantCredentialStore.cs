@@ -1,21 +1,75 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using TranslateAssistant.Core.Assistant;
 
 namespace TranslateAssistant.Core.Settings;
 
 public sealed class AssistantCredentialStore
 {
     private const string Service = "moe.praysoftware.translateassistant.deepseek";
-    private const string Account = "deepseek";
+    private const string Legacy = "deepseek";
+    private const string Providers = "ai-providers";
+    private readonly string? directory;
+    private bool migrating;
+
+    public AssistantCredentialStore() { }
+    internal AssistantCredentialStore(string directory) => this.directory = directory;
+
     private const string Security = "/System/Library/Frameworks/Security.framework/Security";
     private const int ItemNotFound = -25300;
 
-    public string Load()
+    // Keep the ordered list and its credentials together, outside settings.json and project files.
+    private const string Prefix = "providers-v1:";
+    // Older versions treat everything in the legacy slot as a DeepSeek bearer token.
+    public AiProvider[] LoadProviders()
+    {
+        string saved = Load(Providers);
+        if (saved.Length != 0)
+        {
+            if (!saved.StartsWith(Prefix, StringComparison.Ordinal)) throw new InvalidDataException("AI 服务配置无效。");
+            return Decode(saved);
+        }
+        string key = Load(Legacy);
+        migrating = key.Length > 0;
+        return Decode(key);
+    }
+
+    public void SaveProviders(AiProvider[] providers)
+    {
+        Save(Providers, Encode(providers));
+        if (migrating)
+        {
+            Save(Legacy, "");
+            migrating = false;
+        }
+    }
+
+    internal static string Encode(AiProvider[] providers)
+    {
+        if (providers.Any(p => !p.IsValid())) throw new InvalidDataException("AI 服务配置无效。");
+        return Prefix + Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(providers));
+    }
+
+    internal static AiProvider[] Decode(string value)
+    {
+        if (!value.StartsWith(Prefix, StringComparison.Ordinal)) return [AiProvider.DeepSeek(value)];
+        try
+        {
+            var items = JsonSerializer.Deserialize<AiProvider[]>(Convert.FromBase64String(value[Prefix.Length..]));
+            if (items is null || items.Any(p => p is null || !p.IsValid())) throw new InvalidDataException("AI 服务配置无效。");
+            return items;
+        }
+        catch (Exception e) when (e is FormatException or JsonException)
+        { throw new InvalidDataException("AI 服务配置无效。", e); }
+    }
+
+    private string Load(string account)
     {
         if (OperatingSystem.IsMacOS())
-            return ReadKeychain();
-        string path = CredentialPath();
+            return ReadKeychain(account);
+        string path = CredentialPath(account);
         if (!File.Exists(path))
             return "";
         byte[] bytes = File.ReadAllBytes(path);
@@ -24,17 +78,17 @@ public sealed class AssistantCredentialStore
         return Encoding.UTF8.GetString(bytes);
     }
 
-    public void Save(string value)
+    private void Save(string account, string value)
     {
         value = value.Trim();
-        if (value.Length > 512 || value.Any(character => character is < '!' or > '~'))
+        if (value.Length > 1024 * 1024 || value.Any(character => character is < '!' or > '~'))
             throw new ArgumentException("API 密钥包含无效字符。");
         if (OperatingSystem.IsMacOS())
         {
-            WriteKeychain(value);
+            WriteKeychain(account, value);
             return;
         }
-        string path = CredentialPath();
+        string path = CredentialPath(account);
         if (value.Length == 0)
         {
             File.Delete(path);
@@ -63,12 +117,12 @@ public sealed class AssistantCredentialStore
         }
     }
 
-    private static string CredentialPath() => Path.Combine(Path.GetDirectoryName(AppSettingsStore.DefaultPath() ??
-        throw new IOException("无法找到用户数据目录。"))!, "deepseek.credential");
+    private string CredentialPath(string account) => Path.Combine(directory ?? Path.GetDirectoryName(AppSettingsStore.DefaultPath() ??
+        throw new IOException("无法找到用户数据目录。"))!, account + ".credential");
 
-    private static string ReadKeychain()
+    private static string ReadKeychain(string account)
     {
-        int result = Find(0, Service.Length, Service, Account.Length, Account, out int count, out nint data, out nint item);
+        int result = Find(0, Service.Length, Service, account.Length, account, out int count, out nint data, out nint item);
         try
         {
             if (result == ItemNotFound)
@@ -83,15 +137,15 @@ public sealed class AssistantCredentialStore
         }
     }
 
-    private static void WriteKeychain(string password)
+    private static void WriteKeychain(string account, string password)
     {
-        int result = Find(0, Service.Length, Service, Account.Length, Account, out _, out nint data, out nint item);
+        int result = Find(0, Service.Length, Service, account.Length, account, out _, out nint data, out nint item);
         try
         {
             if (result == ItemNotFound)
             {
                 if (password.Length != 0)
-                    Check(Add(0, Service.Length, Service, Account.Length, Account, password.Length, password, 0));
+                    Check(Add(0, Service.Length, Service, account.Length, account, password.Length, password, 0));
                 return;
             }
             Check(result);

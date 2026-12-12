@@ -1,6 +1,3 @@
-using System.Net;
-using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Text.Json;
 
 namespace TranslateAssistant.Core.Assistant;
@@ -8,11 +5,6 @@ namespace TranslateAssistant.Core.Assistant;
 public sealed class DeepSeekClient
 {
     public const string Model = "deepseek-flash";
-    private static readonly Uri Endpoint = new("https://api.deepseek.com/chat/completions");
-    private static readonly HttpClient SharedClient = new(new HttpClientHandler { AllowAutoRedirect = false })
-    {
-        Timeout = Timeout.InfiniteTimeSpan
-    };
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         RespectNullableAnnotations = true,
@@ -21,7 +13,7 @@ public sealed class DeepSeekClient
 
     private readonly HttpClient http;
 
-    public DeepSeekClient() : this(SharedClient) { }
+    public DeepSeekClient() : this(ProviderTransport.Client) { }
     internal DeepSeekClient(HttpClient http) => this.http = http;
 
     public Task<AssistantReply> ReplyAsync(string apiKey, AssistantConversation conversation, string question,
@@ -30,26 +22,33 @@ public sealed class DeepSeekClient
             ? AssistantDefaults.ThinkingEffort : AssistantThinkingEffort.Off, token);
 
     public async Task<AssistantReply> ReplyAsync(string apiKey, AssistantConversation conversation, string question,
-        IReadOnlyList<AssistantImage> images, AssistantThinkingEffort effort, CancellationToken token)
+        IReadOnlyList<AssistantImage> images, AssistantThinkingEffort effort, CancellationToken token) =>
+        (await ReplyAsync([AiProvider.DeepSeek(apiKey)], conversation, question, images, effort, token).ConfigureAwait(false)).Value;
+
+    public Task<ProviderResult<AssistantReply>> ReplyAsync(IReadOnlyList<AiProvider> providers, AssistantConversation conversation,
+        string question, IReadOnlyList<AssistantImage> images, AssistantThinkingEffort effort, CancellationToken token,
+        Action<string>? report = null)
     {
-        if (string.IsNullOrWhiteSpace(apiKey))
-            throw new InvalidOperationException("请在设置中填写 DeepSeek API 密钥。");
-        apiKey = apiKey.Trim();
-        if (apiKey.Any(character => character < '!' || character > '~'))
-            throw new InvalidOperationException("DeepSeek API 密钥包含无效字符，请检查设置。");
         if (conversation.Task == AssistantTask.OcrReview && images.Count == 0)
             throw new InvalidOperationException("找不到对应的 PDF 选区图像。");
         if (images.Count > 600 || images.Sum(image => (long)image.Png.Length) > 30 * 1024 * 1024)
-            throw new InvalidOperationException("选区图片超出 DeepSeek 请求大小限制。");
+            throw new InvalidOperationException("选区图片超出请求大小限制。");
 
+        return ProviderChain.RunAsync(providers, images.Count != 0, p =>
+            SendAsync(p, conversation, question, images, effort, token), token, report);
+    }
+
+    private async Task<AssistantReply> SendAsync(AiProvider provider, AssistantConversation conversation, string question,
+        IReadOnlyList<AssistantImage> images, AssistantThinkingEffort effort, CancellationToken token)
+    {
         var parts = new List<object> { new { type = "text", text = SourcePrompt(conversation) } };
         foreach (AssistantImage image in images)
         {
             parts.Add(new { type = "text", text = $"PDF 第 {image.Page + 1} 页的选区" });
-            parts.Add(new { type = "image_url", image_url = new { url = "data:image/png;base64," + Convert.ToBase64String(image.Png) } });
+            parts.Add(ProviderTransport.Image(provider, image.Png));
         }
 
-        var messages = new List<object> { new { role = "system", content = SystemPrompt(conversation) } };
+        var messages = new List<object>();
         if (conversation.Turns.Count == 0)
         {
             parts.Add(new { type = "text", text = question });
@@ -73,63 +72,19 @@ public sealed class DeepSeekClient
         }
 
         bool thinkingEnabled = effort != AssistantThinkingEffort.Off;
-        string reasoningEffort = effort switch
-        {
-            AssistantThinkingEffort.Off => "none",
-            AssistantThinkingEffort.Low => "low",
-            AssistantThinkingEffort.High => "high",
-            AssistantThinkingEffort.Max => "max",
-            _ => throw new ArgumentOutOfRangeException(nameof(effort))
-        };
-        using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-        request.Content = JsonContent.Create(new
-        {
-            model = Model,
-            messages,
-            thinking = new { type = thinkingEnabled ? "enabled" : "disabled" },
-            reasoning_effort = reasoningEffort,
-            response_format = new { type = "json_object" },
-            max_tokens = thinkingEnabled ? 16_384 : 4096
-        }, options: JsonOptions);
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-        deadline.CancelAfter(TimeSpan.FromSeconds(thinkingEnabled ? 180 : 90));
+        string content = await ProviderTransport.CompleteAsync(http, provider, SystemPrompt(conversation), messages,
+            effort, thinkingEnabled ? 16_384 : 4096, thinkingEnabled ? 180 : 90, token).ConfigureAwait(false);
         try
         {
-            using HttpResponseMessage response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token)
-                .ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode)
-                throw new InvalidOperationException(response.StatusCode switch
-                {
-                    HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => "DeepSeek 拒绝了 API 密钥，请检查设置。",
-                    HttpStatusCode.PaymentRequired => "DeepSeek 余额不足，请检查账户。",
-                    HttpStatusCode.TooManyRequests => "DeepSeek 请求过多，请稍后重试。",
-                    _ => $"DeepSeek 请求失败（HTTP {(int)response.StatusCode}）。"
-                }, new HttpRequestException(null, null, response.StatusCode));
-            using Stream stream = await response.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false);
-            using JsonDocument outer = await JsonDocument.ParseAsync(stream, cancellationToken: deadline.Token).ConfigureAwait(false);
-            string? content = outer.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString();
-            var reply = JsonSerializer.Deserialize<AssistantReply>(content ?? "", JsonOptions);
+            var reply = JsonSerializer.Deserialize<AssistantReply>(content, JsonOptions);
             if (reply is null || string.IsNullOrWhiteSpace(reply.Answer) ||
-                reply.Options.Any(option => option is null || string.IsNullOrWhiteSpace(option.Text) || string.IsNullOrWhiteSpace(option.Explanation)) ||
+                reply.Options is null || reply.Options.Any(option => option is null || string.IsNullOrWhiteSpace(option.Text) || string.IsNullOrWhiteSpace(option.Explanation)) ||
                 (conversation.Turns.Count == 0 && reply.Options.Select(option => option.Text.Trim()).Distinct().Count() <
                     (conversation.Task switch { AssistantTask.Translation => 2, AssistantTask.OcrReview => 1, _ => 0 })))
-                throw new InvalidOperationException("DeepSeek 返回的候选或解释不完整，可以重试。");
+                throw new ProviderFailure("候选或解释不完整");
             return reply;
         }
-        catch (OperationCanceledException error) when (!token.IsCancellationRequested)
-        {
-            throw new InvalidOperationException("DeepSeek 请求超时，可以重试。", new TimeoutException(null, error));
-        }
-        catch (HttpRequestException error)
-        {
-            throw new InvalidOperationException("无法连接 DeepSeek，请检查网络后重试。", error);
-        }
-        catch (Exception error) when (error is JsonException or KeyNotFoundException or IndexOutOfRangeException ||
-            error is InvalidOperationException && error.Source == "System.Text.Json")
-        {
-            throw new InvalidOperationException("DeepSeek 返回了无法读取的内容，可以重试。", error);
-        }
+        catch (JsonException) { throw new ProviderFailure("回复格式无效"); }
     }
 
     private static string SourcePrompt(AssistantConversation conversation)

@@ -1,15 +1,21 @@
-using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Avalonia;
+using ProEdit.Documents;
+using ProEdit.Editing;
 using ProEdit.Ribbon.Avalonia;
 using ProEdit.Word.Avalonia;
 using ReactiveUI.Avalonia;
+using TranslateAssistant.Core.Ocr;
+using TranslateAssistant.Core.Pdf;
+using TranslateAssistant.Core.Projects;
 using TranslateAssistant.Core.Settings;
-using TranslateAssistant.Desktop;
+using TranslateAssistant.Core;
 using TranslateAssistant.Desktop.Localization;
 using TranslateAssistant.Desktop.Typesetting;
+using TranslateAssistant.Desktop;
 
 namespace TranslateAssistant.Tests;
 
@@ -17,8 +23,15 @@ namespace TranslateAssistant.Tests;
 [CollectionDefinition("Word UI", DisableParallelization = true)]
 public sealed class WordUiCollection;
 
+// ProEdit caches drawing resources on the Avalonia thread.
+public sealed class WordUiFixture : IDisposable
+{
+    public HeadlessUnitTestSession Session { get; } = HeadlessUnitTestSession.StartNew(typeof(WordWorkspaceTests));
+    public void Dispose() => Session.Dispose();
+}
+
 [Collection("Word UI")]
-public sealed class WordWorkspaceTests
+public sealed class WordWorkspaceTests(WordUiFixture ui) : IClassFixture<WordUiFixture>
 {
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()
         .UseReactiveUI(static _ => { })
@@ -27,10 +40,81 @@ public sealed class WordWorkspaceTests
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
 
     [Fact]
+    public void OnlyTheChosenConfirmedSentenceCanBeInserted()
+    {
+        var entry = new SentenceOutlineEntry("id", 0, "OCR", []);
+        var edit = new SentenceEdit(0, default, "original", "translated");
+        Assert.Equal("original", WordEditor.ConfirmedText(entry, edit, SourceTool.Original));
+        Assert.Equal("translated", WordEditor.ConfirmedText(entry, edit, SourceTool.Translation));
+        Assert.Null(WordEditor.ConfirmedText(entry, edit with { Translation = null }, SourceTool.Translation));
+        Assert.Null(WordEditor.ConfirmedText(entry, edit with { OriginalConfirmed = false }, SourceTool.Original));
+        Assert.Null(WordEditor.ConfirmedText(entry, edit with { IsDeleted = true }, SourceTool.Translation));
+        Assert.Null(WordEditor.ConfirmedText(entry, null, SourceTool.Original));
+    }
+
+    [Fact]
+    public async Task SourceInsertsAtCaretWithTightWrappingAndUndo()
+    {
+        using var files = new TestFiles();
+        using var pdf = PdfDocument.Open(files.WritePdf());
+        Assert.Empty(pdf.GetImages(0));
+        var picture = SourcePicture.Read(pdf, 0, new PageRect(.2, .1, .3, .2), null);
+        var document = await ui.Session.Dispatch(() =>
+        {
+            var window = new Window { Width = 760, Height = 610 };
+            try
+            {
+                var editor = new WordEditor(window, _ => Task.CompletedTask);
+                window.Content = editor.Control;
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                var view = editor.Control.FindControl<DocumentView>("EditorView")!;
+                Assert.True(view.HandleHostedTextInput("left right"));
+                view.GoToPosition(new(0, 5));
+                Assert.True(editor.InsertText("译文"));
+                Assert.Equal("left 译文right", view.Document.GetParagraph(0).Text);
+                Assert.True(editor.InsertPicture(picture));
+                var anchor = Assert.Single(view.Document.GetParagraph(0).FloatingObjects).Anchor;
+                Assert.Equal(7, anchor.AnchorOffset);
+                Assert.Equal(FloatingWrapStyle.Tight, anchor.WrapStyle);
+                Assert.True(view.TryGetService<IEditorBatchEdit>(out var service));
+                var layout = Assert.IsAssignableFrom<IEditorMutableSession>(service).Layout;
+                var pictureBox = Assert.Single(layout.FloatingObjects).Bounds;
+                Assert.All(layout.Lines, line => Assert.True(
+                    line.Y >= pictureBox.Bottom || line.Y + line.LineHeight <= pictureBox.Top ||
+                    line.X >= pictureBox.Right || line.X + line.Width <= pictureBox.Left));
+                Assert.True(view.TryGetService<IUndoRedoService>(out var history));
+                Assert.True(history.UndoAsync().IsCompletedSuccessfully);
+                Assert.Empty(view.Document.GetParagraph(0).FloatingObjects);
+                Assert.Equal("left 译文right", view.Document.GetParagraph(0).Text);
+                Assert.True(history.RedoAsync().IsCompletedSuccessfully);
+                return editor.Snapshot();
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None);
+        var file = files.PathFor("layout.docx");
+        await WordFiles.SaveAsync(document, file);
+        using (var package = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(file, false))
+        {
+            var drawing = Assert.Single(package.MainDocumentPart!.Document!
+                .Descendants<DocumentFormat.OpenXml.Drawing.Wordprocessing.WrapTight>());
+            Assert.Equal(21600L, drawing.WrapPolygon!.Elements<DocumentFormat.OpenXml.Drawing.Wordprocessing.LineTo>()
+                .Max(point => point.X!.Value));
+        }
+        var loaded = await WordFiles.LoadAsync(file);
+        var paragraph = loaded.GetParagraph(0);
+        Assert.Equal("left 译文right", paragraph.Text);
+        var saved = Assert.Single(paragraph.FloatingObjects);
+        Assert.IsType<ImageInline>(saved.Content);
+        Assert.Equal(FloatingWrapStyle.Tight, saved.Anchor.WrapStyle);
+        Assert.Equal(7, saved.Anchor.AnchorOffset);
+        Assert.Null(saved.Anchor.WrapPolygon);
+    }
+
+    [Fact]
     public async Task EditorUsesAppLanguageAndKeepsDocumentText()
     {
-        using var session = HeadlessUnitTestSession.StartNew(typeof(WordWorkspaceTests));
-        await session.Dispatch(() =>
+        await ui.Session.Dispatch(() =>
         {
             var previous = Ui.LanguageTag;
             try

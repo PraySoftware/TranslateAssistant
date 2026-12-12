@@ -56,6 +56,7 @@ public sealed partial class MainWindow : Window
             visibleShortcutMode = "";
             QueueShortcutHints();
         };
+        ConnectSource();
         BindReaderContextMenu();
         ConfigureNativeReaderMenu();
         LoadAssistantKey();
@@ -354,7 +355,7 @@ public sealed partial class MainWindow : Window
 
     private async void PageScrollResized(object? sender, SizeChangedEventArgs e)
     {
-        if (session?.State.FitToWindow == true)
+        if (ReaderWorkspace.IsVisible && session?.State.FitToWindow == true)
             await RenderPage();
     }
 
@@ -377,6 +378,11 @@ public sealed partial class MainWindow : Window
 
         try
         {
+            if (WordWorkspace.IsVisible)
+            {
+                await RenderSource();
+                return;
+            }
             PageSize size = await Task.Run(() => owner.Document.GetPageSize(page), request.Token);
             request.Token.ThrowIfCancellationRequested();
             double width = size.Width * 96 / 72;
@@ -1237,6 +1243,7 @@ public sealed partial class MainWindow : Window
             CloseAssistantWindows();
             session?.Dispose();
             session = null;
+            ClearSource();
             PageCanvas.ShowImage(null);
             await worker.DisposeAsync();
             await suryaWorker.DisposeAsync();

@@ -2,6 +2,9 @@ using System.Diagnostics;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
 using ProEdit.OpenXml;
+using ProEdit.Editing;
+using ImageInline = ProEdit.Documents.ImageInline;
+using DW = DocumentFormat.OpenXml.Drawing.Wordprocessing;
 using Document = ProEdit.Documents.Document;
 
 namespace TranslateAssistant.Desktop.Typesetting;
@@ -16,7 +19,7 @@ internal static class WordFiles
         if (!Supports(path))
             throw new InvalidDataException(Ui.Text("请选择 DOCX、DOC 或 ODT 文档。"));
         if (Extension(path) == ".docx")
-            return new DocxImporter().Load(path);
+            return ImportDocx(path);
 
         var work = Directory.CreateTempSubdirectory("ta-word-");
         try
@@ -24,9 +27,28 @@ internal static class WordFiles
             var source = Path.Combine(work.FullName, "source" + Extension(path));
             File.Copy(path, source);
             var converted = await ConvertAsync(source, ".docx");
-            return new DocxImporter().Load(converted);
+            return ImportDocx(converted);
         }
         finally { Cleanup(work); }
+    }
+
+    // Word normalizes wrap polygons to a 21600-unit square. ProEdit 0.1
+    // interprets those coordinates as EMUs. For the standard rectangle let
+    // ProEdit use the actual image bounds, including after interactive resizing.
+    private const int WrapExtent = 21600;
+
+    private static Document ImportDocx(string path)
+    {
+        var document = new DocxImporter().Load(path);
+        const float side = WrapExtent / 9525f;
+        foreach (var paragraph in DocumentEditHelpers.BuildParagraphList(document))
+        foreach (var item in paragraph.FloatingObjects)
+        {
+            if (item.Content is ImageInline && item.Anchor.WrapPolygon is { } polygon && polygon.Points is
+                [{ X: 0, Y: 0 }, { X: side, Y: 0 }, { X: side, Y: side }, { X: 0, Y: side }, { X: 0, Y: 0 }])
+                item.Anchor.WrapPolygon = null;
+        }
+        return document;
     }
 
     public static async Task SaveAsync(Document document, string path)
@@ -40,7 +62,7 @@ internal static class WordFiles
         {
             var docx = Path.Combine(work.FullName, "document.docx");
             new DocxExporter().Save(document, docx);
-            FixNumbering(docx);
+            PrepareDocx(docx);
             string ready = extension == ".docx" ? docx : await ConvertAsync(docx, extension);
             // Stage the completed file on the target volume, even when the temp folder is on another drive.
             File.Copy(ready, output);
@@ -53,11 +75,24 @@ internal static class WordFiles
         }
     }
 
-    // ProEdit 0.1.0 appends w:suff after w:lvlJc. CT_Lvl requires it before w:lvlText.
-    private static void FixNumbering(string path)
+    private static void PrepareDocx(string path)
     {
         using var package = WordprocessingDocument.Open(path, true);
-        var numbering = package.MainDocumentPart?.NumberingDefinitionsPart?.Numbering;
+        var main = package.MainDocumentPart!;
+        // Both wrapping modes require a polygon in DOCX, even for a rectangular image.
+        foreach (var wrap in main.Document!.Descendants().Where(e => e is DW.WrapTight or DW.WrapThrough).ToArray())
+        {
+            if (wrap.GetFirstChild<DW.WrapPolygon>() is not null) continue;
+            wrap.PrependChild(new DW.WrapPolygon(
+                new DW.StartPoint { X = 0L, Y = 0L },
+                new DW.LineTo { X = WrapExtent, Y = 0L },
+                new DW.LineTo { X = WrapExtent, Y = WrapExtent },
+                new DW.LineTo { X = 0L, Y = WrapExtent },
+                new DW.LineTo { X = 0L, Y = 0L }));
+        }
+
+        // ProEdit 0.1.0 appends w:suff after w:lvlJc. CT_Lvl requires it before w:lvlText.
+        var numbering = main.NumberingDefinitionsPart?.Numbering;
         if (numbering is null) return;
         foreach (var level in numbering.Descendants<Level>())
         {

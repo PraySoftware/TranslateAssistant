@@ -5,6 +5,48 @@ namespace TranslateAssistant.Tests;
 
 public class PdfTests
 {
+    [Fact]
+    public void EmbeddedImageInsideFormUsesParentTransformAndExcludesSiblingGraphics()
+    {
+        using var files = new TestFiles();
+        using var pdf = PdfDocument.Open(files.WritePdf(
+            pageSettings: "/Resources << /XObject << /Form 5 0 R >> >>",
+            drawing: "q 2 0 0 1 30 20 cm /Form Do Q\n",
+            form: "q 30 0 0 40 15 20 cm BI /W 1 /H 1 /BPC 8 /CS /RGB /F /AHx ID FF0000>\nEI Q\n" +
+                "0 0 1 rg 15 20 30 40 re f\n"));
+        var image = Assert.Single(pdf.GetImages(0));
+        Assert.Equal(.2, image.Bounds.X, 5);
+        Assert.Equal(.6, image.Bounds.Y, 5);
+        Assert.Equal(.2, image.Bounds.Width, 5);
+        Assert.Equal(.2, image.Bounds.Height, 5);
+        var pixels = pdf.RenderPicture(0, image.Bounds, image);
+        Assert.Equal(255, pixels.Pixels[pixels.Height / 2 * pixels.Stride + pixels.Width / 2 * 4 + 2]);
+    }
+
+    [Theory]
+    [InlineData(0, .1, .3)]
+    [InlineData(90, .3, .1)]
+    public void PictureHitTestingAndIsolationRespectCropAndRotation(int rotation, double x, double y)
+    {
+        using var files = new TestFiles();
+        const string content = "q 80 0 0 40 60 50 cm BI /W 1 /H 1 /BPC 8 /CS /RGB /F /AHx ID FF0000>\nEI Q\n" +
+            "0 0 1 rg 80 60 40 20 re f\n";
+        using var pdf = PdfDocument.Open(files.WritePdf(pageSettings: $"/CropBox [40 20 240 120] /Rotate {rotation}",
+            drawing: content));
+        var image = Assert.Single(pdf.GetImages(0));
+        Assert.Equal(x, image.Bounds.X, 5);
+        Assert.Equal(y, image.Bounds.Y, 5);
+        Assert.Equal(.4, image.Bounds.Width, 5);
+        Assert.Equal(.4, image.Bounds.Height, 5);
+        Assert.True(image.Quad.Contains(new(x + .2, y + .2)));
+        Assert.False(image.Quad.Contains(new(.95, .95)));
+        Assert.Equal(new byte[] { 0, 0, 255, 255 }, Center(pdf.RenderPicture(0, image.Bounds, image)));
+        Assert.Equal(new byte[] { 255, 0, 0, 255 }, Center(pdf.RenderPicture(0, image.Bounds)));
+
+        static byte[] Center(PixelRaster pixels) =>
+            pixels.Pixels.AsSpan(pixels.Height / 2 * pixels.Stride + pixels.Width / 2 * 4, 4).ToArray();
+    }
+
     [Theory]
     [InlineData(0, .09, .22, .25, .20)]
     [InlineData(90, .58, .09, .20, .25)]

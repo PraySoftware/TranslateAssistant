@@ -4,7 +4,7 @@ using System.Text;
 
 namespace TranslateAssistant.Core.Pdf;
 
-public sealed class PdfDocument : IDisposable
+public sealed partial class PdfDocument : IDisposable
 {
     private static readonly object NativeGate = new();
     private static bool initialized;
@@ -139,26 +139,28 @@ public sealed class PdfDocument : IDisposable
             area.Width > area.PageWidth - area.X || area.Height > area.PageHeight - area.Y)
             throw new ArgumentOutOfRangeException(nameof(area));
 
-        return WithPage(index, page =>
+        return WithPage(index, page => RenderBitmap(page, area, false));
+    }
+
+    private static PixelRaster RenderBitmap(nint page, RasterArea area, bool isolatedImage)
+    {
+        nint bitmap = PdfNative.CreateBitmap(area.Width, area.Height, isolatedImage ? 1 : 0);
+        if (bitmap == 0)
+            throw new IOException("无法为 PDF 页面分配位图。");
+        try
         {
-            nint bitmap = PdfNative.CreateBitmap(area.Width, area.Height, 0);
-            if (bitmap == 0)
-                throw new IOException("无法为 PDF 页面分配位图。");
-            try
-            {
-                PdfNative.FillBitmap(bitmap, 0, 0, area.Width, area.Height, 0xFFFFFFFF);
-                PdfNative.RenderBitmap(bitmap, page, -area.X, -area.Y, area.PageWidth, area.PageHeight, 0,
-                    PdfNative.RenderAnnotations);
-                int stride = PdfNative.GetBitmapStride(bitmap);
-                var pixels = new byte[checked(area.Height * stride)];
-                Marshal.Copy(PdfNative.GetBitmapBuffer(bitmap), pixels, 0, pixels.Length);
-                return new PixelRaster(area.Width, area.Height, stride, pixels);
-            }
-            finally
-            {
-                PdfNative.DestroyBitmap(bitmap);
-            }
-        });
+            PdfNative.FillBitmap(bitmap, 0, 0, area.Width, area.Height, isolatedImage ? 0u : 0xFFFFFFFFu);
+            PdfNative.RenderBitmap(bitmap, page, -area.X, -area.Y, area.PageWidth, area.PageHeight, 0,
+                isolatedImage ? 0 : PdfNative.RenderAnnotations);
+            int stride = PdfNative.GetBitmapStride(bitmap);
+            var pixels = new byte[checked(area.Height * stride)];
+            Marshal.Copy(PdfNative.GetBitmapBuffer(bitmap), pixels, 0, pixels.Length);
+            return new PixelRaster(area.Width, area.Height, stride, pixels);
+        }
+        finally
+        {
+            PdfNative.DestroyBitmap(bitmap);
+        }
     }
 
     private T WithPage<T>(int index, Func<nint, T> action)

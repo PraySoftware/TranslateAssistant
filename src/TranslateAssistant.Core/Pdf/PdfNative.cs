@@ -71,4 +71,35 @@ internal static partial class PdfNative
 
     [LibraryImport(Library, EntryPoint = "FPDFBitmap_Destroy")]
     internal static partial void DestroyBitmap(nint bitmap);
+
+    [LibraryImport(Library, EntryPoint = "FPDF_PageToDevice")]
+    internal static partial int PageToDevice(nint page, int startX, int startY, int width, int height,
+        int rotation, double pageX, double pageY, out int deviceX, out int deviceY);
+
+    [LibraryImport(Library, EntryPoint = "FPDFPage_CountObjects")]
+    internal static partial int CountObjects(nint page);
+
+    [LibraryImport(Library, EntryPoint = "FPDFPage_GetObject")]
+    internal static partial nint GetObject(nint page, int index);
+
+    [LibraryImport(Library, EntryPoint = "FPDFFormObj_CountObjects")]
+    internal static partial int CountChildren(nint form);
+
+    [LibraryImport(Library, EntryPoint = "FPDFFormObj_GetObject")]
+    internal static partial nint GetChild(nint form, int index);
+
+    [LibraryImport(Library, EntryPoint = "FPDFPageObj_GetType")]
+    internal static partial int ObjectType(nint obj);
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct ObjectMatrix
+    {
+        public float A, B, C, D, E, F;
+    }
+
+    [LibraryImport(Library, EntryPoint = "FPDFPageObj_GetMatrix")]
+    internal static partial int GetMatrix(nint obj, out ObjectMatrix transform);
+
+    [LibraryImport(Library, EntryPoint = "FPDFPageObj_SetIsActive")]
+    internal static partial int SetActive(nint obj, int active);
 }

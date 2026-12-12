@@ -65,6 +65,7 @@ public sealed partial class MainWindow
         sentenceConfirmButton = translationConfirmButton = null;
         assistantReviewButton = assistantTranslationButton = null;
         var index = CurrentOutline();
+        RefreshSourceOutline();
         UpdateSentenceLayoutControls();
         RefreshOutlineFilters();
         SentenceOutlineEntry? selected = index?.Entries.FirstOrDefault(entry => entry.Id == selectedSentenceId);

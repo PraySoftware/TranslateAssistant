@@ -51,6 +51,8 @@ internal static class WordChrome
         {
             ribbon.Loaded -= InstallToolbar;
             var tabs = ribbon.GetVisualDescendants().OfType<TabControl>().First();
+            tabs.ItemsPanel = new FuncTemplate<Panel?>(() => new WrapPanel { Orientation = Orientation.Horizontal });
+            view.ZoomToPageWidth();
             // ProEdit reserves 100 px for its multiline layout even for single-row tabs.
             if (tabs.GetVisualDescendants().OfType<ContentPresenter>()
                 .FirstOrDefault(c => c.Name == "PART_SelectedContentHost")?.GetVisualParent() is Border frame)

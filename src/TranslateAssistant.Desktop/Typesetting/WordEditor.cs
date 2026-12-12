@@ -11,7 +11,7 @@ namespace TranslateAssistant.Desktop.Typesetting;
 
 internal enum WordAction { New, Open, Save, SaveAs }
 
-internal sealed class WordEditor
+internal sealed partial class WordEditor
 {
     public WordEditorControl Control { get; }
     private readonly DocumentView view;
@@ -60,7 +60,34 @@ internal sealed class WordEditor
     public Document Snapshot()
     {
         FinishEditing();
-        return DocumentClone.Clone(view.Document);
+        var copy = DocumentClone.Clone(view.Document);
+        // ProEdit 0.1 inserts drawings only between complete DOCX runs. Keep
+        // the original styles and split only the export copy at caret anchors.
+        foreach (var paragraph in DocumentEditHelpers.BuildParagraphList(copy))
+        {
+            if (paragraph.FloatingObjects.Count == 0) continue;
+            DocumentEditHelpers.EnsureParagraphInlines(paragraph);
+            var inlines = paragraph.Inlines;
+            foreach (var offset in paragraph.FloatingObjects.Select(f => f.Anchor.AnchorOffset).OfType<int>().Distinct())
+            {
+                int remaining = offset;
+                for (int i = 0; i < inlines.Count && remaining > 0; i++)
+                {
+                    if (inlines[i] is RunInline run && remaining < run.Length)
+                    {
+                        var text = run.GetText();
+                        if (char.IsLowSurrogate(text[remaining])) break;
+                        inlines[i] = new RunInline(text[..remaining], run.Style)
+                            { StyleId = run.StyleId, Hyperlink = run.Hyperlink, NodeId = run.NodeId };
+                        inlines.Insert(i + 1, new RunInline(text[remaining..], run.Style)
+                            { StyleId = run.StyleId, Hyperlink = run.Hyperlink });
+                        break;
+                    }
+                    remaining -= DocumentEditHelpers.GetInlineLength(inlines[i]);
+                }
+            }
+        }
+        return copy;
     }
 
     public void Replace(Document? document, string? path)

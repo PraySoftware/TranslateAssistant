@@ -11,7 +11,7 @@ using TranslateAssistant.Core.Projects;
 
 namespace TranslateAssistant.Desktop;
 
-public enum PageTool { Browse, Select, Lookup, Text, Ink }
+public enum PageTool { Browse, Select, Lookup, Text, Ink, Picture }
 
 public sealed class PageSurface : Control
 {
@@ -167,7 +167,7 @@ public sealed class PageSurface : Control
         if (tool == PageTool.Select)
             foreach (PageRect selected in OcrSelections)
                 DrawSelection(selected);
-        PageRect? selection = (tool is PageTool.Select or PageTool.Lookup || (tool == PageTool.Browse && browseDragging)) &&
+        PageRect? selection = (tool is PageTool.Select or PageTool.Lookup || (tool is PageTool.Browse or PageTool.Picture && browseDragging)) &&
             dragStart is { } start && dragEnd is { } end
             ? PageRect.Between(start, end) : lookupSelection;
         if (selection is { } area)
@@ -204,6 +204,7 @@ public sealed class PageSurface : Control
         switch (Tool)
         {
             case PageTool.Browse:
+            case PageTool.Picture:
                 dragStart = dragEnd = point;
                 dragModifiers = e.KeyModifiers;
                 browseDragging = false;
@@ -233,7 +234,7 @@ public sealed class PageSurface : Control
             return;
         PagePoint point = ToPage(e.GetPosition(this));
         dragEnd = point;
-        if (Tool == PageTool.Browse)
+        if (Tool is PageTool.Browse or PageTool.Picture)
         {
             PageRect area = PageRect.Between(dragStart.Value, point);
             if (!browseDragging && (area.Width * Bounds.Width >= 6 || area.Height * Bounds.Height >= 6))
@@ -254,8 +255,8 @@ public sealed class PageSurface : Control
             return;
         PagePoint point = ToPage(e.GetPosition(this));
         KeyModifiers modifiers = e.KeyModifiers | dragModifiers;
-        bool wasBrowseDrag = Tool == PageTool.Browse && browseDragging;
-        bool wasBrowseClick = Tool == PageTool.Browse && !browseDragging;
+        bool wasBrowseDrag = Tool is PageTool.Browse or PageTool.Picture && browseDragging;
+        bool wasBrowseClick = Tool is PageTool.Browse or PageTool.Picture && !browseDragging;
         PagePoint[]? points = stroke is null ? null : [.. stroke, point];
         CancelDrag();
         e.Pointer.Capture(null);
@@ -266,7 +267,7 @@ public sealed class PageSurface : Control
             PageRect region = PageRect.Between(start, point);
             if (region.Width * Bounds.Width >= 6 && region.Height * Bounds.Height >= 6)
                 BrowseAreaSelected?.Invoke(region, modifiers);
-            else
+            else if (Tool == PageTool.Browse)
                 PagePositionClicked?.Invoke(point, modifiers);
         }
         else if (points is not null)

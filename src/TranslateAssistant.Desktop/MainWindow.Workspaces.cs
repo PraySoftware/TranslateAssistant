@@ -12,7 +12,7 @@ public sealed partial class MainWindow
 {
     private WordSession? typesetting;
     private WordEditor? word => typesetting?.Editor;
-    private bool wordCommandRunning => typesetting?.Running == true;
+    private bool wordCommandRunning => placingPicture || typesetting?.Running == true;
     private static readonly FilePickerFileType[] WordTypes =
     [
         new("Word (.docx)") { Patterns = ["*.docx"], AppleUniformTypeIdentifiers = ["org.openxmlformats.wordprocessingml.document"] },
@@ -29,7 +29,7 @@ public sealed partial class MainWindow
         {
             if (word is null)
             {
-                typesetting = new WordSession(this, SetWordBusy, () => WordWorkspace.IsVisible && !closing);
+                typesetting = new WordSession(this, SetWordBusy, () => WordWorkspace.IsVisible && !placingPicture && !closing);
                 WordHost.Content = typesetting.Editor.Control;
                 typesetting.Editor.Changed += RefreshWordHeading;
             }
@@ -47,6 +47,7 @@ public sealed partial class MainWindow
     private void SwitchWorkspace(bool typeset)
     {
         if (closing || wordCommandRunning || busyWithFile) return;
+        if (WordWorkspace.IsVisible == typeset) return;
         ReaderWorkspace.IsVisible = ReaderHeading.IsVisible = ReaderActions.IsVisible = !typeset;
         WordWorkspace.IsVisible = WordTitle.IsVisible = WordStatus.IsVisible = typeset;
         if (OperatingSystem.IsMacOS())
@@ -60,11 +61,15 @@ public sealed partial class MainWindow
             HideHoverTranslation();
             DismissDictionary();
             RefreshWordHeading();
+            rendering?.Cancel();
+            _ = RenderSource();
             word!.Focus();
         }
         else
         {
+            ClearSource();
             Title = "TranslateAssistant";
+            _ = RenderPage();
             SetControls();
             PageCanvas.Focus();
         }

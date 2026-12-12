@@ -314,11 +314,77 @@
       </Grid>
     </Border>
 
-    <Grid Grid.Row="1" Name="WordWorkspace" IsVisible="False" Background="{DynamicResource RibbonSurfaceBrush}">
-      <ThemeVariantScope RequestedThemeVariant="Light">
+    <Grid Grid.Row="1" Name="WordWorkspace" IsVisible="False" Background="{DynamicResource ReaderSurface}">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="43*" MinWidth="310" />
+        <ColumnDefinition Width="5" />
+        <ColumnDefinition Width="57*" MinWidth="435" />
+      </Grid.ColumnDefinitions>
+      <Grid RowDefinitions="Auto,*,Auto,Auto" Name="SourcePane">
+        <Grid ColumnDefinitions="Auto,*,Auto" Margin="8,6" ColumnSpacing="4">
+          <Button Classes="quiet" Click="OpenSourceClicked" Name="SourceOpen" Padding="8,6"
+                  ToolTip.Tip="{l:Tr '打开 PDF 或工程'}" AutomationProperties.Name="{l:Tr '打开 PDF 或工程'}">
+            <PathIcon Data="{StaticResource DocumentIcon}" Width="17" Height="17" />
+          </Button>
+          <Border Grid.Column="1" Background="{DynamicResource ReaderInset}" CornerRadius="18"
+                  HorizontalAlignment="Center" Padding="3">
+            <StackPanel Orientation="Horizontal" Spacing="1">
+              <Button Name="SourceOriginal" Classes="tonal" Padding="7,4" FontSize="12" Content="{l:Tr '原文'}"
+                      Click="SourceToolClicked" ToolTip.Tip="{l:Tr '插入已确认原文'}" />
+              <Button Name="SourceTranslation" Classes="quiet" Padding="7,4" FontSize="12" Content="{l:Tr '译文'}"
+                      Click="SourceToolClicked" ToolTip.Tip="{l:Tr '插入已确认译文'}" />
+              <Button Name="SourcePictureTool" Classes="quiet" Padding="7,4" FontSize="12" Content="{l:Tr '图片'}"
+                      Click="SourceToolClicked" ToolTip.Tip="{l:Tr '框选图片或点击高亮图片'}" />
+            </StackPanel>
+          </Border>
+          <Button Grid.Column="2" Name="SourceOutlineToggle" Classes="quiet" Padding="8,6" Click="ToggleSourceOutline"
+                  ToolTip.Tip="{l:Tr '句子大纲'}" AutomationProperties.Name="{l:Tr '句子大纲'}">
+            <PathIcon Width="18" Height="16" Data="M1,2H4V5H1Z M7,2H21V5H7Z M1,9H4V12H1Z M7,9H21V12H7Z M1,16H4V19H1Z M7,16H21V19H7Z" />
+          </Button>
+        </Grid>
+        <Grid Grid.Row="1" Background="{DynamicResource ReaderCanvas}" RowDefinitions="*,Auto">
+          <ScrollViewer Name="SourceScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                        SizeChanged="SourceResized">
+            <Border Margin="10" HorizontalAlignment="Center" VerticalAlignment="Top" Background="White">
+              <local:PageSurface Name="SourcePage" />
+            </Border>
+          </ScrollViewer>
+          <Button Name="SourceEmpty" Classes="secondary" HorizontalAlignment="Center" VerticalAlignment="Center"
+                  Content="{l:Tr '打开 PDF 或工程'}" Click="OpenSourceClicked" />
+          <Grid Grid.Row="1" Name="SourceOutline" Height="170" RowDefinitions="Auto,*" IsVisible="False"
+                Background="{DynamicResource ReaderSurface}">
+            <TextBlock Text="{l:Tr '句子大纲'}" FontWeight="SemiBold" Margin="14,8,14,4" />
+            <ScrollViewer Grid.Row="1" Name="SourceListScroll">
+              <StackPanel Name="SourceList" Margin="6,0,8,6" />
+            </ScrollViewer>
+          </Grid>
+        </Grid>
+        <Grid Grid.Row="2" Name="SourceNavigation" Margin="4,4" ColumnDefinitions="Auto,*,Auto">
+          <StackPanel Orientation="Horizontal" Spacing="2">
+            <Button Classes="quiet" Name="SourcePrevious" Click="PreviousClicked" Padding="7,5" AutomationProperties.Name="{l:Tr '上一页'}">
+              <PathIcon Data="{StaticResource BackIcon}" Width="11" Height="14" />
+            </Button>
+            <TextBox Name="SourceNumber" Width="46" MinHeight="28" Padding="3,4" FontSize="12" TextAlignment="Center"
+                     VerticalAlignment="Center" KeyDown="SourceNumberKeyDown" />
+            <TextBlock Name="SourceCount" Foreground="{DynamicResource ReaderMuted}" FontSize="12" VerticalAlignment="Center" />
+            <Button Classes="quiet" Name="SourceNext" Click="NextClicked" Padding="7,5" AutomationProperties.Name="{l:Tr '下一页'}">
+              <PathIcon Data="{StaticResource NextIcon}" Width="11" Height="14" />
+            </Button>
+          </StackPanel>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="1">
+            <Button Classes="quiet" Content="−" Padding="8,4" Click="SourceZoomOut" AutomationProperties.Name="{l:Tr '缩小'}" />
+            <Button Classes="quiet" Name="SourceZoom" Padding="6,4" FontSize="12" Click="SourceFit" ToolTip.Tip="{l:Tr '适合页宽'}" />
+            <Button Classes="quiet" Content="+" Padding="8,4" Click="SourceZoomIn" AutomationProperties.Name="{l:Tr '放大'}" />
+          </StackPanel>
+        </Grid>
+        <TextBlock Name="SourceHint" Grid.Row="3" FontSize="12" Foreground="{DynamicResource ReaderMuted}"
+                   Margin="12,1,8,7" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+      </Grid>
+      <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="{DynamicResource ReaderDivider}" />
+      <ThemeVariantScope Grid.Column="2" RequestedThemeVariant="Light">
         <ContentControl Name="WordHost" Foreground="#202124" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
       </ThemeVariantScope>
-      <Border Name="WordBusy" IsVisible="False" Background="#55000000">
+      <Border Grid.ColumnSpan="3" Name="WordBusy" IsVisible="False" Background="#55000000">
         <Border Background="{DynamicResource ReaderSurface}" CornerRadius="16" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center">
           <StackPanel Spacing="12" Width="220">
             <TextBlock Name="WordProgress" TextWrapping="Wrap" />

@@ -2,72 +2,56 @@
         xmlns:l="using:TranslateAssistant.Desktop.Localization" x:Class="TranslateAssistant.Desktop.ProviderWindow"
         Width="560" Height="666" MinWidth="440" MinHeight="420" Title="{l:Tr 'AI 服务'}"
         Background="{DynamicResource ReaderSurface}" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-  <Grid Margin="24,20">
-    <Grid Name="Form" RowDefinitions="Auto,*,Auto" RowSpacing="14">
-      <TextBlock Name="Heading" FontSize="20" FontWeight="SemiBold"/>
-      <ScrollViewer Grid.Row="1">
-        <StackPanel Spacing="8" Margin="0,0,12,0">
-          <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="6">
-            <TextBlock Text="{l:Tr '服务类型'}"/>
-            <TextBlock Grid.Column="1" Text="{l:Tr '显示名称'}"/>
-            <ComboBox Name="Kind" Grid.Row="1" HorizontalAlignment="Stretch"/>
-            <TextBox Name="LabelBox" Grid.Row="1" Grid.Column="1" Classes="outlineInput" MaxLength="60"/>
-          </Grid>
-          <TextBlock Margin="0,6,0,0" Text="{l:Tr '接口地址'}"/>
-          <TextBox Name="Address" Classes="outlineInput" MaxLength="2048"/>
-          <TextBlock Text="{l:Tr 'API 密钥'}"/>
-          <TextBox Name="Secret" Classes="outlineInput" PasswordChar="●" MaxLength="4096"/>
+  <Grid Margin="24,20" RowDefinitions="Auto,*,Auto" RowSpacing="14">
+    <TextBlock Name="Heading" FontSize="20" FontWeight="SemiBold"/>
+    <ScrollViewer Grid.Row="1">
+      <StackPanel Spacing="8" Margin="0,0,12,0">
+        <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="6">
+          <TextBlock Text="{l:Tr '服务类型'}"/>
+          <TextBlock Grid.Column="1" Text="{l:Tr '显示名称'}"/>
+          <ComboBox Name="Kind" Grid.Row="1" HorizontalAlignment="Stretch"/>
+          <TextBox Name="LabelBox" Grid.Row="1" Grid.Column="1" Classes="outlineInput" MaxLength="60"/>
+        </Grid>
+        <TextBlock Margin="0,6,0,0" Text="{l:Tr '接口地址'}"/>
+        <TextBox Name="Address" Classes="outlineInput" MaxLength="2048"/>
+        <TextBlock Text="{l:Tr 'API 密钥'}"/>
+        <TextBox Name="Secret" Classes="outlineInput" PasswordChar="●" MaxLength="4096"/>
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
           <TextBlock Text="{l:Tr '模型 ID'}"/>
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-            <TextBox Name="ModelId" Classes="outlineInput" MaxLength="200"/>
-            <Button Grid.Column="1" Name="GetModels" Classes="secondary" Content="{l:Tr '获取模型'}" Click="OpenModels"/>
+          <TextBlock Name="ModelStatus" Grid.Column="1" TextAlignment="Right" TextWrapping="Wrap"
+                     FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource ReaderMuted}"/>
+        </Grid>
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <ComboBox Name="ModelId" IsEditable="True" IsTextSearchEnabled="False" MaxDropDownHeight="230"
+                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" MinHeight="36"
+                    PlaceholderText="{l:Tr '选择或输入模型 ID'}" AutomationProperties.Name="{l:Tr '模型 ID'}"/>
+          <Button Grid.Column="1" Name="TestButton" Classes="secondary" Content="{l:Tr '测试连接'}" Click="TestConnection"
+                  ToolTip.Tip="{l:Tr '向当前模型发送一次简短测试请求，可能消耗少量额度。'}"/>
+        </Grid>
+        <TextBlock Name="TestStatus" IsVisible="False" TextWrapping="Wrap" FontSize="13"/>
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+          <CheckBox Name="Images" Content="{l:Tr '允许发送图片'}"/>
+          <Grid Name="Billing" Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock Name="Amount" TextWrapping="Wrap" TextAlignment="Right" VerticalAlignment="Center"/>
+            <Button Name="BalanceButton" Grid.Column="1" Classes="secondary" Content="{l:Tr '查询余额'}" Click="Balance"/>
           </Grid>
-          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-            <CheckBox Name="Images" Content="{l:Tr '允许发送图片'}"/>
-            <Grid Name="Billing" Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <TextBlock Name="Amount" TextWrapping="Wrap" TextAlignment="Right" VerticalAlignment="Center"/>
-              <Button Name="BalanceButton" Grid.Column="1" Classes="secondary" Content="{l:Tr '查询余额'}" Click="Balance"/>
-            </Grid>
-          </Grid>
-          <Expander Name="Aliyun" Header="{l:Tr '阿里云余额凭据（可选）'}" HorizontalAlignment="Stretch"
-                    HorizontalContentAlignment="Stretch">
-            <StackPanel Spacing="6">
-              <TextBlock Text="{l:Tr '仅用于查询阿里云账户可用额度。请使用只有查账权限的 RAM 用户。'}"
-                         TextWrapping="Wrap" Foreground="{DynamicResource ReaderMuted}"/>
-              <TextBox Name="AccessId" Classes="outlineInput" PlaceholderText="AccessKey ID" PasswordChar="●" MaxLength="128"/>
-              <TextBox Name="AccessSecret" Classes="outlineInput" PlaceholderText="AccessKey Secret" PasswordChar="●" MaxLength="512"/>
-            </StackPanel>
-          </Expander>
-          <TextBlock Name="Problem" IsVisible="False" TextWrapping="Wrap" Foreground="{DynamicResource ReaderError}"/>
-        </StackPanel>
-      </ScrollViewer>
-      <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
-        <Button Name="DeleteButton" Classes="quiet" Foreground="{DynamicResource ReaderError}" Click="Remove" Content="{l:Tr '删除'}"/>
-        <Button Grid.Column="2" Classes="quiet" Click="Cancel" IsCancel="True" Content="{l:Tr '取消'}"/>
-        <Button Grid.Column="3" Classes="primary" Click="Accept" Content="{l:Tr '确定'}"/>
-      </Grid>
-    </Grid>
-    <Grid Name="Picker" IsVisible="False" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="14">
-      <TextBlock Text="{l:Tr '选择模型'}" FontSize="20" FontWeight="SemiBold"/>
-      <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="8">
-        <TextBox Name="ModelSearch" Classes="outlineInput" PlaceholderText="{l:Tr '搜索模型 ID'}" TextChanged="FilterModels"/>
-        <Button Grid.Column="1" Name="Reload" Classes="secondary" Content="{l:Tr '刷新'}" Click="RefreshModels"/>
-      </Grid>
-      <Grid Grid.Row="2">
-        <ListBox Name="Models" Background="Transparent" BorderThickness="0" DoubleTapped="ChooseModel"
-                 KeyDown="ModelKeyDown" SelectionChanged="ModelSelected" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-          <ListBox.ItemTemplate>
-            <DataTemplate x:DataType="x:String"><TextBlock Text="{Binding .}" TextWrapping="Wrap" /></DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
-        <TextBlock Name="ModelStatus" TextWrapping="Wrap" Foreground="{DynamicResource ReaderMuted}"
-                   HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"/>
-      </Grid>
-      <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-        <TextBlock Name="ModelCount" VerticalAlignment="Center" Foreground="{DynamicResource ReaderMuted}"/>
-        <Button Grid.Column="1" Classes="quiet" Click="Back" Content="{l:Tr '返回'}"/>
-        <Button Grid.Column="2" Name="UseModel" Classes="primary" Click="ChooseModel" IsEnabled="False" Content="{l:Tr '选择'}"/>
-      </Grid>
+        </Grid>
+        <Expander Name="Aliyun" Header="{l:Tr '阿里云余额凭据（可选）'}" HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Stretch">
+          <StackPanel Spacing="6">
+            <TextBlock Text="{l:Tr '仅用于查询阿里云账户可用额度。请使用只有查账权限的 RAM 用户。'}"
+                       TextWrapping="Wrap" Foreground="{DynamicResource ReaderMuted}"/>
+            <TextBox Name="AccessId" Classes="outlineInput" PlaceholderText="AccessKey ID" PasswordChar="●" MaxLength="128"/>
+            <TextBox Name="AccessSecret" Classes="outlineInput" PlaceholderText="AccessKey Secret" PasswordChar="●" MaxLength="512"/>
+          </StackPanel>
+        </Expander>
+        <TextBlock Name="Problem" IsVisible="False" TextWrapping="Wrap" Foreground="{DynamicResource ReaderError}"/>
+      </StackPanel>
+    </ScrollViewer>
+    <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+      <Button Name="DeleteButton" Classes="quiet" Foreground="{DynamicResource ReaderError}" Click="Remove" Content="{l:Tr '删除'}"/>
+      <Button Grid.Column="2" Classes="quiet" Click="Cancel" IsCancel="True" Content="{l:Tr '取消'}"/>
+      <Button Grid.Column="3" Classes="primary" Click="Accept" Content="{l:Tr '确定'}"/>
     </Grid>
   </Grid>
 </Window>

@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.VisualTree;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -32,6 +33,31 @@ public sealed class ProviderTests
         Response(new { choices = new[] { new { message = new { content = answer } } } });
     private static HttpResponseMessage Messages(string answer) =>
         Response(new { content = new[] { new { type = "thinking", text = "ignored" }, new { type = "text", text = answer } } });
+
+    [Fact]
+    public async Task ConnectivityChecksTheSelectedModelWithoutSendingBillingCredentialsOrUsingFallback()
+    {
+        foreach (var p in new[] { Custom, Ali, Anthropic, AiProvider.DeepSeek("key") })
+        {
+            var handler = new Handler((request, _) =>
+            {
+                Assert.Equal(HttpMethod.Post, request.Method);
+                Assert.Equal(p.Endpoint(), request.RequestUri);
+                using var json = JsonDocument.Parse(request.Content!.ReadAsStream());
+                Assert.Equal(p.Model, json.RootElement.GetProperty("model").GetString());
+                Assert.DoesNotContain("ram-id", request.ToString() + json.RootElement);
+                return p.Kind == ProviderKind.Anthropic ? Messages("ok") : OpenAI("ok");
+            });
+            using var client = new HttpClient(handler);
+            await ProviderModels.TestAsync(p, default, client);
+            Assert.Equal(1, handler.Calls);
+        }
+        using var rejected = new HttpClient(new Handler((_, _) => new(HttpStatusCode.Unauthorized)));
+        var failure = await Assert.ThrowsAsync<ProviderFailure>(() => ProviderModels.TestAsync(Custom, default, rejected));
+        Assert.Equal("HTTP 401", failure.Message);
+        using var empty = new HttpClient(new Handler((_, _) => OpenAI("")));
+        await Assert.ThrowsAsync<ProviderFailure>(() => ProviderModels.TestAsync(Custom, default, empty));
+    }
 
     [Fact]
     public void CredentialBundlePreservesOrderAndMigratesLegacyKey()
@@ -267,30 +293,59 @@ public sealed class ProviderTests
 [Collection("Word UI")]
 public sealed class ProviderWindowTests(WordUiFixture ui) : IClassFixture<WordUiFixture>
 {
-    [Fact]
-    public Task FetchFilterAndChooseWithoutChangingCredentials() => ui.Session.Dispatch(() =>
+    private static void PumpUntil(Func<bool> condition)
     {
-        using var client = new HttpClient(new ProviderTests.Handler((_, _) => new(HttpStatusCode.OK)
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        while (!condition() && timer.Elapsed < TimeSpan.FromSeconds(5))
         {
-            Content = new StringContent("""{"data":[{"id":"alpha"},{"id":"beta"}]}""")
-        }));
-        var editor = new TranslateAssistant.Desktop.ProviderWindow(AiProvider.DeepSeek("test-only"), client);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(10);
+        }
+        Assert.True(condition());
+    }
+
+    [Fact]
+    public Task AutoLoadDebouncesEditsAndPreservesManualModel() => ui.Session.Dispatch(() =>
+    {
+        string? tested = null;
+        var handler = new ProviderTests.Handler((r, _) =>
+        {
+            if (r.Method == HttpMethod.Get)
+                return new(HttpStatusCode.OK) { Content = new StringContent("""{"data":[{"id":"alpha"},{"id":"beta"}]}""") };
+            using var body = JsonDocument.Parse(r.Content!.ReadAsStream());
+            tested = body.RootElement.GetProperty("model").GetString();
+            return new(HttpStatusCode.OK) { Content = new StringContent("""{"choices":[{"message":{"content":"ok"}}]}""") };
+        });
+        using var client = new HttpClient(handler);
+        var editor = new TranslateAssistant.Desktop.ProviderWindow(AiProvider.Preset(ProviderKind.OpenAI), client);
         try
         {
             editor.Show();
-            void Click(string name) => editor.FindControl<Button>(name)!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-            var model = editor.FindControl<TextBox>("ModelId")!;
-            model.Text = "";
-            Click("GetModels");
-            var models = editor.FindControl<ListBox>("Models")!;
-            editor.FindControl<TextBox>("ModelSearch")!.Text = "BET";
-            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-            Assert.Equal("beta", Assert.Single(models.Items.Cast<string>()));
-            Assert.True(string.IsNullOrEmpty(model.Text));
-            models.SelectedIndex = 0;
-            Click("UseModel");
+            var secret = editor.FindControl<TextBox>("Secret")!;
+            secret.Text = "first";
+            secret.Text = "test-only";
+            var model = editor.FindControl<ComboBox>("ModelId")!;
+            Assert.True(model.IsEditable);
+            model.Text = "custom";
+            PumpUntil(() => model.ItemCount == 2);
+            Assert.Equal(1, handler.Calls);
+            Assert.Equal("custom", model.Text);
+            model.SelectedIndex = 1;
             Assert.Equal("beta", model.Text);
-            Assert.Equal("test-only", editor.FindControl<TextBox>("Secret")!.Text);
+            var input = model.GetVisualDescendants().OfType<TextBox>().First();
+            input.Focus();
+            input.Text = "manual";
+            var button = editor.FindControl<Button>("TestButton")!;
+            button.Focus();
+            button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            PumpUntil(() => button.IsEnabled);
+            Assert.Equal("manual", tested);
+            Assert.Equal(2, handler.Calls);
+            Assert.True(editor.FindControl<TextBlock>("TestStatus")!.IsVisible);
+            secret.Text = "";
+            Assert.Equal(0, model.ItemCount);
+            Assert.Equal("manual", model.Text);
+            Assert.False(editor.FindControl<TextBlock>("TestStatus")!.IsVisible);
         }
         finally { editor.Close(); }
     }, CancellationToken.None);

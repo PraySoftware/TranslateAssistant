@@ -31,10 +31,12 @@ public sealed record AiProvider(ProviderKind Kind, string Name, string BaseUrl, 
         return ValidSecret(ApiKey);
     }
 
-    internal static bool IsModelId(string? model) => model is { Length: > 0 and <= 200 } &&
+    public static bool IsModelId(string? model) => model is { Length: > 0 and <= 200 } &&
         !model.Any(c => char.IsWhiteSpace(c) || char.IsControl(c));
 
     private static bool ValidSecret(string value) => value is { Length: <= 4096 } && value.All(c => c is >= '!' and <= '~');
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool CanConnect => IsValidEndpoint() && (ApiKey.Length > 0 || new Uri(BaseUrl).IsLoopback);
     [System.Text.Json.Serialization.JsonIgnore]
     public bool Ready => Enabled && IsValid() && (ApiKey.Length > 0 || new Uri(BaseUrl).IsLoopback);
     [System.Text.Json.Serialization.JsonIgnore]
@@ -96,4 +98,4 @@ public static class ProviderChain
     }
 }
 
-internal sealed class ProviderFailure(string message) : Exception(message);
+public sealed class ProviderFailure(string message) : Exception(message);

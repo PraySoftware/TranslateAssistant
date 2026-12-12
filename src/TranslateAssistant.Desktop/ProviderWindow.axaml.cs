@@ -1,7 +1,7 @@
 using Avalonia.Controls;
 using Avalonia;
 using Avalonia.Interactivity;
-using Avalonia.Input;
+using System.Diagnostics;
 using TranslateAssistant.Core.Assistant;
 
 namespace TranslateAssistant.Desktop;
@@ -11,7 +11,7 @@ public sealed partial class ProviderWindow : Window
     private readonly CancellationTokenSource lifetime = new();
     private bool enabled;
     private CancellationTokenSource? loading;
-    private string[] modelIds = [];
+    private CancellationTokenSource? testing;
     private readonly HttpClient? modelClient;
     internal bool Deleted { get; private set; }
     public ProviderWindow() : this(null) { }
@@ -26,18 +26,30 @@ public sealed partial class ProviderWindow : Window
         Kind.IsEnabled = existing == null;
         DeleteButton.IsVisible = existing != null;
         Populate(existing ?? AiProvider.DeepSeek(""));
-        Kind.SelectionChanged += (_, _) => Populate(AiProvider.Preset((ProviderKind)Kind.SelectedIndex));
-        // Changing an endpoint must never silently forward the old credential.
+        Kind.SelectionChanged += (_, _) =>
+        {
+            if (Kind.SelectedIndex < 0) return;
+            Populate(AiProvider.Preset((ProviderKind)Kind.SelectedIndex));
+            RefreshModels();
+        };
+        // Invalidate credentials before a changed endpoint can start discovery.
         Address.PropertyChanged += (_, e) =>
         {
-            if (e.Property == TextBox.TextProperty) Secret.Text = "";
+            if (e.Property != TextBox.TextProperty) return;
+            Secret.Text = "";
+            RefreshModels();
+        };
+        Secret.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == TextBox.TextProperty) RefreshModels();
+        };
+        ModelId.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == ComboBox.TextProperty) ResetTest();
         };
         foreach (var box in new[] { Secret, AccessId, AccessSecret })
             box.TextChanged += (_, _) => Amount.Text = "";
-        KeyDown += (_, e) =>
-        {
-            if (Picker.IsVisible && e.Key == Key.Escape) { ClosePicker(); e.Handled = true; }
-        };
+        Opened += (_, _) => RefreshModels();
         Closed += (_, _) => { lifetime.Cancel(); lifetime.Dispose(); };
     }
 
@@ -78,96 +90,85 @@ public sealed partial class ProviderWindow : Window
     private static AiProvider WithKey(AiProvider p) => p.Kind == ProviderKind.DeepSeek && p.ApiKey == "" ?
         p with { ApiKey = Environment.GetEnvironmentVariable("DEEPSEEK_API_KEY")?.Trim() ?? "" } : p;
 
-    private async void OpenModels(object? sender, RoutedEventArgs args)
+    private void SetModels(string[] ids)
     {
-        // Discovery must work before a model or display name has been chosen.
-        var p = WithKey(Read());
-        if (!p.IsValidEndpoint() || p.ApiKey.Length == 0 && !new Uri(p.BaseUrl).IsLoopback)
-        {
-            Problem.Text = Ui.Text("请检查接口地址和 API 密钥。");
-            Problem.IsVisible = true;
-            Problem.BringIntoView();
-            return;
-        }
-        Problem.IsVisible = false;
-        Form.IsVisible = false;
-        Picker.IsVisible = true;
-        ModelSearch.Text = "";
-        ModelSearch.Focus();
-        await FetchModels(p);
+        // A late list must not replace a saved or manually typed model.
+        var text = ModelId.Text;
+        ModelId.ItemsSource = ids;
+        ModelId.Text = text;
     }
 
-    private async void RefreshModels(object? sender, RoutedEventArgs args) =>
-        await FetchModels(WithKey(Read()));
-
-    private async Task FetchModels(AiProvider p)
+    private async void RefreshModels()
     {
+        if (!IsVisible || lifetime.IsCancellationRequested) return;
+        loading?.Cancel();
+        ResetTest();
+        SetModels([]);
+        ModelStatus.Text = "";
+        Problem.IsVisible = false;
+        var p = WithKey(Read());
+        if (!p.CanConnect) return;
+
         using var request = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         loading = request;
-        Reload.IsEnabled = false;
-        modelIds = [];
-        Models.ItemsSource = null;
-        ModelCount.Text = "";
-        ModelStatus.Text = Ui.Text("正在查询…");
         try
         {
-            var fetched = await ProviderModels.ListAsync(p, request.Token, modelClient);
+            await Task.Delay(500, request.Token);
+            ModelStatus.Text = Ui.Text("正在获取模型…");
+            var ids = await ProviderModels.ListAsync(p, request.Token, modelClient);
             if (request.IsCancellationRequested) return;
-            modelIds = fetched;
-            if (modelIds.Length == 0) ModelStatus.Text = Ui.Text("服务未返回可选模型，可返回手动填写模型 ID。");
-            else ShowMatches();
+            SetModels(ids);
+            ModelStatus.Text = ids.Length == 0 ? Ui.Text("模型列表为空，可手动输入 ID") : Ui.Format($"可选模型 {ids.Length} 个");
         }
         catch (Exception ex)
         {
             if (request.IsCancellationRequested) return;
-            ModelStatus.Text = Ui.Text("获取失败，请检查接口地址和密钥，或返回手动填写模型 ID。") +
-                (ex is HttpRequestException { StatusCode: { } code } ? $" HTTP {(int)code}" : "");
+            ModelStatus.Text = Ui.Text("无法获取列表，可手动输入 ID") +
+                (ex is HttpRequestException { StatusCode: { } code } ? $" · HTTP {(int)code}" : "");
+        }
+        finally { if (loading == request) loading = null; }
+    }
+
+    private void ResetTest()
+    {
+        testing?.Cancel();
+        TestButton.IsEnabled = true;
+        TestStatus.IsVisible = false;
+    }
+
+    private async void TestConnection(object? sender, RoutedEventArgs args)
+    {
+        var p = WithKey(Read());
+        TestStatus.IsVisible = true;
+        TestStatus.Foreground = App.Brush("ReaderError");
+        if (!p.CanConnect || !AiProvider.IsModelId(p.Model))
+        {
+            TestStatus.Text = Ui.Text("请检查接口地址、API 密钥和模型 ID。");
+            return;
+        }
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        testing = request;
+        TestButton.IsEnabled = false;
+        TestStatus.Foreground = App.Brush("ReaderMuted");
+        TestStatus.Text = Ui.Text("正在测试连接…");
+        var timer = Stopwatch.StartNew();
+        try
+        {
+            await ProviderModels.TestAsync(p, request.Token, modelClient);
+            if (request.IsCancellationRequested) return;
+            TestStatus.Foreground = App.Brush("ReaderAccent");
+            TestStatus.Text = Ui.Text("连接成功") + $" · {timer.ElapsedMilliseconds} ms";
+        }
+        catch (Exception ex)
+        {
+            if (request.IsCancellationRequested) return;
+            TestStatus.Foreground = App.Brush("ReaderError");
+            TestStatus.Text = Ui.Text("连接失败") + " · " + (ex is ProviderFailure ? Ui.Text(ex.Message) : Ui.Text("请检查接口地址和 API 密钥。"));
         }
         finally
         {
-            if (loading == request) { loading = null; Reload.IsEnabled = true; }
+            if (testing == request) { testing = null; TestButton.IsEnabled = true; }
         }
-    }
-
-    private void FilterModels(object? sender, TextChangedEventArgs args)
-    {
-        if (modelIds.Length != 0) ShowMatches();
-    }
-
-    private void ShowMatches()
-    {
-        string query = ModelSearch.Text?.Trim() ?? "";
-        var matches = modelIds.Where(id => id.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
-        ModelCount.Text = $"{matches.Length} / {modelIds.Length}";
-        ModelStatus.Text = matches.Length == 0 ? Ui.Text("没有匹配的模型") : "";
-        Models.ItemsSource = matches;
-        Models.SelectedItem = matches.FirstOrDefault(id => id == ModelId.Text);
-        if (Models.SelectedItem != null) Models.ScrollIntoView(Models.SelectedItem);
-    }
-
-    private void ModelSelected(object? sender, SelectionChangedEventArgs args) =>
-        UseModel.IsEnabled = Models.SelectedItem is string;
-
-    private void ModelKeyDown(object? sender, KeyEventArgs args)
-    {
-        if (args.Key == Key.Enter) { ChooseModel(sender, args); args.Handled = true; }
-    }
-
-    private void ChooseModel(object? sender, RoutedEventArgs args)
-    {
-        if (Models.SelectedItem is not string id) return;
-        ModelId.Text = id;
-        ClosePicker();
-    }
-
-    private void Back(object? sender, RoutedEventArgs args) => ClosePicker();
-
-    private void ClosePicker()
-    {
-        loading?.Cancel();
-        Picker.IsVisible = false;
-        Form.IsVisible = true;
-        GetModels.Focus();
     }
 
     private async void Balance(object? sender, RoutedEventArgs args)

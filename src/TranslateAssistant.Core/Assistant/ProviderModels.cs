@@ -4,6 +4,15 @@ namespace TranslateAssistant.Core.Assistant;
 
 public static class ProviderModels
 {
+    // A working catalog does not guarantee access to the selected model, and vice versa.
+    public static async Task TestAsync(AiProvider provider, CancellationToken token, HttpClient? client = null)
+    {
+        if (!provider.CanConnect || !AiProvider.IsModelId(provider.Model)) throw new ArgumentException(nameof(provider));
+        await ProviderTransport.CompleteAsync(client ?? ProviderTransport.Client, provider,
+            "Return a short JSON object.", [new { role = "user", content = "Reply with {\"ok\":true}." }],
+            AssistantThinkingEffort.Off, 64, 20, token).ConfigureAwait(false);
+    }
+
     // Model discovery is scoped to the edited endpoint. Never fall back to a different provider.
     public static async Task<string[]> ListAsync(AiProvider provider, CancellationToken token, HttpClient? client = null)
     {

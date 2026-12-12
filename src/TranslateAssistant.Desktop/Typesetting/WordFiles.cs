@@ -91,7 +91,19 @@ internal static class WordFiles
         return document;
     }
 
-    public static async Task SaveAsync(Document document, string path)
+    public static void Backup(string path, bool enabled)
+    {
+        if (!enabled || !File.Exists(path)) return;
+        string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.Copy(path, temp);
+            File.Move(temp, path + ".bak", true);
+        }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
+    }
+
+    public static async Task SaveAsync(Document document, string path, bool backup = false)
     {
         if (!Supports(path))
             throw new InvalidDataException(Ui.Text("请选择 DOCX、DOC 或 ODT 文档。"));
@@ -106,6 +118,7 @@ internal static class WordFiles
             string ready = extension == ".docx" ? docx : await ConvertAsync(docx, extension);
             // Stage the completed file on the target volume, even when the temp folder is on another drive.
             File.Copy(ready, output);
+            Backup(path, backup);
             File.Move(output, path, overwrite: true);
         }
         finally

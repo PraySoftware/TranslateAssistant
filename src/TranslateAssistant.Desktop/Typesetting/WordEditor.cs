@@ -9,7 +9,7 @@ using ProEdit.Word.Avalonia;
 
 namespace TranslateAssistant.Desktop.Typesetting;
 
-internal enum WordAction { New, Open, Save, SaveAs }
+internal enum WordAction { New, Open, Save, SaveAs, Pdf, Epub, Print }
 
 internal sealed partial class WordEditor
 {
@@ -22,7 +22,8 @@ internal sealed partial class WordEditor
     public string? Path { get; private set; }
     public event Action? Changed;
 
-    public WordEditor(Window owner, Func<WordAction, Task> execute, Func<ShortcutAction, ReaderChord>? chord = null)
+    public WordEditor(Window owner, Func<WordAction, Task> execute, Func<ShortcutAction, ReaderChord>? chord = null,
+        TranslateAssistant.Core.Settings.AppSettings? defaults = null)
     {
         Control = new WordEditorControl { OwnerWindow = owner };
         view = Control.FindControl<DocumentView>("EditorView")!;
@@ -32,6 +33,7 @@ internal sealed partial class WordEditor
         var toolbar = Control.FindControl<RibbonControl>("Ribbon")!;
         toolbar.Model = CreateRibbon(toolbar.Model!, execute);
         new WordChrome(chord).Apply(Control, toolbar, view);
+        preferences = defaults;
         Replace(null, null);
         view.EditorStateChanged += (_, _) =>
         {
@@ -44,6 +46,17 @@ internal sealed partial class WordEditor
                 Changed?.Invoke();
             });
         };
+    }
+
+    internal int Version => history!.Version;
+    internal bool CanAutoSave => IsDirty && (Path != null || Embedded != null) && !view.IsHeaderFooterEditing;
+
+    internal void AutoSaved(int version, TranslateAssistant.Core.Projects.ProjectDocument? embedded)
+    {
+        // A slow save must not mark typing performed after the snapshot as saved.
+        Embedded = embedded;
+        savedVersion = version;
+        Changed?.Invoke();
     }
 
     public bool IsDirty => history?.Version != savedVersion;
@@ -96,7 +109,7 @@ internal sealed partial class WordEditor
         // Loading a document resets the service registry. Keep the host service that
         // actually controls the visible rulers and navigation pane, not just its flags.
         view.TryGetService<IEditorViewOptionsService>(out var options);
-        Control.SetInitialDocument(document ?? DocumentClone.Clone(blank), path);
+        Control.SetInitialDocument(document ?? WordTemplateBuilder.Create(blank, preferences?.Word.Template), path);
         if (options is WordEditorViewOptionsService) view.RegisterService(options);
         if (preferences != null) ApplyPreferences(preferences);
         MarkSaved(path);
@@ -137,15 +150,15 @@ internal sealed partial class WordEditor
 
     private static RibbonModel CreateRibbon(RibbonModel original, Func<WordAction, Task> execute)
     {
-        var file = original.Tabs.First(t => t.Id == "file");
-        var print = file.Groups.SelectMany(g => g.Controls).First(c => c.Id == "print");
         IRibbonControl[] controls =
         [
             new RibbonButton("new", Ui.Text("新建"), new Command(() => execute(WordAction.New)), "N"),
             new RibbonButton("open", Ui.Text("打开…"), new Command(() => execute(WordAction.Open)), "O"),
             new RibbonButton("save", Ui.Text("保存"), new Command(() => execute(WordAction.Save)), "S"),
             new RibbonButton("save-as", Ui.Text("另存为…"), new Command(() => execute(WordAction.SaveAs)), "A"),
-            print
+            new RibbonButton("pdf", Ui.Text("导出 PDF"), new Command(() => execute(WordAction.Pdf)), "P"),
+            new RibbonButton("epub", Ui.Text("导出 EPUB"), new Command(() => execute(WordAction.Epub)), "E"),
+            new RibbonButton("print", Ui.Text("打印"), new Command(() => execute(WordAction.Print)), "T")
         ];
         var fileTab = new RibbonTab("file", Ui.Text("文件"),
             [new RibbonGroup("file", Ui.Text("文件"), controls, keyTip: "FI")], keyTip: "F");

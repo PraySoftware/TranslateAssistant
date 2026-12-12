@@ -34,6 +34,7 @@ public sealed partial class MainWindow
             {
                 typesetting = new WordSession(this, this, SetWordBusy, () => WordWorkspace.IsVisible && !placingPicture && !closing);
                 SetSourceOutline(settings.WordOutlineOnOpen);
+                SetWordWidth(settings.Word.FullWidth);
                 WordHost.Content = typesetting.Editor.Control;
                 typesetting.Editor.Changed += RefreshWordHeading;
             }
@@ -56,7 +57,7 @@ public sealed partial class MainWindow
         WordWorkspace.IsVisible = WordTitle.IsVisible = WordActions.IsVisible = SourceHint.IsVisible = typeset;
         StatusText.IsVisible = !typeset;
         QueueShortcutHints();
-        MaterialMotion.Reveal(typeset ? SourcePane : ReaderWorkspace);
+        MaterialMotion.Reveal(!typeset ? ReaderWorkspace : SourcePane.IsVisible ? SourcePane : WordSurface);
         if (OperatingSystem.IsMacOS())
             NativeMenu.SetMenu(this, typeset ? typesetting!.FileMenu : readerNativeMenu);
         TranslationTab.Classes.Set("tonal", !typeset);
@@ -120,9 +121,12 @@ public sealed partial class MainWindow
             this.window = window;
             this.busy = busy;
             this.active = active;
-            Editor = new WordEditor(window, action => Run(action), host.Chord);
+            Editor = new WordEditor(window, action => Run(action), host.Chord, host.settings);
             Editor.Control.Loaded += (_, _) => Editor.ApplyPreferences(host.settings);
             Editor.Control.WindowFactory = OpenCopy;
+            saveTimer.Tick += SaveTick;
+            window.Closed += (_, _) => saveTimer.Stop();
+            ScheduleSave();
             window.AddHandler(KeyDownEvent, WordShortcut, RoutingStrategies.Tunnel);
             if (OperatingSystem.IsMacOS())
             {
@@ -131,6 +135,9 @@ public sealed partial class MainWindow
                 Add("打开…", WordAction.Open, ShortcutAction.Open);
                 Add("保存", WordAction.Save, ShortcutAction.Save);
                 Add("另存为…", WordAction.SaveAs, ShortcutAction.SaveAs);
+                Add("导出 PDF", WordAction.Pdf, ShortcutAction.WordPdf);
+                Add("导出 EPUB", WordAction.Epub, ShortcutAction.WordEpub);
+                Add("打印", WordAction.Print, ShortcutAction.WordPrint);
                 FileMenu = new NativeMenu { Items = { new NativeMenuItem(Ui.Text("文件")) { Menu = menu } } };
                 RefreshBindings();
                 void Add(string title, WordAction action, ShortcutAction shortcut)
@@ -185,6 +192,7 @@ public sealed partial class MainWindow
         public void ApplyPreferences(TranslateAssistant.Core.Settings.AppSettings prior)
         {
             Editor.ApplyPreferences(host.settings, prior);
+            ScheduleSave();
             foreach (var copy in copies) copy.ApplyPreferences(prior);
         }
 
@@ -217,19 +225,25 @@ public sealed partial class MainWindow
                 if (native == action && Editor.Editing) return;
                 if (e.Source is TextBox && !Editor.Editing &&
                     action is ShortcutAction.UndoProject or ShortcutAction.WordRedo) return;
-                if (window != host && action is >= ShortcutAction.WordText and <= ShortcutAction.WordNext) return;
+                if (window != host && action is >= ShortcutAction.WordText and <= ShortcutAction.WordExpand) return;
                 e.Handled = true;
                 try
                 {
+                    if (action is >= ShortcutAction.WordText and <= ShortcutAction.WordNext && !host.SourcePane.IsVisible)
+                        host.SetWordWidth(false);
                     switch (action)
                     {
                         case ShortcutAction.Settings: await host.ShowSettings(); break;
                         case ShortcutAction.Help: await host.ShowShortcutHelp(); break;
                         case ShortcutAction.Manual: host.ManualClicked(null, new RoutedEventArgs()); break;
+                        case ShortcutAction.WordPdf: await Run(WordAction.Pdf); break;
+                        case ShortcutAction.WordEpub: await Run(WordAction.Epub); break;
+                        case ShortcutAction.WordPrint: await Run(WordAction.Print); break;
                         case ShortcutAction.WordNew: await Run(WordAction.New); break;
                         case ShortcutAction.Open: await Run(WordAction.Open); break;
                         case ShortcutAction.Save: await Run(WordAction.Save); break;
                         case ShortcutAction.SaveAs: await Run(WordAction.SaveAs); break;
+                        case ShortcutAction.WordExpand: host.SetWordWidth(host.SourcePane.IsVisible); break;
                         case ShortcutAction.WordText: host.SelectSourceTool(false); break;
                         case ShortcutAction.WordPicture: host.SelectSourceTool(true); break;
                         case ShortcutAction.WordOutline: host.SetSourceOutline(!host.SourceOutline.IsVisible); break;
@@ -254,6 +268,11 @@ public sealed partial class MainWindow
             Running = true;
             try
             {
+                if (action is WordAction.Pdf or WordAction.Epub or WordAction.Print)
+                {
+                    await Publish(action);
+                    return;
+                }
                 if (action is WordAction.Save or WordAction.SaveAs)
                 {
                     await SaveWord(window, action == WordAction.SaveAs);
@@ -304,7 +323,7 @@ public sealed partial class MainWindow
                 string? path = Editor.Path;
                 if (saveAs || path is null)
                 {
-                    string ext = path is null ? ".docx" : Path.GetExtension(path).ToLowerInvariant();
+                    string ext = path is null ? DefaultExtension : Path.GetExtension(path).ToLowerInvariant();
                     var result = await owner.StorageProvider.SaveFilePickerWithResultAsync(new FilePickerSaveOptions
                     {
                         Title = Ui.Text("保存排版文档"),
@@ -326,7 +345,7 @@ public sealed partial class MainWindow
                 busy(Ui.Text("正在保存文档…"));
                 using var trace = App.Log.Begin("排版", "保存", Path.GetExtension(path));
                 var copy = Editor.Snapshot();
-                await Task.Run(() => WordFiles.SaveAsync(copy, path));
+                await Task.Run(() => WordFiles.SaveAsync(copy, path, host.settings.Word.Backup));
                 Editor.MarkSaved(path);
                 trace.Complete();
                 return true;

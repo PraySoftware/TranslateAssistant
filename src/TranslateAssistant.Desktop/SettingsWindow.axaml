@@ -150,9 +150,10 @@
         <StackPanel Tag="{l:Tr '排版'}" Spacing="6">
         <StackPanel Spacing="6">
 
+          <CheckBox Name="WordFull" Content="{l:Tr '进入排版时收起 PDF'}" />
           <CheckBox Name="WordFit" Content="{l:Tr '排版文档适合页宽'}" />
           <CheckBox Name="WordOutline" Content="{l:Tr '进入排版时展开句子大纲'}" />
-                  <TextBlock Text="{l:Tr '文档视图'}" Classes="section" Margin="0,12,0,4"/>
+          <TextBlock Text="{l:Tr '文档视图'}" Classes="section" Margin="0,12,0,4"/>
           <CheckBox Name="WordRuler" Content="{l:Tr '显示标尺'}" />
           <CheckBox Name="WordGrid" Content="{l:Tr '显示网格线'}" />
           <CheckBox Name="WordMarks" Content="{l:Tr '显示编辑标记'}" />
@@ -162,7 +163,107 @@
           <CheckBox Name="WordSpell" Content="{l:Tr '键入时检查拼写'}" />
           <CheckBox Name="WordGrammar" Content="{l:Tr '键入时检查语法'}" />
           <CheckBox Name="WordStyle" Content="{l:Tr '键入时检查文体'}" />
+          <TextBlock Classes="section" Margin="0,12,0,4" Text="{l:Tr '视图与渲染'}"/>
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="16" RowSpacing="8" RowDefinitions="Auto,Auto">
+            <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4"><TextBlock Text="{l:Tr '默认视图'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <ComboBox Name="WordView" AutomationProperties.Name="{l:Tr '默认视图'}" HorizontalAlignment="Stretch" Width="NaN"><ComboBoxItem Content="{l:Tr '打印布局'}"/><ComboBoxItem Content="{l:Tr 'Web 布局'}"/><ComboBoxItem Content="{l:Tr '大纲'}"/><ComboBoxItem Content="{l:Tr '草稿'}"/><ComboBoxItem Content="{l:Tr '阅读模式'}"/></ComboBox></StackPanel>
+            <StackPanel Grid.Row="0" Grid.Column="1" Spacing="4"><TextBlock Text="{l:Tr '缩放比例（%）'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <NumericUpDown Name="WordZoom" AutomationProperties.Name="{l:Tr '缩放比例（%）'}" HorizontalAlignment="Stretch" Minimum="25" Maximum="400" Increment="5" FormatString="0.##" MinHeight="34"/></StackPanel>
+            <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4"><TextBlock Text="{l:Tr '界面文字渲染'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <ComboBox Name="WordRendering" AutomationProperties.Name="{l:Tr '界面文字渲染'}" HorizontalAlignment="Stretch" Width="NaN"><ComboBoxItem Content="{l:Tr '系统默认'}"/><ComboBoxItem Content="{l:Tr '灰度抗锯齿'}"/><ComboBoxItem Content="{l:Tr '次像素抗锯齿'}"/></ComboBox></StackPanel>
+          </Grid>
+          <CheckBox Name="WordShape" Content="{l:Tr 'HarfBuzz 文字塑形'}" />
+          <CheckBox Name="WordCache" Content="{l:Tr '页面缓存'}" />
+          <TextBlock Classes="section" Margin="0,12,0,4" Text="{l:Tr '图片插入'}"/>
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="16" RowSpacing="8" RowDefinitions="Auto,Auto,Auto">
+            <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4"><TextBlock Text="{l:Tr '文字环绕'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <ComboBox Name="PictureWrap" AutomationProperties.Name="{l:Tr '文字环绕'}" HorizontalAlignment="Stretch" Width="NaN"><ComboBoxItem Content="{l:Tr '紧密型'}"/><ComboBoxItem Content="{l:Tr '四周型'}"/><ComboBoxItem Content="{l:Tr '穿越型'}"/><ComboBoxItem Content="{l:Tr '上下型'}"/><ComboBoxItem Content="{l:Tr '衬于文字下方'}"/><ComboBoxItem Content="{l:Tr '浮于文字上方'}"/></ComboBox></StackPanel>
+            <StackPanel Grid.Row="0" Grid.Column="1" Spacing="4"><TextBlock Text="{l:Tr '环绕侧'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <ComboBox Name="PictureSide" AutomationProperties.Name="{l:Tr '环绕侧'}" HorizontalAlignment="Stretch" Width="NaN"><ComboBoxItem Content="{l:Tr '较宽侧'}"/><ComboBoxItem Content="{l:Tr '两侧'}"/><ComboBoxItem Content="{l:Tr '仅左侧'}"/><ComboBoxItem Content="{l:Tr '仅右侧'}"/></ComboBox></StackPanel>
+            <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4"><TextBlock Text="{l:Tr '最大宽度（mm）'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <NumericUpDown Name="PictureWidth" AutomationProperties.Name="{l:Tr '最大宽度（mm）'}" HorizontalAlignment="Stretch" Minimum="0" Maximum="1000" Increment="1" FormatString="0.##" MinHeight="34"/></StackPanel>
+            <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4"><TextBlock Text="{l:Tr '最大高度（mm）'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <NumericUpDown Name="PictureHeight" AutomationProperties.Name="{l:Tr '最大高度（mm）'}" HorizontalAlignment="Stretch" Minimum="0" Maximum="1000" Increment="1" FormatString="0.##" MinHeight="34"/></StackPanel>
+            <StackPanel Grid.Row="2" Grid.Column="0" Spacing="4"><TextBlock Text="{l:Tr '距正文（mm）'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <NumericUpDown Name="PictureDistance" AutomationProperties.Name="{l:Tr '距正文（mm）'}" HorizontalAlignment="Stretch" Minimum="0" Maximum="50" Increment="0.5" FormatString="0.##" MinHeight="34"/></StackPanel>
+          </Grid>
+          <CheckBox Name="PictureShrink" Content="{l:Tr '自动缩小至版心'}" />
+          <TextBlock Text="{l:Tr '最大尺寸设为 0 时不限该方向。'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+          <TextBlock Classes="section" Margin="0,12,0,4" Text="{l:Tr '文档保存'}"/>
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="16" RowSpacing="8" RowDefinitions="Auto">
+            <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4"><TextBlock Text="{l:Tr '默认文件格式'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <ComboBox Name="WordFormat" AutomationProperties.Name="{l:Tr '默认文件格式'}" HorizontalAlignment="Stretch" Width="NaN"><ComboBoxItem Content="DOCX"/><ComboBoxItem Content="DOC"/><ComboBoxItem Content="ODT"/></ComboBox></StackPanel>
+            <StackPanel Grid.Row="0" Grid.Column="1" Spacing="4"><TextBlock Text="{l:Tr '自动保存间隔（分钟）'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <NumericUpDown Name="WordMinutes" AutomationProperties.Name="{l:Tr '自动保存间隔（分钟）'}" HorizontalAlignment="Stretch" Minimum="0" Maximum="120" Increment="1" FormatString="0.##" MinHeight="34"/></StackPanel>
+          </Grid>
+          <CheckBox Name="WordBackup" Content="{l:Tr '保存前保留上一版（.bak）'}" />
+          <TextBlock Text="{l:Tr '间隔为 0 时关闭自动保存。新文档需先保存一次。'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
         </StackPanel>
+        </StackPanel>
+        <StackPanel Name="TemplatePage" Tag="{l:Tr '排版预设'}" Spacing="8">
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+            <ComboBox Name="TemplateList" Width="NaN" HorizontalAlignment="Stretch" PlaceholderText="{l:Tr '自定义'}"
+                      SelectionChanged="SelectTemplate" AutomationProperties.Name="{l:Tr '排版预设'}"/>
+            <Button Grid.Column="1" Classes="secondary" Click="SaveTemplate" Content="{l:Tr '另存为预设'}"/>
+            <Button Grid.Column="2" Name="DeletePreset" Classes="quiet" Click="DeleteTemplate" Content="{l:Tr '删除'}"/>
+          </Grid>
+          <CheckBox Name="UseTemplate" Content="{l:Tr '新建文档时使用以下设置'}"/>
+          <TextBlock Name="TemplateError" IsVisible="False" Foreground="{DynamicResource ReaderError}"/>
+          <StackPanel Name="TemplateFields" Spacing="8">
+          <TextBlock Classes="section" Margin="0,12,0,4" Text="{l:Tr '默认字体'}"/>
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="16" RowSpacing="8" RowDefinitions="Auto,Auto,Auto,Auto">
+            <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4"><TextBlock Text="{l:Tr '文档主语言'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <ComboBox Name="TemplateLanguage" AutomationProperties.Name="{l:Tr '文档主语言'}" HorizontalAlignment="Stretch" Width="NaN"><ComboBoxItem Content="{l:Tr '中文'}"/><ComboBoxItem Content="{l:Tr '日文'}"/><ComboBoxItem Content="{l:Tr '韩文'}"/><ComboBoxItem Content="{l:Tr '英文'}"/></ComboBox></StackPanel>
+            <StackPanel Grid.Row="0" Grid.Column="1" Spacing="4"><TextBlock Text="{l:Tr '字号（pt）'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <NumericUpDown Name="FontPoints" AutomationProperties.Name="{l:Tr '字号（pt）'}" HorizontalAlignment="Stretch" Minimum="5" Maximum="96" Increment="0.5" FormatString="0.##" MinHeight="34"/></StackPanel>
+            <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4"><TextBlock Text="{l:Tr '西文字体'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <AutoCompleteBox Name="LatinFont" AutomationProperties.Name="{l:Tr '西文字体'}" HorizontalAlignment="Stretch" FilterMode="Contains" MinimumPrefixLength="0" MaxDropDownHeight="228" MinHeight="34"/></StackPanel>
+            <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4"><TextBlock Text="{l:Tr '中文字体'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <AutoCompleteBox Name="ChineseFont" AutomationProperties.Name="{l:Tr '中文字体'}" HorizontalAlignment="Stretch" FilterMode="Contains" MinimumPrefixLength="0" MaxDropDownHeight="228" MinHeight="34"/></StackPanel>
+            <StackPanel Grid.Row="2" Grid.Column="0" Spacing="4"><TextBlock Text="{l:Tr '日文字体'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <AutoCompleteBox Name="JapaneseFont" AutomationProperties.Name="{l:Tr '日文字体'}" HorizontalAlignment="Stretch" FilterMode="Contains" MinimumPrefixLength="0" MaxDropDownHeight="228" MinHeight="34"/></StackPanel>
+            <StackPanel Grid.Row="2" Grid.Column="1" Spacing="4"><TextBlock Text="{l:Tr '韩文字体'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <AutoCompleteBox Name="KoreanFont" AutomationProperties.Name="{l:Tr '韩文字体'}" HorizontalAlignment="Stretch" FilterMode="Contains" MinimumPrefixLength="0" MaxDropDownHeight="228" MinHeight="34"/></StackPanel>
+            <StackPanel Grid.Row="3" Grid.Column="0" Spacing="4"><TextBlock Text="{l:Tr '缺失字体回退'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <AutoCompleteBox Name="FallbackFont" AutomationProperties.Name="{l:Tr '缺失字体回退'}" HorizontalAlignment="Stretch" FilterMode="Contains" MinimumPrefixLength="0" MaxDropDownHeight="228" MinHeight="34"/></StackPanel>
+          </Grid>
+          <TextBlock Classes="section" Margin="0,12,0,4" Text="{l:Tr '段落'}"/>
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="16" RowSpacing="8" RowDefinitions="Auto,Auto,Auto">
+            <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4"><TextBlock Text="{l:Tr '对齐方式'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <ComboBox Name="AlignmentChoice" AutomationProperties.Name="{l:Tr '对齐方式'}" HorizontalAlignment="Stretch" Width="NaN"><ComboBoxItem Content="{l:Tr '左对齐'}"/><ComboBoxItem Content="{l:Tr '居中'}"/><ComboBoxItem Content="{l:Tr '右对齐'}"/><ComboBoxItem Content="{l:Tr '两端对齐'}"/></ComboBox></StackPanel>
+            <StackPanel Grid.Row="0" Grid.Column="1" Spacing="4"><TextBlock Text="{l:Tr '首行缩进（pt）'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <NumericUpDown Name="FirstIndent" AutomationProperties.Name="{l:Tr '首行缩进（pt）'}" HorizontalAlignment="Stretch" Minimum="-144" Maximum="144" Increment="1" FormatString="0.##" MinHeight="34"/></StackPanel>
+            <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4"><TextBlock Text="{l:Tr '段前（pt）'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <NumericUpDown Name="ParaBefore" AutomationProperties.Name="{l:Tr '段前（pt）'}" HorizontalAlignment="Stretch" Minimum="0" Maximum="144" Increment="1" FormatString="0.##" MinHeight="34"/></StackPanel>
+            <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4"><TextBlock Text="{l:Tr '段后（pt）'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <NumericUpDown Name="ParaAfter" AutomationProperties.Name="{l:Tr '段后（pt）'}" HorizontalAlignment="Stretch" Minimum="0" Maximum="144" Increment="1" FormatString="0.##" MinHeight="34"/></StackPanel>
+            <StackPanel Grid.Row="2" Grid.Column="0" Spacing="4"><TextBlock Text="{l:Tr '行距倍数'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <NumericUpDown Name="LineMultiple" AutomationProperties.Name="{l:Tr '行距倍数'}" HorizontalAlignment="Stretch" Minimum="0.5" Maximum="5" Increment="0.05" FormatString="0.##" MinHeight="34"/></StackPanel>
+          </Grid>
+          <TextBlock Classes="section" Margin="0,12,0,4" Text="{l:Tr '纸张与装订'}"/>
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="16" RowSpacing="8" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+            <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4"><TextBlock Text="{l:Tr '纸张'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <ComboBox Name="PaperChoice" AutomationProperties.Name="{l:Tr '纸张'}" HorizontalAlignment="Stretch" Width="NaN"><ComboBoxItem Content="A4"/><ComboBoxItem Content="A5"/><ComboBoxItem Content="B5"/><ComboBoxItem Content="Letter"/><ComboBoxItem Content="A3"/></ComboBox></StackPanel>
+            <StackPanel Grid.Row="0" Grid.Column="1" Spacing="4"><TextBlock Text="{l:Tr '页面方向'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <ComboBox Name="OrientationChoice" AutomationProperties.Name="{l:Tr '页面方向'}" HorizontalAlignment="Stretch" Width="NaN"><ComboBoxItem Content="{l:Tr '纵向'}"/><ComboBoxItem Content="{l:Tr '横向'}"/></ComboBox></StackPanel>
+            <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4"><TextBlock Text="{l:Tr '左边距（mm）'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <NumericUpDown Name="MarginLeftBox" AutomationProperties.Name="{l:Tr '左边距（mm）'}" HorizontalAlignment="Stretch" Minimum="0" Maximum="100" Increment="1" FormatString="0.##" MinHeight="34"/></StackPanel>
+            <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4"><TextBlock Text="{l:Tr '右边距（mm）'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <NumericUpDown Name="MarginRightBox" AutomationProperties.Name="{l:Tr '右边距（mm）'}" HorizontalAlignment="Stretch" Minimum="0" Maximum="100" Increment="1" FormatString="0.##" MinHeight="34"/></StackPanel>
+            <StackPanel Grid.Row="2" Grid.Column="0" Spacing="4"><TextBlock Text="{l:Tr '上边距（mm）'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <NumericUpDown Name="MarginTopBox" AutomationProperties.Name="{l:Tr '上边距（mm）'}" HorizontalAlignment="Stretch" Minimum="0" Maximum="100" Increment="1" FormatString="0.##" MinHeight="34"/></StackPanel>
+            <StackPanel Grid.Row="2" Grid.Column="1" Spacing="4"><TextBlock Text="{l:Tr '下边距（mm）'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <NumericUpDown Name="MarginBottomBox" AutomationProperties.Name="{l:Tr '下边距（mm）'}" HorizontalAlignment="Stretch" Minimum="0" Maximum="100" Increment="1" FormatString="0.##" MinHeight="34"/></StackPanel>
+            <StackPanel Grid.Row="3" Grid.Column="0" Spacing="4"><TextBlock Text="{l:Tr '装订位置'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <ComboBox Name="BindingChoice" AutomationProperties.Name="{l:Tr '装订位置'}" HorizontalAlignment="Stretch" Width="NaN"><ComboBoxItem Content="{l:Tr '左侧'}"/><ComboBoxItem Content="{l:Tr '顶部'}"/><ComboBoxItem Content="{l:Tr '镜像页边距'}"/></ComboBox></StackPanel>
+            <StackPanel Grid.Row="3" Grid.Column="1" Spacing="4"><TextBlock Text="{l:Tr '装订线（mm）'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <NumericUpDown Name="GutterBox" AutomationProperties.Name="{l:Tr '装订线（mm）'}" HorizontalAlignment="Stretch" Minimum="0" Maximum="100" Increment="1" FormatString="0.##" MinHeight="34"/></StackPanel>
+            <StackPanel Grid.Row="4" Grid.Column="0" Spacing="4"><TextBlock Text="{l:Tr '分栏数'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <NumericUpDown Name="ColumnCountBox" AutomationProperties.Name="{l:Tr '分栏数'}" HorizontalAlignment="Stretch" Minimum="1" Maximum="4" Increment="1" FormatString="0.##" MinHeight="34"/></StackPanel>
+            <StackPanel Grid.Row="4" Grid.Column="1" Spacing="4"><TextBlock Text="{l:Tr '栏间距（mm）'}" Foreground="{DynamicResource ReaderMuted}" FontSize="12"/>
+              <NumericUpDown Name="ColumnGapBox" AutomationProperties.Name="{l:Tr '栏间距（mm）'}" HorizontalAlignment="Stretch" Minimum="0" Maximum="100" Increment="1" FormatString="0.##" MinHeight="34"/></StackPanel>
+          </Grid>
+          </StackPanel>
         </StackPanel>
         <StackPanel Tag="{l:Tr '快捷键'}" Spacing="6">
         <StackPanel Spacing="6">

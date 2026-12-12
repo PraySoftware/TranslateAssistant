@@ -62,6 +62,7 @@ public sealed partial class SettingsWindow : Window
         ProjectDpi.SelectedIndex = projectDpi == 600 ? 1 : 0;
         DeepSeekKey.Text = deepSeekKey;
         CredentialStatus.Text = credentialError ?? Ui.Text("密钥保存在此设备的用户凭据中。");
+        SetupWordSettings();
         ShowDefaults(current);
         InitializeNavigation();
         Closed += (_, _) => App.ApplyPalette(current.PaletteColors);
@@ -80,6 +81,7 @@ public sealed partial class SettingsWindow : Window
         UiLanguage.SelectedIndex = Math.Max(0, Array.IndexOf(UiLanguages, settings.UiLanguage));
         FitPage.IsChecked = settings.FitPageOnOpen;
         ShowInspector.IsChecked = settings.ShowInspectorOnOpen;
+        LoadWordSettings(settings.Word);
         WordOutline.IsChecked = settings.WordOutlineOnOpen;
         WordRuler.IsChecked = settings.WordRuler;
         WordGrid.IsChecked = settings.WordGrid;
@@ -106,7 +108,7 @@ public sealed partial class SettingsWindow : Window
 
     private void RestoreClicked(object? sender, RoutedEventArgs e)
     {
-        ShowDefaults(new AppSettings { OcrDataDirectory = ocrDataDirectory, CustomPalettes = presets });
+        ShowDefaults(new AppSettings { OcrDataDirectory = ocrDataDirectory, CustomPalettes = presets, Word = new() { Presets = templates } });
         App.ApplyPalette(null);
         SearchSettings();
     }
@@ -149,6 +151,7 @@ public sealed partial class SettingsWindow : Window
             ShortcutError.BringIntoView();
             return;
         }
+        if (!CheckTemplate()) return;
         var defaults = current with
         {
             PageOcrDpi = ReadDpi(PageDpi),
@@ -173,6 +176,7 @@ public sealed partial class SettingsWindow : Window
             WordGrammar = WordGrammar.IsChecked == true,
             WordStyle = WordStyle.IsChecked == true,
             PaletteName = paletteName, PaletteColors = new(colors), CustomPalettes = new(presets),
+            Word = ReadWordSettings(),
             WordFitWidth = WordFit.IsChecked == true,
             ShowOcrBounds = ShowOcrBounds.IsChecked == true,
             ShowHoverTranslation = ShowHoverTranslation.IsChecked == true,

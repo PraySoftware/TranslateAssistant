@@ -65,6 +65,7 @@ public sealed partial class MainWindow
             if (word is not null)
             {
                 typesetting!.ApplyPreferences(previous);
+                if (previous.Word.FullWidth != settings.Word.FullWidth) SetWordWidth(settings.Word.FullWidth);
                 if (previous.WordOutlineOnOpen != settings.WordOutlineOnOpen) SetSourceOutline(settings.WordOutlineOnOpen);
                 typesetting!.RefreshBindings();
             }

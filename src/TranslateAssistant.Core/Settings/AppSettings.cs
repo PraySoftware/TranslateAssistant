@@ -26,6 +26,7 @@ public sealed record AppSettings
     public string PaletteName { get; init; } = "default";
     public Dictionary<string, string>? PaletteColors { get; init; }
     public Dictionary<string, Dictionary<string, string>>? CustomPalettes { get; init; }
+    public WordOptions Word { get; init; } = new();
     public bool WordRuler { get; init; } = true;
     public bool WordGrid { get; init; }
     public bool WordMarks { get; init; }

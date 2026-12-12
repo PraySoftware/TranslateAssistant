@@ -261,6 +261,7 @@
         <StackPanel Name="WordActions" Grid.Column="2" IsVisible="False" Orientation="Horizontal" Spacing="12">
           <TextBlock Name="WordStatus" FontSize="12"
                    VerticalAlignment="Center" Foreground="{DynamicResource ReaderMuted}" />
+          <Button Name="WordExpand" Classes="quiet" Click="ToggleWordWidth" Content="{l:Tr '收起 PDF'}" />
           <Button Name="ProjectDocuments" Classes="tonal" Click="ProjectDocumentsClicked" Content="{l:Tr '工程文档'}" />
           <Button Name="WordSettings" Classes="quiet" Click="SettingsClicked" Content="{l:Tr '设置'}" />
         </StackPanel>
@@ -401,8 +402,8 @@
           </StackPanel>
         </Grid>
       </Grid>
-      <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="{DynamicResource ReaderDivider}" />
-      <ThemeVariantScope Grid.Column="2" RequestedThemeVariant="Light">
+      <GridSplitter Name="SourceSplitter" Grid.Column="1" ResizeDirection="Columns" Background="{DynamicResource ReaderDivider}" />
+      <ThemeVariantScope Name="WordSurface" Grid.Column="2" RequestedThemeVariant="Light">
         <ContentControl Name="WordHost" Foreground="#202124" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
       </ThemeVariantScope>
       <Canvas Name="SourcePreview" Grid.ColumnSpan="3" IsHitTestVisible="False">

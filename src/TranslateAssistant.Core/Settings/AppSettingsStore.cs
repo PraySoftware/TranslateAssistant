@@ -54,6 +54,7 @@ public sealed class AppSettingsStore(string? path = null)
                 PaletteName = ReadText(nameof(AppSettings.PaletteName), "default"),
                 PaletteColors = ReadColors(values.GetValueOrDefault(nameof(AppSettings.PaletteColors))),
                 CustomPalettes = ReadPresets(values.GetValueOrDefault(nameof(AppSettings.CustomPalettes))),
+                Word = ReadWord(values.GetValueOrDefault(nameof(AppSettings.Word))),
                 WordRuler = Boolean(nameof(AppSettings.WordRuler), Defaults.WordRuler),
                 WordGrid = Boolean(nameof(AppSettings.WordGrid), Defaults.WordGrid),
                 WordMarks = Boolean(nameof(AppSettings.WordMarks), Defaults.WordMarks),
@@ -133,6 +134,7 @@ public sealed class AppSettingsStore(string? path = null)
 
     private static AppSettings Validate(AppSettings settings) => settings with
     {
+        Word = settings.Word.Normalize(),
         PageOcrDpi = settings.PageOcrDpi is 300 or 600 ? settings.PageOcrDpi : Defaults.PageOcrDpi,
         SelectionOcrDpi = settings.SelectionOcrDpi is 300 or 600 ? settings.SelectionOcrDpi : Defaults.SelectionOcrDpi,
         OcrDataDirectory = settings.OcrDataDirectory is { } directory && Path.IsPathFullyQualified(directory) &&
@@ -150,6 +152,13 @@ public sealed class AppSettingsStore(string? path = null)
     };
 
     private static string WithDefault(string value, string fallback) => string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
+
+    private static WordOptions ReadWord(JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.Object) return new();
+        try { return value.Deserialize<WordOptions>(JsonOptions) ?? new(); }
+        catch (JsonException) { return new(); }
+    }
 
     private static Dictionary<string, string>? ReadColors(JsonElement element)
     {

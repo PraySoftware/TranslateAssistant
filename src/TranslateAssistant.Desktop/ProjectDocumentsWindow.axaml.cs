@@ -6,7 +6,7 @@ using TranslateAssistant.Core.Projects;
 
 namespace TranslateAssistant.Desktop;
 
-internal enum DocumentAction { Cancel, New, Embed, Rename, Delete, Open, Export }
+internal enum DocumentAction { Cancel, New, Embed, Rename, Delete, Open, Export, Pdf, Epub, Print }
 internal record DocumentChoice(DocumentAction Action, ProjectDocument? Item);
 
 public sealed partial class ProjectDocumentsWindow : Window
@@ -26,7 +26,7 @@ public sealed partial class ProjectDocumentsWindow : Window
         void Refresh()
         {
             Selected = docs.ElementAtOrDefault(ItemsList.SelectedIndex);
-            RenameAction.IsEnabled = RemoveAction.IsEnabled = ExportAction.IsEnabled = OpenAction.IsEnabled = Selected != null;
+            PublishActions.IsEnabled = RenameAction.IsEnabled = RemoveAction.IsEnabled = ExportAction.IsEnabled = OpenAction.IsEnabled = Selected != null;
             FileInfo.Text = Selected is null ? "" : $"{Selected.Name}.docx    ·    {Selected.Content.Length / 1024d:N1} KB";
         }
         KeyDown += (_, e) =>

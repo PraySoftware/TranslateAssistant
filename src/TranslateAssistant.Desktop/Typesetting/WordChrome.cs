@@ -114,10 +114,10 @@ internal sealed class WordChrome(Func<ShortcutAction, ReaderChord>? chord)
 
     private Control FileBar(RibbonTab tab, RibbonControl ribbon, DocumentView view)
     {
-        var row = Row();
+        var row = new WrapPanel { ItemSpacing = 3, LineSpacing = 4 };
         foreach (var command in tab.Groups[0].Controls.OfType<RibbonButton>())
         {
-            var button = new Button { Classes = { "quiet" }, Content = WordLanguage.Text(command.Label), Padding = new Thickness(14, 7) };
+            var button = new Button { Classes = { "quiet" }, Content = WordLanguage.Text(command.Label), Padding = new Thickness(10, 7) };
             Label(button, command.Label, WordEditor.ToolbarAction(command.Id));
             button.Click += async (_, _) =>
             {

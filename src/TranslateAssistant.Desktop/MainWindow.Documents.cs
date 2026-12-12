@@ -98,19 +98,27 @@ public sealed partial class MainWindow
             var item = choice.Item;
             try
             {
+                if (item != null && choice.Action is DocumentAction.Pdf or DocumentAction.Epub or DocumentAction.Print)
+                {
+                    await Publish(choice.Action switch
+                    {
+                        DocumentAction.Pdf => WordAction.Pdf, DocumentAction.Epub => WordAction.Epub, _ => WordAction.Print
+                    }, item);
+                    return;
+                }
                 if (choice.Action == DocumentAction.Export && item != null)
                 {
                     var picker = await window.StorageProvider.SaveFilePickerWithResultAsync(new FilePickerSaveOptions
                     {
-                        Title = Ui.Text("导出所选文档"), SuggestedFileName = item.Name, DefaultExtension = "docx",
-                        FileTypeChoices = WordTypes, ShowOverwritePrompt = true
+                        Title = Ui.Text("导出所选文档"), SuggestedFileName = item.Name, DefaultExtension = DefaultExtension[1..],
+                        FileTypeChoices = WordTypes.OrderByDescending(t => t.Patterns!.Contains("*" + DefaultExtension)).ToArray(), ShowOverwritePrompt = true
                     });
                     using var file = picker.File;
                     if (file == null) return;
                     string target = LocalWordPath(file);
                     if (!Path.HasExtension(target))
                     {
-                        target += picker.SelectedFileType?.Patterns?.FirstOrDefault()?.TrimStart('*') ?? ".docx";
+                        target += picker.SelectedFileType?.Patterns?.FirstOrDefault()?.TrimStart('*') ?? DefaultExtension;
                         if (File.Exists(target)) throw new IOException(Ui.Text("文件已存在，请指定完整文件名。"));
                     }
                     if (!WordFiles.Supports(target)) throw new InvalidDataException(Ui.Text("请选择 DOCX、DOC 或 ODT 文档。"));

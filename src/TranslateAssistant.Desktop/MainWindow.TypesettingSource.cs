@@ -198,6 +198,27 @@ public sealed partial class MainWindow
         SourceZoom.Content = sourceZoom.ToString("P0");
     }
 
+    private void ToggleWordWidth(object? sender, RoutedEventArgs e) => SetWordWidth(SourcePane.IsVisible);
+
+    private void SetWordWidth(bool expanded)
+    {
+        // Span the existing columns so splitter weights and the PDF scroll offset survive.
+        ClearSourceHover();
+        overOutline = overSource = false;
+        SourcePane.IsVisible = SourceSplitter.IsVisible = !expanded;
+        Grid.SetColumn(WordSurface, expanded ? 0 : 2);
+        Grid.SetColumnSpan(WordSurface, expanded ? 3 : 1);
+        WordExpand.Content = expanded ? Ui.Text("展开 PDF") : Ui.Text("收起 PDF");
+        if (WordWorkspace.IsVisible)
+        {
+            SourceHint.Text = SourceInstruction();
+            if (!expanded && !sourceReady && sourceRender == null) _ = RenderSource();
+            MaterialMotion.Reveal(WordSurface);
+            word?.Focus();
+        }
+        QueueShortcutHints();
+    }
+
     private void ToggleSourceOutline(object? sender, RoutedEventArgs e) => SetSourceOutline(!SourceOutline.IsVisible);
 
     private void SetSourceOutline(bool visible)
@@ -230,7 +251,7 @@ public sealed partial class MainWindow
         QueueShortcutHints();
     }
 
-    private string SourceInstruction() => session is null ? Ui.Text("打开 PDF 或工程") :
+    private string SourceInstruction() => !SourcePane.IsVisible ? "" : session is null ? Ui.Text("打开 PDF 或工程") :
         !pictureTool ? Ui.Text("点击已确认的句子插入文字") :
         AltImage ? (sourceImages.Count == 0 ? Ui.Text("未找到独立图片，请拖框选择") : Ui.Text("点击高亮图片"))
         : Ui.Text("拖框截取图片");
@@ -348,6 +369,11 @@ public sealed partial class MainWindow
     private async Task RenderSource()
     {
         ClearSource();
+        if (!SourcePane.IsVisible)
+        {
+            SourceHint.Text = "";
+            return;
+        }
         SourceEmpty.IsVisible = session is null;
         SourceNavigation.IsVisible = session is not null;
         SourceScroll.IsVisible = session is not null;

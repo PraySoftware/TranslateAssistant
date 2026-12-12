@@ -2,7 +2,7 @@
         xmlns:l="using:TranslateAssistant.Desktop.Localization" x:Class="TranslateAssistant.Desktop.ProjectDocumentsWindow"
         Title="{l:Tr '工程文档'}" Width="650" Height="470" MinWidth="550" MinHeight="360"
         Background="{DynamicResource ReaderSurface}" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-  <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="24,18" RowSpacing="14">
+  <Grid RowDefinitions="Auto,*,Auto,Auto,Auto" Margin="24,18" RowSpacing="14">
     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
       <TextBlock Text="{l:Tr '工程文档'}" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
       <Button Grid.Column="1" Classes="quiet" Click="Choose" Tag="New" Content="{l:Tr '新建文档'}"/>
@@ -16,7 +16,12 @@
       </Grid>
     </Border>
     <TextBlock Name="FileInfo" Grid.Row="2" FontSize="12" Foreground="{DynamicResource ReaderMuted}" TextTrimming="CharacterEllipsis"/>
-    <Grid Grid.Row="3" ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="6">
+    <WrapPanel Grid.Row="3" Name="PublishActions" ItemSpacing="6" LineSpacing="4">
+      <Button Classes="secondary" Tag="Pdf" Click="Choose" Content="{l:Tr '导出 PDF'}"/>
+      <Button Classes="secondary" Tag="Epub" Click="Choose" Content="{l:Tr '导出 EPUB'}"/>
+      <Button Classes="secondary" Tag="Print" Click="Choose" Content="{l:Tr '打印'}"/>
+    </WrapPanel>
+    <Grid Grid.Row="4" ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="6">
       <Button Name="RenameAction" Classes="quiet" Click="Choose" Tag="Rename" Content="{l:Tr '重命名'}"/>
       <Button Name="RemoveAction" Grid.Column="1" Classes="quiet" Foreground="{DynamicResource ReaderError}" Click="Choose" Tag="Delete" Content="{l:Tr '删除'}"/>
       <Button Grid.Column="3" Classes="quiet" Click="Choose" Tag="Cancel" Content="{l:Tr '关闭'}"/>

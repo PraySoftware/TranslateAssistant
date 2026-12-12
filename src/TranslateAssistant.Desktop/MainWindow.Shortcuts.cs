@@ -104,6 +104,7 @@ public sealed partial class MainWindow
             var chord = Chord(action);
             ToolTip.SetTip(button, chord.IsBound ? $"{name} · {chord.Label}" : name);
         }
+        Tip(WordExpand, Ui.Text("切换全窗排版"), ShortcutAction.WordExpand);
         Tip(WordSettings, Ui.Text("设置"), ShortcutAction.Settings);
         Tip(SourceTextTool, Ui.Text("文字工具"), ShortcutAction.WordText);
         Tip(SourcePictureTool, Ui.Text("图片工具"), ShortcutAction.WordPicture);
@@ -163,7 +164,7 @@ public sealed partial class MainWindow
         if (SourceNumber.IsKeyboardFocusWithin)
             return (Ui.Text("跳页"), [new("Enter", Ui.Text("跳转页码"))]);
         bool compact = Bounds.Width < 1150;
-        bool source = overSource || word?.Editing != true;
+        bool source = SourcePane.IsVisible && (overSource || word?.Editing != true);
         if (heldModifiers != KeyModifiers.None && !(AltImage && overSource))
         {
             ShortcutAction[] candidates = source
@@ -183,6 +184,7 @@ public sealed partial class MainWindow
         {
             var actions = new List<BlenderHint> { Hint(ShortcutAction.Save, Ui.Text("保存")),
                 Hint(ShortcutAction.UndoProject), Hint(ShortcutAction.WordRedo) };
+            actions.Add(Hint(ShortcutAction.WordExpand, SourcePane.IsVisible ? Ui.Text("收起 PDF") : Ui.Text("展开 PDF")));
             if (!compact) actions.AddRange([Hint(ShortcutAction.WordBold), Hint(ShortcutAction.WordItalic),
                 Hint(ShortcutAction.WordUnderline)]);
             return (Ui.Text("排版"), actions);

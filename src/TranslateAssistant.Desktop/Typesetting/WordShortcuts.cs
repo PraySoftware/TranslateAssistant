@@ -21,6 +21,7 @@ internal sealed partial class WordEditor
     public static ShortcutAction? ToolbarAction(string id) => id switch
     {
         "undo" => ShortcutAction.UndoProject, "redo" => ShortcutAction.WordRedo,
+        "pdf" => ShortcutAction.WordPdf, "epub" => ShortcutAction.WordEpub,
         "new" => ShortcutAction.WordNew, "open" => ShortcutAction.Open,
         "save" => ShortcutAction.Save, "save-as" => ShortcutAction.SaveAs,
         _ => RibbonCommands.Where(pair => pair.Value == id).Select(pair => (ShortcutAction?)pair.Key).FirstOrDefault()

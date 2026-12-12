@@ -42,6 +42,40 @@ public sealed class WordWorkspaceTests(WordUiFixture ui) : IClassFixture<WordUiF
 
 
     [Fact]
+    public async Task OpeningSettingsPreservesDisabledAndNamedTemplates()
+    {
+        await ui.Session.Dispatch(() =>
+        {
+            Ui.Initialize(InterfaceLanguage.Chinese);
+            var preset = new WordTemplate { Latin = "Arial", Size = 12, Columns = 2 };
+            foreach (var enabled in new[] { false, true })
+            {
+                var options = new WordOptions { Template = enabled ? preset : null, Presets = new() { ["Book"] = preset } };
+                var window = new SettingsWindow(new AppSettings { Word = options }, null);
+                try
+                {
+                    window.Show();
+                    Dispatcher.UIThread.RunJobs();
+                    var use = window.FindControl<CheckBox>("UseTemplate")!;
+                    var list = window.FindControl<ComboBox>("TemplateList")!;
+                    Assert.Equal(enabled, use.IsChecked);
+                    Assert.Equal(enabled ? "Book" : null, list.SelectedItem);
+                    var size = window.FindControl<NumericUpDown>("FontPoints")!;
+                    size.Value = 15;
+                    Dispatcher.UIThread.RunJobs();
+                    Assert.True(use.IsChecked);
+                    Assert.Null(list.SelectedItem);
+                    list.SelectedIndex = 0;
+                    Dispatcher.UIThread.RunJobs();
+                    Assert.Equal("Book", list.SelectedItem);
+                    Assert.Equal(12m, size.Value);
+                }
+                finally { window.Close(); }
+            }
+        }, CancellationToken.None);
+    }
+
+    [Fact]
     public async Task EditorViewPreferencesApplyToNewAndReplacedDocuments()
     {
         await ui.Session.Dispatch(() =>

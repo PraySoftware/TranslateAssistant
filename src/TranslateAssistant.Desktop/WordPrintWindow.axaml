@@ -1,0 +1,44 @@
+<Window Classes="material" xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:l="using:TranslateAssistant.Desktop.Localization" x:Class="TranslateAssistant.Desktop.WordPrintWindow"
+        Width="940" Height="690" MinWidth="680" MinHeight="470" Background="{DynamicResource ReaderSurface}"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <Grid ColumnDefinitions="*,304">
+    <Grid Background="{DynamicResource ReaderCanvas}" RowDefinitions="*,Auto">
+      <Image Name="PageImage" Margin="22" Stretch="Uniform"/>
+      <ProgressBar Name="Rendering" Height="3" VerticalAlignment="Top" IsIndeterminate="True"/>
+      <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="12" Margin="0,0,0,16">
+        <Button Name="Previous" Classes="quiet" Content="{l:Tr '上一页'}" Click="Turn"/>
+        <TextBlock Name="Counter" VerticalAlignment="Center"/>
+        <Button Name="Next" Classes="quiet" Content="{l:Tr '下一页'}" Click="Turn"/>
+      </StackPanel>
+    </Grid>
+    <Grid Grid.Column="1" Margin="22" RowDefinitions="Auto,*,Auto" RowSpacing="16">
+      <TextBlock FontSize="21" FontWeight="SemiBold" Text="{l:Tr '打印'}"/>
+      <ScrollViewer Name="Options">
+        <StackPanel Spacing="8" Margin="0,0,8,0">
+          <TextBlock Text="{l:Tr '打印机'}"/>
+          <ComboBox Name="Printer" HorizontalAlignment="Stretch" IsEnabled="False"/>
+          <TextBlock Name="Discovery" Text="{l:Tr '正在查找打印机…'}" TextWrapping="Wrap" Foreground="{DynamicResource ReaderMuted}"/>
+          <TextBlock Margin="0,10,0,0" Text="{l:Tr '打印范围'}"/>
+          <ComboBox Name="Scope" HorizontalAlignment="Stretch" SelectedIndex="0">
+            <ComboBoxItem Content="{l:Tr '全部页面'}"/>
+            <ComboBoxItem Content="{l:Tr '预览中的页面'}"/>
+            <ComboBoxItem Content="{l:Tr '指定页码范围'}"/>
+          </ComboBox>
+          <Grid Name="Interval" ColumnDefinitions="*,Auto,*" ColumnSpacing="8" IsVisible="False">
+            <NumericUpDown Name="First" Minimum="1" Value="1" FormatString="0"/>
+            <TextBlock Grid.Column="1" Text="–" VerticalAlignment="Center"/>
+            <NumericUpDown Grid.Column="2" Name="Last" Minimum="1" Value="1" FormatString="0"/>
+          </Grid>
+          <TextBlock Margin="0,10,0,0" Text="{l:Tr '份数'}"/>
+          <NumericUpDown Name="Copies" Minimum="1" Maximum="99" Value="1" FormatString="0"/>
+          <TextBlock Name="Problem" TextWrapping="Wrap" Foreground="{DynamicResource ReaderError}"/>
+        </StackPanel>
+      </ScrollViewer>
+      <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+        <Button Name="CancelPrint" Classes="quiet" Content="{l:Tr '取消'}" IsCancel="True" Click="Cancel"/>
+        <Button Name="Submit" Classes="primary" IsEnabled="False" Content="{l:Tr '打印'}" Click="Send"/>
+      </StackPanel>
+    </Grid>
+  </Grid>
+</Window>

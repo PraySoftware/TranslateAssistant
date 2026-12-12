@@ -9,8 +9,8 @@ internal enum ShortcutAction
     QuickConfirm, AssistReview, AssistTranslation, SelectContext, DeleteSentence, ReviewTag, CopyOriginal,
     ExportTranslation, ZoomIn, ZoomOut, FitPage, ToggleInspector, RecognizeDocument, ComparePage,
     UndoLayout, PiAgent, Manual, LanguageAnalysis,
-    WordText, WordPicture, WordOutline, WordSource, WordPrevious, WordNext, WordNew,
-    WordPrint, WordRedo, WordBold, WordItalic, WordUnderline, WordStrike, WordLeft, WordCenter,
+    WordText, WordPicture, WordOutline, WordSource, WordPrevious, WordNext, WordExpand, WordNew,
+    WordPdf, WordEpub, WordPrint, WordRedo, WordBold, WordItalic, WordUnderline, WordStrike, WordLeft, WordCenter,
     WordRight, WordJustify, WordZoomIn, WordZoomOut, WordZoomReset, WordWidth, WordFields
 }
 
@@ -109,7 +109,10 @@ internal static class ReaderShortcuts
         (ShortcutAction.WordSource, Ui.Text("打开 PDF 或工程"), new(Key.O, Command | KeyModifiers.Shift)),
         (ShortcutAction.WordPrevious, Ui.Text("PDF 上一页"), new(Key.PageUp, Command)),
         (ShortcutAction.WordNext, Ui.Text("PDF 下一页"), new(Key.PageDown, Command)),
+        (ShortcutAction.WordExpand, Ui.Text("切换全窗排版"), new(Key.F8)),
         (ShortcutAction.WordNew, Ui.Text("新建文档"), new(Key.N, Command)),
+        (ShortcutAction.WordPdf, Ui.Text("导出 PDF"), ReaderChord.None),
+        (ShortcutAction.WordEpub, Ui.Text("导出 EPUB"), ReaderChord.None),
         (ShortcutAction.WordPrint, Ui.Text("打印"), new(Key.P, Command)),
         (ShortcutAction.WordRedo, Ui.Text("重做"), new(Key.Y, Command)),
         (ShortcutAction.WordBold, Ui.Text("加粗"), new(Key.B, Command)),

@@ -251,6 +251,8 @@ public sealed partial class MainWindow : Window
                     StatusText.Text = Ui.Format($"正在保存工程… {Math.Min(fraction, .99):P0}");
             });
             StatusText.Text = Ui.Text("正在保存工程…");
+            if (settings.Word.Backup && document.State.Documents?.Count > 0)
+                await Task.Run(() => Typesetting.WordFiles.Backup(path, true));
             await document.SaveAsync(path, progress: progress);
             trace.Complete($"{document.Document.PageCount} 页 · 仍有更改 {document.IsDirty}");
             if (!ReferenceEquals(session, document))

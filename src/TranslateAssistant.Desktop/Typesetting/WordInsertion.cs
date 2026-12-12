@@ -57,7 +57,12 @@ internal sealed partial class WordEditor
         if ((uint)page >= editor.Layout.Pages.Count) return false;
 
         var content = editor.Layout.Pages[page].ContentBounds;
-        var scale = Math.Min(1, Math.Min(content.Width / picture.Width, content.Height / picture.Height));
+        var config = preferences?.Word ?? new();
+        float maxWidth = config.Shrink ? content.Width : float.PositiveInfinity;
+        float maxHeight = config.Shrink ? content.Height : float.PositiveInfinity;
+        if (config.MaxWidth > 0) maxWidth = Math.Min(maxWidth, config.MaxWidth * WordTemplateBuilder.Mm);
+        if (config.MaxHeight > 0) maxHeight = Math.Min(maxHeight, config.MaxHeight * WordTemplateBuilder.Mm);
+        var scale = Math.Min(1, Math.Min(maxWidth / picture.Width, maxHeight / picture.Height));
         if (!(scale > 0)) return false;
         float width = picture.Width * scale, height = picture.Height * scale;
         var floating = new FloatingObject(new ImageInline(picture.Png, width, height, "image/png"));
@@ -78,12 +83,20 @@ internal sealed partial class WordEditor
                 top = box.Bottom + 6;
         }
         anchor.OffsetY = Math.Clamp(top - content.Y, 0, Math.Max(0, content.Height - height));
-        anchor.WrapStyle = FloatingWrapStyle.Tight;
-        anchor.WrapSide = FloatingWrapSide.Largest;
+        anchor.WrapStyle = config.Wrap switch
+        {
+            1 => FloatingWrapStyle.Square, 2 => FloatingWrapStyle.Through, 3 => FloatingWrapStyle.TopBottom,
+            4 or 5 => FloatingWrapStyle.None, _ => FloatingWrapStyle.Tight
+        };
+        anchor.BehindText = config.Wrap == 4;
+        anchor.WrapSide = config.Side switch
+        {
+            1 => FloatingWrapSide.Both, 2 => FloatingWrapSide.Left, 3 => FloatingWrapSide.Right, _ => FloatingWrapSide.Largest
+        };
         // Avoid ProEdit 0.1 shifting this same object against its previous
         // layout pass, which can leave text underneath the image.
         anchor.AllowOverlap = true;
-        anchor.Distance = new DocThickness(6, 0, 6, 0);
+        anchor.Distance = DocThickness.Uniform(config.PictureGap * WordTemplateBuilder.Mm);
 
         // Attach the floating picture in one history step. Converting a selected
         // inline image afterward could instead change a previously selected object.

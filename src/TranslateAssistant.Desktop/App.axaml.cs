@@ -16,7 +16,11 @@ public sealed partial class App : Application
             is { } data && Path.IsPathFullyQualified(data) ? data : Path.GetTempPath(),
         "TranslateAssistant", "logs"));
 
-    public override void Initialize() => AvaloniaXamlLoader.Load(this);
+    public override void Initialize()
+    {
+        ReactiveUI.RxSchedulers.MainThreadScheduler = ReactiveUI.Avalonia.AvaloniaScheduler.Instance;
+        AvaloniaXamlLoader.Load(this);
+    }
 
     internal static void SetAppearance(AppAppearance appearance)
     {

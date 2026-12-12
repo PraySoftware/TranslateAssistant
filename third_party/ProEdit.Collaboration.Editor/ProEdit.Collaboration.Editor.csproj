@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- ProEdit.Word.Avalonia 0.1.0 requires this unpublished project from
+       https://github.com/wieslawsoltes/ProEdit at 3cc576fe8f33eb60866a341f4f10cf8cd754332e. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Version>0.1.0</Version>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ProEdit.Collaboration" Version="0.1.0" />
+    <PackageReference Include="ProEdit.Collaboration.Protocol" Version="0.1.0" />
+    <PackageReference Include="ProEdit.Editing" Version="0.1.0" />
+    <PackageReference Include="ProEdit.Documents" Version="0.1.0" />
+    <Content Include="LICENSE" Link="licenses/ProEdit-MIT.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

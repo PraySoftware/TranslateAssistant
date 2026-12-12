@@ -69,7 +69,7 @@
         </Grid>
         <ProgressBar Name="RequestProgress" Height="3" IsIndeterminate="True" IsVisible="False" Foreground="{DynamicResource ReaderAccent}" />
         <Grid Name="Composer" ColumnDefinitions="*,Auto" ColumnSpacing="8">
-          <TextBox Name="Question" Classes="outlineInput" Watermark="{l:Tr '输入追问'}" AcceptsReturn="True" TextWrapping="Wrap"
+          <TextBox Name="Question" Classes="outlineInput" PlaceholderText="{l:Tr '输入追问'}" AcceptsReturn="True" TextWrapping="Wrap"
                    MinHeight="42" MaxHeight="104" MaxLength="8000" AutomationProperties.Name="{l:Tr '输入给 DeepSeek 的问题'}" />
           <Button Grid.Column="1" Name="Send" Classes="primary" Content="{l:Tr '发送'}" IsEnabled="False" Click="SendClicked" VerticalAlignment="Center" />
         </Grid>

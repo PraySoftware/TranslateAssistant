@@ -29,7 +29,7 @@ public sealed partial class MainWindow
             TextWrapping = TextWrapping.Wrap,
             Height = 136,
             VerticalContentAlignment = VerticalAlignment.Top,
-            Watermark = Ui.Text("输入批注内容")
+            PlaceholderText = Ui.Text("输入批注内容")
         };
         var cancel = new Button { Content = Ui.Text("取消") };
         var save = new Button { Content = Ui.Text("完成"), Classes = { "primary" } };

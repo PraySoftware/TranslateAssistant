@@ -28,7 +28,7 @@
       <ComboBox Grid.Column="1" Name="CategoryFilter" MinWidth="106" SelectionChanged="FilterChanged"
                 AutomationProperties.Name="{l:Tr '日志分类'}" />
       <TextBox Grid.Column="2" Name="SearchBox" Classes="outlineInput" TextChanged="SearchChanged" MaxLength="120"
-               Watermark="{l:Tr '搜索操作、工程编号、追踪编号或错误'}" AutomationProperties.Name="{l:Tr '搜索应用日志'}" />
+               PlaceholderText="{l:Tr '搜索操作、工程编号、追踪编号或错误'}" AutomationProperties.Name="{l:Tr '搜索应用日志'}" />
     </Grid>
     <Grid Grid.Row="2" RowDefinitions="3*,Auto,2*" RowSpacing="5">
       <ListBox Name="Entries" SelectionChanged="EntryChanged" AutomationProperties.Name="{l:Tr '日志事件'}">

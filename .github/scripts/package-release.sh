@@ -46,20 +46,30 @@ for attempt in 1 2 3; do
   if [[ "$attempt" = 3 ]]; then exit 1; fi
   sleep "$((attempt * 3))"
 done
-gh api -H 'Accept: application/vnd.github.raw+json' 'repos/AvaloniaUI/Avalonia/contents/licence.md?ref=03bd7e694d8ae1247663b8a9a36f536f785c2bd3' > "$notices/Avalonia-LICENSE.md"
+gh api -H 'Accept: application/vnd.github.raw+json' 'repos/AvaloniaUI/Avalonia/contents/licence.md?ref=fee9c561ce036e8a3e8cee2397c75ca599b4790d' > "$notices/Avalonia-LICENSE.md"
 gh api -H 'Accept: application/vnd.github.raw+json' repos/ericsink/SQLitePCL.raw/license > "$notices/SQLitePCLRaw-LICENSE.txt"
 gh api -H 'Accept: application/vnd.github.raw+json' 'repos/dotnet/efcore/contents/LICENSE.txt?ref=v10.0.15' > "$notices/Microsoft.Data.Sqlite-LICENSE.txt"
 out="$work/$rid"
 dotnet publish src/TranslateAssistant.Desktop -c Release -r "$rid" --self-contained -p:Version="$version" -p:ContinuousIntegrationBuild=true ${options[@]+"${options[@]}"} -o "$out" --nologo
 cp README.md LICENSE "$out/"
 cache="${NUGET_PACKAGES:-$HOME/.nuget/packages}"
+package_dir() {
+  python3 - "$cache" "$1" <<'PYTHON'
+import json, pathlib, sys
+with open("src/TranslateAssistant.Desktop/obj/project.assets.json", encoding="utf8") as assets:
+    packages = json.load(assets)["libraries"]
+package = next(lib["path"] for key, lib in packages.items() if key.split("/")[0].lower() == sys.argv[2].lower())
+print(pathlib.Path(sys.argv[1]) / package)
+PYTHON
+}
+
 if [ "$rid" = osx-arm64 ]; then
   test -x "$out/TranslateAssistant.Desktop"
   file "$out/TranslateAssistant.Desktop" | grep 'Mach-O.*arm64'
   file "$out/libpdfium.dylib" | grep 'Mach-O.*arm64'
 elif [ "$rid" = win-x64 ]; then
   mkdir -p "$out/licenses/ANGLE"
-  cp "$cache/avalonia.angle.windows.natives/2.1.25547.20250602/LICENSE" "$out/licenses/ANGLE/"
+  cp "$(package_dir avalonia.angle.windows.natives)/LICENSE" "$out/licenses/ANGLE/"
   file "$out/TranslateAssistant.Desktop.exe" | grep 'PE32+.*x86-64'
   file "$out/pdfium.dll" | grep 'PE32+.*x86-64'
 else
@@ -77,8 +87,8 @@ print(max(root.iterdir(), key=lambda version: tuple(int(part) for part in versio
 PYTHON
 )
 cp "$runtime_dir/"{LICENSE.TXT,THIRD-PARTY-NOTICES.TXT} "$out/licenses/.NET/"
-cp "$cache/skiasharp.nativeassets.$platform/2.88.9/"{LICENSE.txt,THIRD-PARTY-NOTICES.txt} "$out/licenses/SkiaSharp/"
-cp "$cache/harfbuzzsharp.nativeassets.$platform/8.3.1.1/"{LICENSE.txt,THIRD-PARTY-NOTICES.txt} "$out/licenses/HarfBuzzSharp/"
+cp "$(package_dir skiasharp.nativeassets.$platform)/"{LICENSE.txt,THIRD-PARTY-NOTICES.txt} "$out/licenses/SkiaSharp/"
+cp "$(package_dir harfbuzzsharp.nativeassets.$platform)/"{LICENSE.txt,THIRD-PARTY-NOTICES.txt} "$out/licenses/HarfBuzzSharp/"
 cp "$notices/"*.{md,txt} "$out/licenses/"
 tar -xzf "$notices/$pdfium_archive" -C "$out/licenses/PDFium" LICENSE licenses
 test -s "$out/ocr/surya_worker.py"

@@ -6,13 +6,16 @@ namespace TranslateAssistant.Desktop;
 
 public sealed partial class MainWindow
 {
+    private NativeMenu? readerNativeMenu;
+
     private void ConfigureNativeReaderMenu()
     {
         if (!OperatingSystem.IsMacOS())
             return;
 
         // Keep one set of commands, enablement rules, and customized shortcuts for both menu presenters.
-        NativeMenu.SetMenu(this, CreateNativeMenu(ReaderMenu, null));
+        readerNativeMenu = CreateNativeMenu(ReaderMenu, null);
+        NativeMenu.SetMenu(this, readerNativeMenu);
         ReaderMenu.IsVisible = false;
     }
 
@@ -52,7 +55,7 @@ public sealed partial class MainWindow
                 bool availableDuringStartup = item == HelpMenu || item == ManualMenu || item == ApplicationLogMenu;
                 native.IsEnabled = (ReaderWorkspace.IsVisible || availableDuringStartup) && item.IsEnabled && (parent?.IsEnabled ?? true);
                 native.IsChecked = item.IsChecked;
-                native.ToggleType = (NativeMenuItemToggleType)item.ToggleType;
+                native.ToggleType = item.ToggleType;
                 native.Gesture = item.InputGesture is { } gesture &&
                     (gesture.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta | KeyModifiers.Alt)) != 0
                         ? gesture : null;

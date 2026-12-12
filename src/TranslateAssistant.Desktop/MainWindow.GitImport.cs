@@ -23,7 +23,7 @@ public sealed partial class MainWindow
 
     private async Task ImportGitProject()
     {
-        var remote = new TextBox { Watermark = Ui.Text("HTTPS、SSH 或本机仓库路径"), MaxLength = 2048 };
+        var remote = new TextBox { PlaceholderText = Ui.Text("HTTPS、SSH 或本机仓库路径"), MaxLength = 2048 };
         var branch = new TextBox { Text = "translateassistant", MaxLength = 150 };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
         var source = new SelectableTextBlock { TextWrapping = TextWrapping.Wrap };

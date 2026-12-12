@@ -1,3 +1,4 @@
+using Avalonia.Input.Platform;
 using TranslateAssistant.Core.Diagnostics;
 using System.Diagnostics;
 using System.Globalization;
@@ -1198,13 +1199,13 @@ public sealed partial class MainWindow : Window
         if (canClose)
             return;
         e.Cancel = true;
-        if (busyWithFile || closing)
+        if (busyWithFile || closing || wordCommandRunning)
             return;
         closing = true;
         // Finish any background write first so the document is not disposed mid-save.
         if (saveTask is { } pending)
             await pending;
-        if (!restartingForUpdate && !await ConfirmLeave())
+        if (!restartingForUpdate && (!await ConfirmTypesettingLeave(this) || !await ConfirmLeave()))
         {
             closing = false;
             SetControls();

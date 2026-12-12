@@ -9,8 +9,11 @@
   </PropertyGroup>
   <ItemGroup>
     <Using Include="TranslateAssistant.Desktop.Localization" />
-    <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
-    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.0.5" />
+    <PackageReference Include="ProEdit.Word.Avalonia" Version="0.1.0" />
+    <PackageReference Include="ProEdit.OpenXml" Version="0.1.0" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.0.5" />
+    <ProjectReference Include="../../third_party/ProEdit.Collaboration.Editor/ProEdit.Collaboration.Editor.csproj" />
     <ProjectReference Include="../TranslateAssistant.Core/TranslateAssistant.Core.csproj" />
     <InternalsVisibleTo Include="TranslateAssistant.Tests" />
     <AvaloniaResource Include="Assets/Fonts/*.ttf;Assets/Fonts/*.otf" />

@@ -239,7 +239,7 @@ public sealed partial class GitWorkspaceWindow : Window
 
     private async void NewBranchClicked(object? sender, RoutedEventArgs e)
     {
-        var input = new TextBox { Watermark = Ui.Text("分支名"), MaxLength = 150 };
+        var input = new TextBox { PlaceholderText = Ui.Text("分支名"), MaxLength = 150 };
         var cancel = new Button { Content = Ui.Text("取消"), Classes = { "secondary" } };
         var create = new Button { Content = Ui.Text("创建"), Classes = { "primary" } };
         var dialog = MainWindow.MakeDialog(Ui.Format($"从 {local?.Branch} 新建分支"), input, cancel, create);
@@ -268,7 +268,7 @@ public sealed partial class GitWorkspaceWindow : Window
 
     private async void PdfLinkClicked(object? sender, RoutedEventArgs e)
     {
-        var input = new TextBox { Text = owner.State.GitPdfUrl, Watermark = "https://…", MaxLength = 4096 };
+        var input = new TextBox { Text = owner.State.GitPdfUrl, PlaceholderText = "https://…", MaxLength = 4096 };
         var form = new StackPanel
         {
             Spacing = 8,

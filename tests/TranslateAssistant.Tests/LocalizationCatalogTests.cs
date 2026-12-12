@@ -9,6 +9,29 @@ namespace TranslateAssistant.Tests;
 public sealed class LocalizationCatalogTests
 {
     [Fact]
+    public void WordLabelsCoverTheThreeTranslatedLocalesAndPreservePageNumbers()
+    {
+        var assets = new StandardAssetLoader(typeof(App).Assembly);
+        using var stream = assets.Open(new Uri("avares://TranslateAssistant.Desktop/Assets/Localization/word.json"), null);
+        var catalog = JsonSerializer.Deserialize<Dictionary<string, string[]>>(stream)!;
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (label, translations) in catalog)
+        {
+            Assert.True(keys.Add(label), label);
+            Assert.Equal(3, translations.Length);
+            Assert.All(translations, value => Assert.False(string.IsNullOrWhiteSpace(value), label));
+        }
+        foreach (var label in new[] { "Home", "File", "Print", "Undo", "Redo", "Bold", "More", "New Window", "Not Connected" })
+            Assert.Contains(label, keys);
+        foreach (var format in catalog["Page {0} of {1}"])
+        {
+            var page = string.Format(format, 27, 386);
+            Assert.Contains("27", page);
+            Assert.Contains("386", page);
+        }
+    }
+
+    [Fact]
     public void EveryLocalePreservesTheSameKeysAndFormatArguments()
     {
         var assets = new StandardAssetLoader(typeof(App).Assembly);

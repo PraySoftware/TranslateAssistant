@@ -15,7 +15,7 @@ public sealed partial class MainWindow
 
     private void ProjectUndoKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Handled || !Chord(ShortcutAction.UndoProject).Matches(e))
+        if ((WordWorkspace.IsVisible && sender == this) || e.Handled || !Chord(ShortcutAction.UndoProject).Matches(e))
             return;
 
         // Native undo owns the keystroke while the editor has a text change to undo.

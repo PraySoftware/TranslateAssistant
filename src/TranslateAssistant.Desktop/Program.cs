@@ -1,3 +1,4 @@
+using ReactiveUI.Avalonia;
 using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Media;
@@ -24,18 +25,21 @@ internal static class Program
 
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()
         .UsePlatformDetect()
-        .With(new FontManagerOptions
-        {
-            DefaultFamilyName = "avares://TranslateAssistant.Desktop/Assets/Fonts#Noto Sans",
-            FontFallbacks =
-            [
-                new FontFallback
-                {
-                    FontFamily = new FontFamily("avares://TranslateAssistant.Desktop/Assets/Fonts#Noto Sans KR"),
-                    UnicodeRange = UnicodeRange.Parse("U+1100-11FF,U+302E-302F,U+3130-318F,U+A960-A97F,U+AC00-D7FF,U+FFA0-FFDC")
-                },
-                new FontFallback { FontFamily = new FontFamily("avares://TranslateAssistant.Desktop/Assets/Fonts#Noto Sans SC") }
-            ]
-        })
+        .UseReactiveUI(static _ => { })
+        .With(CreateFontOptions())
         .LogToTrace();
+
+    internal static FontManagerOptions CreateFontOptions() => new()
+    {
+        DefaultFamilyName = "avares://TranslateAssistant.Desktop/Assets/Fonts#Noto Sans",
+        FontFallbacks =
+        [
+            new FontFallback
+            {
+                FontFamily = new FontFamily("avares://TranslateAssistant.Desktop/Assets/Fonts#Noto Sans KR"),
+                UnicodeRange = UnicodeRange.Parse("U+1100-11FF,U+302E-302F,U+3130-318F,U+A960-A97F,U+AC00-D7FF,U+FFA0-FFDC")
+            },
+            new FontFallback { FontFamily = new FontFamily("avares://TranslateAssistant.Desktop/Assets/Fonts#Noto Sans SC") }
+        ]
+    };
 }

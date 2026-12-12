@@ -63,7 +63,7 @@ public sealed partial class TerminologyWindow : Window
                 Text = Ui.Text(language.DisplayName()), Classes = { "termMeta" }, VerticalAlignment = VerticalAlignment.Center
             });
             var box = new TextBox { Classes = { "outlineInput" }, Padding = new Thickness(9, 6),
-                Watermark = Ui.Text("输入确认译名…") };
+                PlaceholderText = Ui.Text("输入确认译名…") };
             Avalonia.Automation.AutomationProperties.SetName(box, Ui.Text(language.DisplayName()));
             box.TextChanging += DetailFieldChanged;
             box.KeyDown += DetailTranslationKeyDown;

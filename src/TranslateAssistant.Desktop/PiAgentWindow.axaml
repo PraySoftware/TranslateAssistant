@@ -216,7 +216,7 @@
               <StackPanel>
                 <WrapPanel Name="AttachmentChips" Margin="12,10,12,0" IsVisible="False" />
                 <TextBlock Name="AttachmentMessage" Classes="piMeta" Margin="14,7,14,0" TextWrapping="Wrap" IsVisible="False" />
-                <TextBox Name="Draft" Classes="piDraft" Watermark="{l:Tr '输入 Pi Agent 任务'}"
+                <TextBox Name="Draft" Classes="piDraft" PlaceholderText="{l:Tr '输入 Pi Agent 任务'}"
                          AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="168" MaxLength="8000"
                          Padding="14,12,14,8" AutomationProperties.Name="{l:Tr '输入 Pi Agent 任务'}" />
                 <Border BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,1,0,0" Margin="10,0" />

@@ -44,7 +44,7 @@ public sealed partial class MainWindow
         StartupPanel.IsVisible = false;
         StartupArtwork.Source = null;
         TransparencyLevelHint = [WindowTransparencyLevel.None];
-        SystemDecorations = SystemDecorations.Full;
+        WindowDecorations = WindowDecorations.Full;
         CanResize = true;
         MinWidth = 850;
         MinHeight = 560;
@@ -58,6 +58,7 @@ public sealed partial class MainWindow
             Position = new PixelPoint(area.X + (int)((area.Width - Width * scale) / 2),
                 area.Y + Math.Max(0, (int)((area.Height - Height * scale) / 2)));
         }
+        WorkspaceShell.IsVisible = true;
         ReaderWorkspace.IsVisible = true;
     }
 
@@ -199,7 +200,9 @@ public sealed partial class MainWindow
         }
 
         ShowReaderWorkspace();
-        if (initialProjectPath is { } path)
+        if (initialProjectPath is { } wordPath && Typesetting.WordFiles.Supports(wordPath))
+            await OpenTypesetting(wordPath);
+        else if (initialProjectPath is { } path)
             await OpenDocument(() => OpenPath(path));
     }
 

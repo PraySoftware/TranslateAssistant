@@ -4,7 +4,7 @@
         xmlns:local="using:TranslateAssistant.Desktop"
         x:Class="TranslateAssistant.Desktop.MainWindow"
         Title="TranslateAssistant" Icon="avares://TranslateAssistant.Desktop/Assets/AppIcon.png"
-        Width="832" Height="520" SystemDecorations="None" CanResize="False"
+        Width="832" Height="520" WindowDecorations="None" CanResize="False"
         WindowStartupLocation="CenterScreen" Background="Transparent" TransparencyLevelHint="Transparent" TransparencyBackgroundFallback="Transparent" Foreground="{DynamicResource ReaderInk}" FontSize="13">
   <Window.Resources>
     <StreamGeometry x:Key="DocumentIcon">M5,2 H14 L20,8 V22 H5 Z M13,3.5 V9 H18.5 L13,3.5 Z M8,12 V13.5 H17 V12 Z M8,16 V17.5 H15 V16 Z</StreamGeometry>
@@ -238,10 +238,16 @@
   </Window.Styles>
 
   <Grid>
-  <Grid Background="{DynamicResource ReaderInset}" Name="ReaderWorkspace" RowDefinitions="62,*,36" IsVisible="False">
+  <Grid Name="WorkspaceShell" RowDefinitions="Auto,*" IsVisible="False">
     <Border Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1" Padding="18,0">
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
-        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="11" VerticalAlignment="Center">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16" MinHeight="60">
+        <Border Background="{DynamicResource ReaderInset}" CornerRadius="18" Padding="3" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="2">
+            <Button Name="TranslationTab" Classes="tonal" Padding="15,5" Content="{l:Tr '翻译'}" Click="ShowTranslation" />
+            <Button Name="TypesettingTab" Classes="quiet" Padding="15,5" Content="{l:Tr '排版'}" Click="ShowTypesetting" />
+          </StackPanel>
+        </Border>
+        <Grid Grid.Column="1" Name="ReaderHeading" ColumnDefinitions="Auto,*" ColumnSpacing="11" VerticalAlignment="Center">
           <Image Source="avares://TranslateAssistant.Desktop/Assets/AppIcon.png" Width="38" Height="38" />
           <Grid Grid.Column="1" RowDefinitions="Auto,Auto" RowSpacing="1" VerticalAlignment="Center">
             <TextBlock Name="DocumentName" TextTrimming="CharacterEllipsis" FontSize="15"
@@ -250,7 +256,11 @@
                        TextTrimming="CharacterEllipsis" />
           </Grid>
         </Grid>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+        <TextBlock Grid.Column="1" Name="WordTitle" IsVisible="False" FontWeight="SemiBold"
+                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource ReaderInk}" />
+        <TextBlock Grid.Column="2" Name="WordStatus" IsVisible="False" FontSize="12"
+                   VerticalAlignment="Center" Foreground="{DynamicResource ReaderMuted}" />
+        <StackPanel Grid.Column="2" Name="ReaderActions" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
           <Menu Name="ReaderMenu" Background="Transparent" VerticalAlignment="Center" AutomationProperties.Name="{l:Tr '主菜单'}">
             <MenuItem Header="{l:Tr '文件'}">
               <MenuItem Name="OpenFileButton" Header="{l:Tr '打开 PDF 或工程…'}" Click="OpenFileClicked" />
@@ -304,7 +314,21 @@
       </Grid>
     </Border>
 
-    <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,*,Auto" RowDefinitions="*,Auto">
+    <Grid Grid.Row="1" Name="WordWorkspace" IsVisible="False" Background="{DynamicResource RibbonSurfaceBrush}">
+      <ThemeVariantScope RequestedThemeVariant="Light">
+        <ContentControl Name="WordHost" Foreground="#202124" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+      </ThemeVariantScope>
+      <Border Name="WordBusy" IsVisible="False" Background="#55000000">
+        <Border Background="{DynamicResource ReaderSurface}" CornerRadius="16" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <StackPanel Spacing="12" Width="220">
+            <TextBlock Name="WordProgress" TextWrapping="Wrap" />
+            <ProgressBar IsIndeterminate="True" Height="4" />
+          </StackPanel>
+        </Border>
+      </Border>
+    </Grid>
+    <Grid Grid.Row="1" Background="{DynamicResource ReaderInset}" Name="ReaderWorkspace" RowDefinitions="*,36" IsVisible="False">
+    <Grid ColumnDefinitions="Auto,Auto,*,Auto" RowDefinitions="*,Auto">
       <Border Grid.RowSpan="2" Name="ToolRail" Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,1,0"
               Width="73" Padding="8,14">
         <StackPanel Spacing="7">
@@ -384,7 +408,7 @@
               <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
             </ListBox.ItemsPanel>
             <ListBox.ItemTemplate>
-              <DataTemplate>
+              <DataTemplate x:CompileBindings="False">
                 <Grid ColumnDefinitions="54,*" ColumnSpacing="9" Height="82" AutomationProperties.Name="{Binding Title}">
                   <Border Height="72" CornerRadius="4" Background="White" ClipToBounds="True"
                           BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1">
@@ -623,7 +647,7 @@
             </Border>
             <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" Margin="12,11,12,4">
               <TextBox Name="DictionaryQuery" Classes="outlineInput" Padding="7,5" MinHeight="34" MaxLength="120"
-                       Watermark="{l:Tr '输入单词或短语'}" AutomationProperties.Name="{l:Tr '查词内容'}" KeyDown="DictionaryQueryKeyDown" />
+                       PlaceholderText="{l:Tr '输入单词或短语'}" AutomationProperties.Name="{l:Tr '查词内容'}" KeyDown="DictionaryQueryKeyDown" />
               <ComboBox Grid.Column="1" Name="DictionaryLanguageChoice" Width="77" SelectedIndex="0"
                         BorderBrush="{DynamicResource ReaderInputBorder}" CornerRadius="7" AutomationProperties.Name="{l:Tr '查词语言'}">
                 <ComboBoxItem Content="{l:Tr '自动'}" />
@@ -646,7 +670,7 @@
       </Canvas>
     </Grid>
 
-    <Border Grid.Row="2" Classes="shortcutStatusBar">
+    <Border Grid.Row="1" Classes="shortcutStatusBar">
       <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
         <Border Name="ShortcutModePill" Classes="shortcutModePill" IsVisible="False">
           <TextBlock Name="ShortcutModeText" Classes="shortcutModeText" />
@@ -669,6 +693,7 @@
         </Border>
       </Grid>
     </Border>
+  </Grid>
   </Grid>
   <ThemeVariantScope Name="StartupPanel" RequestedThemeVariant="Light">
     <ThemeVariantScope.Resources>

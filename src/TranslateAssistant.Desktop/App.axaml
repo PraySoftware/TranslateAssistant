@@ -112,6 +112,24 @@
         <ColorPaletteResources x:Key="Dark" Accent="#A8C7FA" />
       </FluentTheme.Palettes>
     </FluentTheme>
+    <StyleInclude Source="avares://ProEdit.Ribbon.Avalonia/WordRibbonTheme.axaml" />
+
+    <Style Selector="Button.wordTool, ToggleButton.wordTool">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderInk}" />
+    </Style>
+    <Style Selector="Button.wordTool:pointerover /template/ ContentPresenter, ToggleButton.wordTool:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource ReaderHover}" />
+    </Style>
+    <Style Selector="Button.wordTool:disabled /template/ ContentPresenter, ToggleButton.wordTool:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ToggleButton.wordTool:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource ReaderSelected}" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderAccent}" />
+    </Style>
 
     <!-- MD3 Shared Motion & Micro-Interactions -->
     <Style Selector="Button.primary, Button.tonal, Button.secondary, Button.quiet, Button.mdChip, ToggleButton.mdChip">

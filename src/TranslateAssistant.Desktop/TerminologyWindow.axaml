@@ -164,7 +164,7 @@
                       <Button Classes="quiet" Content="{l:Tr '当前页'}" Click="CurrentPageClicked" Padding="6,3" FontSize="12" />
                     </StackPanel>
                   </WrapPanel>
-                  <TextBox Name="ScanPages" Classes="outlineInput" Padding="9,6" Watermark="{l:Tr '页码或页码范围'}"
+                  <TextBox Name="ScanPages" Classes="outlineInput" Padding="9,6" PlaceholderText="{l:Tr '页码或页码范围'}"
                            AutomationProperties.Name="{l:Tr '扫描页码'}" KeyDown="ScanPagesKeyDown" />
                 </StackPanel>
                 <Button Name="ScanButton" Classes="primary" Content="{l:Tr '扫描术语'}" Click="ScanClicked"
@@ -219,25 +219,25 @@
                   ColumnSpacing="7" SizeChanged="QuickGridResized">
               <ComboBox Name="SourcePicker" FontSize="12" Padding="7,5" MinWidth="78" CornerRadius="10"
                         ToolTip.Tip="{l:Tr '扫描和新建术语的源语言'}" SelectionChanged="SourceChanged" />
-              <TextBox Grid.Column="1" Name="QuickSourceBox" Classes="outlineInput" Watermark="{l:Tr '源词表形'}"
+              <TextBox Grid.Column="1" Name="QuickSourceBox" Classes="outlineInput" PlaceholderText="{l:Tr '源词表形'}"
                        MinHeight="34" Padding="9,6" MaxLength="120" KeyDown="QuickAddKeyDown" />
               <ComboBox Grid.Row="1" Margin="0,7,0,0" Name="TargetPicker" FontSize="12" Padding="7,5" MinWidth="78" CornerRadius="10"
                         ToolTip.Tip="{l:Tr '新建和列表显示的译名语言'}" SelectionChanged="TargetChanged" />
               <TextBox Grid.Row="1" Grid.Column="1" Margin="0,7,0,0" Name="QuickTranslationBox" Classes="outlineInput"
-                       Watermark="{l:Tr '译名（可选）'}" ToolTip.Tip="{l:Tr '项目译名（留空则标为待审）'}" MinHeight="34" Padding="9,6" MaxLength="120" KeyDown="QuickAddKeyDown" />
+                       PlaceholderText="{l:Tr '译名（可选）'}" ToolTip.Tip="{l:Tr '项目译名（留空则标为待审）'}" MinHeight="34" Padding="9,6" MaxLength="120" KeyDown="QuickAddKeyDown" />
               <ComboBox Grid.Column="2" Name="QuickKindPicker" Width="112" MinHeight="34"
                         CornerRadius="10" FontSize="12" Padding="8,5" SelectionChanged="KindChanged" />
               <Button Grid.Row="1" Grid.Column="2" Margin="0,7,0,0" Name="QuickAddButton" Classes="tonal" Content="{l:Tr '添加'}"
                       HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" FontSize="12" Click="QuickAddClicked" />
               <TextBox Grid.Row="3" Grid.ColumnSpan="3" Margin="0,7,0,0" Name="QuickCustomKind" IsVisible="False" Classes="outlineInput"
-                       Watermark="{l:Tr '输入自定义类型名称'}" MaxLength="48" Padding="9,6" KeyDown="QuickAddKeyDown" />
+                       PlaceholderText="{l:Tr '输入自定义类型名称'}" MaxLength="48" Padding="9,6" KeyDown="QuickAddKeyDown" />
             </Grid>
           </Border>
 
           <!-- Search + Sort + Batch Action Row -->
           <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,0,0,10">
             <Grid>
-              <TextBox Name="SearchBox" Classes="mdSearch" Watermark="{l:Tr '搜索'}" ToolTip.Tip="{l:Tr '搜索原文、译名、别名或说明… (按 / 聚焦)'}"
+              <TextBox Name="SearchBox" Classes="mdSearch" PlaceholderText="{l:Tr '搜索'}" ToolTip.Tip="{l:Tr '搜索原文、译名、别名或说明… (按 / 聚焦)'}"
                        MinHeight="34" TextChanged="SearchChanged" />
               <Button Name="ClearSearchButton" Classes="quiet" AutomationProperties.Name="{l:Tr '清空搜索'}" IsVisible="False"
                       HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0" Padding="8,2" FontSize="11"
@@ -312,7 +312,7 @@
                             CornerRadius="10" SelectionChanged="KindChanged" />
                 </StackPanel>
               </Grid>
-              <TextBox Name="DetailCustomKind" IsVisible="False" Classes="outlineInput" Watermark="{l:Tr '输入自定义类型名称'}"
+              <TextBox Name="DetailCustomKind" IsVisible="False" Classes="outlineInput" PlaceholderText="{l:Tr '输入自定义类型名称'}"
                        MaxLength="48" Padding="9,6" TextChanging="DetailFieldChanged" />
               <StackPanel Spacing="6">
                 <TextBlock Text="{l:Tr '多语言译名'}" Classes="termSection" />

@@ -207,7 +207,7 @@ public sealed partial class MainWindow
         SentenceOutlineEntry entry, string original)
     {
         const string example = "(?<=[。！？])";
-        var pattern = new TextBox { Watermark = example, FontFamily = new("monospace, $Default"), Classes = { "outlineInput" } };
+        var pattern = new TextBox { PlaceholderText = example, FontFamily = new("monospace, $Default"), Classes = { "outlineInput" } };
         AutomationProperties.SetName(pattern, Ui.Text("正则表达式"));
         var keepSeparator = new CheckBox { Content = Ui.Text("保留分隔符"), IsChecked = true };
         var status = new TextBlock { Text = Ui.Text("请输入正则表达式。"), TextWrapping = TextWrapping.Wrap, Foreground = MutedText };

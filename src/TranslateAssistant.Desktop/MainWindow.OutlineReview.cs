@@ -162,7 +162,7 @@ public sealed partial class MainWindow
         IReadOnlyList<string> tags = edit?.Tags ?? [];
         var input = tagInput = new TextBox
         {
-            Classes = { "outlineInput" }, Watermark = Ui.Text("新标签"), MaxLength = 32, MinHeight = 28,
+            Classes = { "outlineInput" }, PlaceholderText = Ui.Text("新标签"), MaxLength = 32, MinHeight = 28,
             Padding = new Thickness(7, 4), FontSize = 12
         };
         AutomationProperties.SetName(input, Ui.Text("新标签"));

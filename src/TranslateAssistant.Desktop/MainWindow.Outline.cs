@@ -420,7 +420,7 @@ public sealed partial class MainWindow
     private static TextBox MakeEditor(string? text, string watermark) => new()
     {
         Classes = { "outlineInput" },
-        Text = text, Watermark = watermark, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
+        Text = text, PlaceholderText = watermark, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
         MinHeight = 50, MaxHeight = 140, Padding = new Thickness(8, 6), FontSize = 13,
         VerticalContentAlignment = VerticalAlignment.Top
     };

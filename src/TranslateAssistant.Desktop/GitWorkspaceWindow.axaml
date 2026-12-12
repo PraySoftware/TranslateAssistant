@@ -113,7 +113,7 @@
             BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1" Padding="16,8">
       <Grid ColumnDefinitions="Auto,*,Auto,190" ColumnSpacing="10">
         <TextBlock Text="{l:Tr '远程仓库'}" Classes="gitSection" VerticalAlignment="Center" />
-        <TextBox Grid.Column="1" Name="Remote" Classes="outlineInput" Watermark="{l:Tr 'HTTPS、SSH 或本机仓库路径'}"
+        <TextBox Grid.Column="1" Name="Remote" Classes="outlineInput" PlaceholderText="{l:Tr 'HTTPS、SSH 或本机仓库路径'}"
                  MaxLength="2048" MinHeight="31" Padding="8,4" AutomationProperties.Name="{l:Tr 'Git 远程仓库'}" />
         <TextBlock Grid.Column="2" Text="{l:Tr '同步分支'}" Classes="gitSection" VerticalAlignment="Center" />
         <TextBox Grid.Column="3" Name="Branch" Classes="outlineInput" MaxLength="150" MinHeight="31" Padding="8,4"
@@ -185,7 +185,7 @@
                 <TextBlock Grid.Column="1" Name="CommitChord" Classes="gitMeta" VerticalAlignment="Center" />
               </Grid>
               <TextBox Name="Message" Classes="outlineInput" AcceptsReturn="True" MinHeight="64" MaxHeight="110"
-                       TextWrapping="Wrap" MaxLength="4000" Watermark="{l:Tr '描述本次改动，可换行补充说明…'}"
+                       TextWrapping="Wrap" MaxLength="4000" PlaceholderText="{l:Tr '描述本次改动，可换行补充说明…'}"
                        AutomationProperties.Name="{l:Tr '提交说明'}" />
               <Button Name="CommitLocal" Classes="primary" Content="{l:Tr '提交到本地仓库'}" HorizontalAlignment="Stretch"
                       HorizontalContentAlignment="Center" Click="CommitLocalClicked" />
@@ -206,7 +206,7 @@
               <Border Grid.Column="1" Classes="gitPill" HorizontalAlignment="Left">
                 <TextBlock Name="CommitCountLabel" Text="{l:Tr '0 条'}" FontSize="11" Foreground="{DynamicResource ReaderMuted}" />
               </Border>
-              <TextBox Grid.Row="1" Grid.ColumnSpan="2" Name="CommitSearch" Classes="mdSearch" Watermark="{l:Tr '筛选提交…'}"
+              <TextBox Grid.Row="1" Grid.ColumnSpan="2" Name="CommitSearch" Classes="mdSearch" PlaceholderText="{l:Tr '筛选提交…'}"
                        FontSize="12" MinHeight="29" Padding="11,4" TextChanged="CommitSearchChanged"
                        AutomationProperties.Name="{l:Tr '筛选提交记录'}" />
             </Grid>

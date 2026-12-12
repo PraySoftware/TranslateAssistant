@@ -91,7 +91,7 @@
         <StackPanel Spacing="6">
           <TextBlock Text="{l:Tr 'DeepSeek 辅助'}" Classes="section" />
           <TextBlock Text="DeepSeek-V4.1-Flash" Foreground="{DynamicResource ReaderMuted}" />
-          <TextBox Name="DeepSeekKey" Classes="outlineInput" Watermark="{l:Tr 'API 密钥'}" PasswordChar="●" MaxLength="512" AutomationProperties.Name="{l:Tr 'DeepSeek API 密钥'}" />
+          <TextBox Name="DeepSeekKey" Classes="outlineInput" PlaceholderText="{l:Tr 'API 密钥'}" PasswordChar="●" MaxLength="512" AutomationProperties.Name="{l:Tr 'DeepSeek API 密钥'}" />
           <TextBlock Name="CredentialStatus"
                      Foreground="{DynamicResource ReaderMuted}" TextWrapping="Wrap" />
           <TextBlock Text="{l:Tr '目标语言'}" />
@@ -103,10 +103,10 @@
             <ComboBox Grid.Row="1" Grid.Column="1" Name="AssistantTranslationThinking" MinWidth="138" AutomationProperties.Name="{l:Tr '辅助翻译思考强度'}" />
           </Grid>
           <TextBlock Text="{l:Tr '判断系统提示词'}" />
-          <TextBox Name="AssistantReviewPrompt" Classes="outlineInput" Watermark="{l:Tr '留空恢复默认'}"
+          <TextBox Name="AssistantReviewPrompt" Classes="outlineInput" PlaceholderText="{l:Tr '留空恢复默认'}"
                    AcceptsReturn="True" TextWrapping="Wrap" MaxLength="4000" MaxHeight="100" AutomationProperties.Name="{l:Tr '判断系统提示词'}" />
           <TextBlock Text="{l:Tr '翻译系统提示词'}" />
-          <TextBox Name="AssistantTranslationPrompt" Classes="outlineInput" Watermark="{l:Tr '留空恢复默认'}"
+          <TextBox Name="AssistantTranslationPrompt" Classes="outlineInput" PlaceholderText="{l:Tr '留空恢复默认'}"
                    AcceptsReturn="True" TextWrapping="Wrap" MaxLength="4000" MaxHeight="100" AutomationProperties.Name="{l:Tr '翻译系统提示词'}" />
           <CheckBox Name="UseGlossaryInTranslation" Content="{l:Tr '辅助翻译、AI 对话与 Pi Agent 默认使用项目术语表'}" />
           <CheckBox Name="UseGlossaryInAnalysis" Content="{l:Tr '语言分析默认使用项目术语表与 Kiwi 用户词典'}" />

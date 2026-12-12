@@ -35,7 +35,7 @@ public sealed partial class MainWindow
         header.Children.Add(title);
         header.Children.Add(chat);
         header.Children.Add(agent);
-        var search = new TextBox { Classes = { "outlineInput" }, Watermark = Ui.Text("搜索对话标题或首条消息") };
+        var search = new TextBox { Classes = { "outlineInput" }, PlaceholderText = Ui.Text("搜索对话标题或首条消息") };
         var list = new StackPanel { Spacing = 4 };
         var scroll = new ScrollViewer { Content = list };
         var root = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*"), RowSpacing = 10, Margin = new Thickness(17),

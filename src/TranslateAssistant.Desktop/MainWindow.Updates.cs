@@ -171,7 +171,7 @@ public sealed partial class MainWindow
                         }
                     });
                     plan = await WindowsUpdateInstaller.PrepareAsync(package, reporter, dialogToken);
-                    if (!await ConfirmLeave(dialog) || dialogToken.IsCancellationRequested)
+                    if (!await ConfirmTypesettingLeave(dialog) || !await ConfirmLeave(dialog) || dialogToken.IsCancellationRequested)
                         return;
                     dialogToken.ThrowIfCancellationRequested();
                     progress.IsIndeterminate = true;

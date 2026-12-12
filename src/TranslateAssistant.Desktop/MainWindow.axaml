@@ -4,8 +4,8 @@
         xmlns:local="using:TranslateAssistant.Desktop"
         x:Class="TranslateAssistant.Desktop.MainWindow"
         Title="TranslateAssistant" Icon="avares://TranslateAssistant.Desktop/Assets/AppIcon.png"
-        Width="1280" Height="840" MinWidth="850" MinHeight="560"
-        WindowStartupLocation="CenterScreen" Background="{DynamicResource ReaderInset}" Foreground="{DynamicResource ReaderInk}" FontSize="13">
+        Width="832" Height="520" SystemDecorations="None" CanResize="False"
+        WindowStartupLocation="CenterScreen" Background="Transparent" TransparencyLevelHint="Transparent" TransparencyBackgroundFallback="Transparent" Foreground="{DynamicResource ReaderInk}" FontSize="13">
   <Window.Resources>
     <StreamGeometry x:Key="DocumentIcon">M5,2 H14 L20,8 V22 H5 Z M13,3.5 V9 H18.5 L13,3.5 Z M8,12 V13.5 H17 V12 Z M8,16 V17.5 H15 V16 Z</StreamGeometry>
     <StreamGeometry x:Key="CursorIcon">M5,2 L20,13 L13,14.5 L16.5,21 L13.8,22 L10.3,15.3 L5,20 Z</StreamGeometry>
@@ -238,7 +238,7 @@
   </Window.Styles>
 
   <Grid>
-  <Grid Name="ReaderWorkspace" RowDefinitions="62,*,36" IsVisible="False">
+  <Grid Background="{DynamicResource ReaderInset}" Name="ReaderWorkspace" RowDefinitions="62,*,36" IsVisible="False">
     <Border Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1" Padding="18,0">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="11" VerticalAlignment="Center">
@@ -670,43 +670,88 @@
       </Grid>
     </Border>
   </Grid>
-  <Border Name="StartupPanel" Background="{DynamicResource ReaderCanvas}" Padding="32">
-    <Border Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1" CornerRadius="20"
-            Width="478" Padding="26" HorizontalAlignment="Center" VerticalAlignment="Center"
-            BoxShadow="0 8 30 0 #1C0B1220">
-      <StackPanel Spacing="14">
-        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="13">
-          <Image Source="avares://TranslateAssistant.Desktop/Assets/AppIcon.png" Width="50" Height="50" />
-          <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
-            <TextBlock Text="{l:Tr '正在启动 TranslateAssistant'}" FontSize="17" FontWeight="SemiBold" />
-            <TextBlock Text="{l:Tr '首次准备 OCR 需要联网下载安装包和模型。'}" Foreground="{DynamicResource ReaderMuted}" />
+  <ThemeVariantScope Name="StartupPanel" RequestedThemeVariant="Light">
+    <ThemeVariantScope.Resources>
+      <SolidColorBrush x:Key="ReaderInk" Color="#233622" />
+      <SolidColorBrush x:Key="ReaderSecondaryInk" Color="#354C30" />
+      <SolidColorBrush x:Key="ReaderMuted" Color="#53614A" />
+      <SolidColorBrush x:Key="ReaderCta" Color="#436636" />
+      <SolidColorBrush x:Key="ReaderCtaHover" Color="#345329" />
+      <SolidColorBrush x:Key="ReaderCtaPressed" Color="#293F22" />
+      <SolidColorBrush x:Key="ReaderHover" Color="#E7EED9" />
+      <SolidColorBrush x:Key="ReaderSelected" Color="#D8E6C8" />
+    </ThemeVariantScope.Resources>
+    <ThemeVariantScope.Styles>
+      <Style Selector="TextBlock.engineName">
+        <Setter Property="Foreground" Value="{DynamicResource ReaderInk}" />
+      </Style>
+      <Style Selector="TextBlock.engineStatus">
+        <Setter Property="Foreground" Value="{DynamicResource ReaderSecondaryInk}" />
+      </Style>
+      <Style Selector="TextBlock.engineError">
+        <Setter Property="Foreground" Value="{DynamicResource ReaderError}" />
+      </Style>
+      <Style Selector="ProgressBar.startupProgress">
+        <Setter Property="Foreground" Value="{DynamicResource ReaderCta}" />
+        <Setter Property="Background" Value="#3344613A" />
+      </Style>
+    </ThemeVariantScope.Styles>
+    <Border CornerRadius="20" ClipToBounds="True">
+      <Grid>
+        <Image Name="StartupArtwork" Source="avares://TranslateAssistant.Desktop/Assets/Splash.png"
+               Stretch="UniformToFill" RenderOptions.BitmapInterpolationMode="HighQuality" />
+        <Border PointerPressed="DragStartup">
+          <Border.Background>
+            <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+              <GradientStop Offset="0.37" Color="#00FFFCEE" />
+              <GradientStop Offset="0.56" Color="#E6FFFCED" />
+              <GradientStop Offset="1" Color="#FAFFFEF6" />
+            </LinearGradientBrush>
+          </Border.Background>
+        </Border>
+        <Button Classes="quiet" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10"
+                Padding="8" Click="CloseStartup" AutomationProperties.Name="{l:Tr '关闭'}">
+          <PathIcon Data="{StaticResource CloseIcon}" Width="13" Height="13" Foreground="{DynamicResource ReaderInk}" />
+        </Button>
+        <Grid HorizontalAlignment="Right" Width="340" Margin="0,48,34,22" RowDefinitions="Auto,*,Auto" RowSpacing="16">
+          <Grid PointerPressed="DragStartup" Background="Transparent" ColumnDefinitions="Auto,*" ColumnSpacing="12">
+            <Image Source="avares://TranslateAssistant.Desktop/Assets/AppIcon.png" Width="46" Height="46" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock Text="TranslateAssistant" FontSize="25" FontWeight="SemiBold" Foreground="{DynamicResource ReaderInk}" />
+              <TextBlock Name="StartupVersion" FontSize="12" Foreground="{DynamicResource ReaderMuted}" />
+            </StackPanel>
+          </Grid>
+          <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <StackPanel VerticalAlignment="Center" Spacing="17" Margin="0,4,10,4">
+              <StackPanel Name="StartupStorageOptions" Spacing="9" IsVisible="False">
+                <TextBlock Text="{l:Tr '选择 OCR 模型与 Python 的存放位置。可选择系统盘以外的目录。'}"
+                           TextWrapping="Wrap" Foreground="{DynamicResource ReaderInk}" />
+                <CheckBox Name="StartupAcceleration" Foreground="{DynamicResource ReaderInk}" Content="{l:Tr '启用 GPU 加速'}" />
+                <WrapPanel ItemSpacing="8" LineSpacing="6">
+                  <Button Classes="primary" Content="{l:Tr '选择目录'}" Click="SelectStartupStorageClicked" />
+                  <Button Classes="secondary" Content="{l:Tr '使用系统默认目录'}" Click="DefaultStartupStorageClicked" />
+                </WrapPanel>
+                <TextBlock Name="StartupStorageError" IsVisible="False" Foreground="{DynamicResource ReaderError}" TextWrapping="Wrap" />
+              </StackPanel>
+              <StackPanel Name="PaddleStartupRow" Spacing="6" />
+              <StackPanel Name="SuryaStartupRow" Spacing="6" />
+              <Button Name="StartupRetry" Classes="primary" IsVisible="False" Content="{l:Tr '重试'}" Click="StartupRetryClicked" />
+            </StackPanel>
+          </ScrollViewer>
+          <StackPanel Grid.Row="2" Spacing="8">
+            <TextBlock Text="{l:Tr '首次准备 OCR 需要联网下载安装包和模型。'}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource ReaderMuted}" FontSize="12" />
+            <Border Height="1" Background="#3344613A" />
+            <WrapPanel ItemSpacing="2" Margin="-6,0,0,0">
+              <Button Name="StartupLogButton" Classes="quiet" FontSize="12" Padding="6,5"
+                      Content="{l:Tr '查看 OCR 日志'}" Click="OcrLogClicked" />
+              <Button Classes="quiet" FontSize="12" Padding="6,5" Content="{l:Tr '应用日志'}" Click="ApplicationLogClicked" />
+              <Button Classes="quiet" FontSize="12" Padding="6,5" Content="{l:Tr '功能手册'}" Click="ManualClicked" />
+            </WrapPanel>
           </StackPanel>
         </Grid>
-        <StackPanel Name="StartupStorageOptions" Spacing="7" IsVisible="False">
-          <TextBlock Text="{l:Tr '选择 OCR 模型与 Python 的存放位置。可选择系统盘以外的目录。'}"
-                     TextWrapping="Wrap" Foreground="{DynamicResource ReaderMuted}" />
-          <CheckBox Name="StartupAcceleration" Content="{l:Tr '启用 GPU 加速'}" />
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <Button Classes="primary" Content="{l:Tr '选择目录'}" Click="SelectStartupStorageClicked" />
-            <Button Classes="secondary" Content="{l:Tr '使用系统默认目录'}" Click="DefaultStartupStorageClicked" />
-          </StackPanel>
-          <TextBlock Name="StartupStorageError" IsVisible="False" Foreground="{DynamicResource ReaderError}"
-                     TextWrapping="Wrap" />
-        </StackPanel>
-        <StackPanel Name="PaddleStartupRow" Spacing="5" />
-        <Border Height="1" Background="{DynamicResource ReaderDivider}" />
-        <StackPanel Name="SuryaStartupRow" Spacing="5" />
-        <Grid ColumnDefinitions="*,Auto">
-          <StackPanel Orientation="Horizontal" Spacing="4">
-            <Button Name="StartupLogButton" Classes="quiet" Padding="8,5" Content="{l:Tr '查看 OCR 日志'}" Click="OcrLogClicked" />
-            <Button Classes="quiet" Padding="8,5" Content="{l:Tr '应用日志'}" Click="ApplicationLogClicked" />
-            <Button Classes="quiet" Padding="8,5" Content="{l:Tr '功能手册'}" Click="ManualClicked" />
-          </StackPanel>
-          <Button Grid.Column="1" Name="StartupRetry" Classes="primary" IsVisible="False" Content="{l:Tr '重试'}"
-                  Click="StartupRetryClicked" />
-        </Grid>
-      </StackPanel>
+      </Grid>
     </Border>
-  </Border>
+  </ThemeVariantScope>
   </Grid>
 </Window>

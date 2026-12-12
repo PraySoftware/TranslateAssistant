@@ -83,9 +83,11 @@ public sealed partial class GitWorkspaceWindow : Window
     {
         this.owner = owner;
         string cmd = OperatingSystem.IsMacOS() ? "⌘" : "Ctrl";
+        string commitShortcut = $"{cmd}+Enter";
+        CommitChord.Text = commitShortcut;
         BlenderShortcutBar.Populate(GitShortcutHints,
         [
-            new($"{cmd}+Enter", Ui.Text("提交本地改动")),
+            new(commitShortcut, Ui.Text("提交本地改动")),
             new("", Ui.Text("点击提交/文件预览 Diff"), BlenderHintKind.MouseLeft),
             new("Esc", Ui.Text("关闭"))
         ]);

@@ -12,7 +12,13 @@ public sealed class LocalizationCatalogTests
     public void EveryLocalePreservesTheSameKeysAndFormatArguments()
     {
         var assets = new StandardAssetLoader(typeof(App).Assembly);
+        using Stream manual = assets.Open(new Uri("avares://TranslateAssistant.Desktop/Assets/Manual/zh-CN.json"), null);
+        var chapters = JsonSerializer.Deserialize<ManualChapter[]>(manual, JsonSerializerOptions.Web)!;
+        var guideText = chapters.SelectMany(chapter => new[] { chapter.Title, chapter.Summary, chapter.Keywords, chapter.Caption }
+            .Concat(chapter.Sections.SelectMany(section => section.Lines.Prepend(section.Heading)))).OfType<string>().ToHashSet();
+
         Dictionary<string, string> english = Read("en");
+        Assert.Empty(guideText.Except(english.Keys));
         foreach (string language in new[] { "en", "ja", "ko" })
         {
             Dictionary<string, string> translations = Read(language);

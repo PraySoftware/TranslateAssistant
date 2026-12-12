@@ -1,4 +1,6 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -6,6 +8,7 @@ using Avalonia.Platform.Storage;
 using TranslateAssistant.Core.Ocr;
 using TranslateAssistant.Core.Settings;
 using TranslateAssistant.Core.Platform;
+using TranslateAssistant.Core.Updates;
 
 namespace TranslateAssistant.Desktop;
 
@@ -22,7 +25,41 @@ public sealed partial class MainWindow
     private Task? startupTask;
     private bool openingWorkspace;
 
-    private async void StartOcrSetup(object? sender, EventArgs args) => await OpenWorkspaceWhenReady();
+    private async void StartOcrSetup(object? sender, EventArgs args)
+    {
+        StartupVersion.Text = $"v{AppUpdateService.GetCurrentVersion().ToString(3)}";
+        await OpenWorkspaceWhenReady();
+    }
+
+    private void DragStartup(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+            BeginMoveDrag(e);
+    }
+
+    private void CloseStartup(object? sender, RoutedEventArgs args) => Close();
+
+    private void ShowReaderWorkspace()
+    {
+        StartupPanel.IsVisible = false;
+        StartupArtwork.Source = null;
+        TransparencyLevelHint = [WindowTransparencyLevel.None];
+        SystemDecorations = SystemDecorations.Full;
+        CanResize = true;
+        MinWidth = 850;
+        MinHeight = 560;
+        var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+        double scale = screen?.Scaling ?? 1;
+        Width = Math.Clamp((screen?.WorkingArea.Width ?? 1280) / scale, MinWidth, 1280);
+        Height = Math.Clamp((screen?.WorkingArea.Height ?? 880) / scale - 40, MinHeight, 840);
+        if (screen is not null)
+        {
+            var area = screen.WorkingArea;
+            Position = new PixelPoint(area.X + (int)((area.Width - Width * scale) / 2),
+                area.Y + Math.Max(0, (int)((area.Height - Height * scale) / 2)));
+        }
+        ReaderWorkspace.IsVisible = true;
+    }
 
     private async void StartupRetryClicked(object? sender, RoutedEventArgs args) => await OpenWorkspaceWhenReady();
 
@@ -161,8 +198,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        StartupPanel.IsVisible = false;
-        ReaderWorkspace.IsVisible = true;
+        ShowReaderWorkspace();
         if (initialProjectPath is { } path)
             await OpenDocument(() => OpenPath(path));
     }
@@ -263,25 +299,30 @@ public sealed partial class MainWindow
         string detail = state.Stage ?? (state.Ready ? Ui.Format($"已就绪 · {DeviceLabel(state.Device)}") : Ui.Text("准备失败"));
         var name = new TextBlock
         {
-            Text = state.Name, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center
+            Text = state.Name, Foreground = Brushes.White, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center
         };
         var status = new TextBlock
         {
-            Text = detail, Foreground = MutedText, FontSize = 12, VerticalAlignment = VerticalAlignment.Center
+            Text = detail, Foreground = Brushes.WhiteSmoke, FontSize = 12, TextWrapping = TextWrapping.Wrap,
+            TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center
         };
-        var heading = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
+        var heading = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 8 };
         Grid.SetColumn(status, 1);
         heading.Children.Add(name);
         heading.Children.Add(status);
         row.Children.Clear();
         row.Children.Add(heading);
         if (state.Stage is not null)
-            row.Children.Add(new ProgressBar { Classes = { "startupProgress" }, IsIndeterminate = true });
+            row.Children.Add(new ProgressBar
+            {
+                Classes = { "startupProgress" }, IsIndeterminate = true,
+                Foreground = Brush.Parse("#D9ED94"), Background = Brush.Parse("#40FFFFFF")
+            });
         if (state.Error is { } error)
         {
             var errorText = new TextBlock
             {
-                Text = error, Foreground = OutlineDifference, FontSize = 12, TextWrapping = TextWrapping.Wrap,
+                Text = error, Foreground = Brush.Parse("#FFB6A9"), FontSize = 12, TextWrapping = TextWrapping.Wrap,
                 MaxLines = 3, TextTrimming = TextTrimming.CharacterEllipsis
             };
             ToolTip.SetTip(errorText, error);

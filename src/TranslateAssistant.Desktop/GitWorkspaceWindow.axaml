@@ -5,6 +5,11 @@
         Width="1200" Height="780" MinWidth="880" MinHeight="540"
         WindowStartupLocation="CenterOwner" FontSize="13"
         Background="{DynamicResource ReaderCanvas}" Foreground="{DynamicResource ReaderInk}">
+  <Window.Resources>
+    <DataTemplate x:Key="BranchRow">
+      <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding}" />
+    </DataTemplate>
+  </Window.Resources>
   <Window.Styles>
     <Style Selector="TextBlock.gitSection">
       <Setter Property="FontSize" Value="12" />
@@ -74,31 +79,32 @@
   <Grid RowDefinitions="Auto,Auto,*,Auto">
     <!-- Top Toolbar -->
     <Border Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1" Padding="16,10">
-      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
-        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-          <StackPanel Spacing="1">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <TextBlock Text="{l:Tr 'Git 工作区'}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
-              <Border Classes="gitPill">
-                <TextBlock Name="CurrentBranchLabel" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource ReaderAccent}" />
-              </Border>
-              <Border Classes="gitPill" Name="CacheBadge" IsVisible="False">
-                <TextBlock Name="CacheBadgeText" FontSize="11" Foreground="{DynamicResource ReaderMuted}" />
-              </Border>
-            </StackPanel>
-            <TextBlock Name="GitDocument" Classes="gitMeta" TextTrimming="CharacterEllipsis" />
-          </StackPanel>
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+        <StackPanel Spacing="3" VerticalAlignment="Center">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+            <TextBlock Text="{l:Tr 'Git 工作区'}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <Border Grid.Column="1" Classes="gitPill" HorizontalAlignment="Left">
+              <TextBlock Name="CurrentBranchLabel" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource ReaderAccent}"
+                         TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+            </Border>
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock Name="GitDocument" Classes="gitMeta" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                       ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+            <Border Grid.Column="1" Classes="gitPill" Name="CacheBadge" IsVisible="False">
+              <TextBlock Name="CacheBadgeText" Classes="gitMeta" TextTrimming="CharacterEllipsis" MaxWidth="150" />
+            </Border>
+          </Grid>
         </StackPanel>
 
-        <!-- Action Buttons -->
-        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+        <WrapPanel Grid.Column="1" MaxWidth="555" ItemSpacing="6" LineSpacing="4" VerticalAlignment="Center">
           <Button Name="RefreshLocalButton" Classes="secondary" Content="{l:Tr '刷新'}" Padding="10,6" FontSize="12" Click="RefreshLocalClicked" />
           <Button Name="Fetch" Classes="secondary" Content="{l:Tr '获取远程'}" Padding="10,6" FontSize="12" Click="FetchClicked" />
           <Button Name="Pull" Classes="secondary" Content="{l:Tr '拉取合并'}" Padding="10,6" FontSize="12" Click="PullClicked" />
           <Button Name="Push" Classes="primary" Content="{l:Tr '合并并推送'}" Padding="11,6" FontSize="12" Click="PushClicked" />
           <Button Name="PdfLinkButton" Classes="quiet" Content="{l:Tr 'PDF 链接…'}" Padding="9,6" FontSize="12" Click="PdfLinkClicked" />
           <Button Name="Cancel" Classes="secondary" Content="{l:Tr '停止'}" Padding="10,6" FontSize="12" Click="CancelClicked" IsVisible="False" />
-        </StackPanel>
+        </WrapPanel>
       </Grid>
     </Border>
 
@@ -116,7 +122,14 @@
     </Border>
 
     <!-- 3-Column Resizable Workbench -->
-    <Grid Grid.Row="2" ColumnDefinitions="254,6,1.05*,6,1.25*" Margin="14,12,14,10">
+    <Grid Grid.Row="2" Margin="14,12,14,10">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="254" MinWidth="238" />
+        <ColumnDefinition Width="6" />
+        <ColumnDefinition Width="1.05*" MinWidth="246" />
+        <ColumnDefinition Width="6" />
+        <ColumnDefinition Width="1.25*" MinWidth="270" />
+      </Grid.ColumnDefinitions>
       <!-- Left Rail: Uncommitted Changes + Branches + Commit Box -->
       <Border Classes="mdCard" ClipToBounds="True">
         <Grid RowDefinitions="Auto,*,Auto">
@@ -125,8 +138,8 @@
             <Button Name="LocalChangesButton" Classes="gitChangesCard" Click="LocalClicked">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                 <StackPanel Spacing="1">
-                  <TextBlock Text="{l:Tr '未提交改动'}" FontWeight="SemiBold" FontSize="13" />
-                  <TextBlock Name="LocalChangesSubtext" Text="{l:Tr '查看当前工作区差异'}" Classes="gitMeta" />
+                  <TextBlock Text="{l:Tr '未提交改动'}" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="13" />
+                  <TextBlock Name="LocalChangesSubtext" TextWrapping="Wrap" Text="{l:Tr '查看当前工作区差异'}" Classes="gitMeta" />
                 </StackPanel>
                 <Border Grid.Column="1" Classes="gitPill">
                   <TextBlock Name="LocalChangesBadge" Text="0" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource ReaderAccent}" />
@@ -135,32 +148,41 @@
             </Button>
           </StackPanel>
 
-          <Grid Grid.Row="1" RowDefinitions="Auto,*,Auto,*,Auto" Margin="6,2,6,4">
-            <Grid ColumnDefinitions="*,Auto" Margin="6,4,4,4">
-              <TextBlock Text="{l:Tr '本地分支'}" Classes="gitSection" VerticalAlignment="Center" />
-              <Button Grid.Column="1" Name="NewBranch" Classes="quiet" Content="{l:Tr '＋ 新建'}" FontSize="11" Padding="6,2"
-                      Click="NewBranchClicked" />
+          <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <Grid Margin="6,2,6,4">
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" MinHeight="56" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" MinHeight="56" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+              <Grid ColumnDefinitions="*,Auto" Margin="6,4,4,4">
+                <TextBlock Text="{l:Tr '本地分支'}" Classes="gitSection" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Name="NewBranch" Classes="quiet" Content="{l:Tr '＋ 新建'}" FontSize="11" Padding="6,2"
+                        Click="NewBranchClicked" />
+              </Grid>
+              <ListBox Grid.Row="1" Name="Branches" Classes="gitList" ItemTemplate="{StaticResource BranchRow}" SelectionChanged="BranchSelected"
+                       AutomationProperties.Name="{l:Tr '本地分支'}" />
+              <TextBlock Grid.Row="2" Text="{l:Tr '远程分支'}" Classes="gitSection" Margin="6,7,4,2" />
+              <ListBox Grid.Row="3" Name="RemoteBranches" Classes="gitList" ItemTemplate="{StaticResource BranchRow}" SelectionChanged="BranchSelected"
+                       AutomationProperties.Name="{l:Tr '远程分支'}" />
+              <WrapPanel Grid.Row="4" ItemSpacing="6" LineSpacing="4" Margin="4,4,4,4">
+                <Button Name="SwitchBranch" Classes="secondary" Content="{l:Tr '切换分支'}" FontSize="11" Padding="8,4"
+                        Click="SwitchBranchClicked" />
+                <Button Name="MergeBranch" Classes="secondary" Content="{l:Tr '合并到当前'}" FontSize="11" Padding="8,4"
+                        Click="MergeBranchClicked" />
+              </WrapPanel>
             </Grid>
-            <ListBox Grid.Row="1" Name="Branches" Classes="gitList" SelectionChanged="BranchSelected"
-                     AutomationProperties.Name="{l:Tr '本地分支'}" />
-            <TextBlock Grid.Row="2" Text="{l:Tr '远程分支'}" Classes="gitSection" Margin="6,7,4,2" />
-            <ListBox Grid.Row="3" Name="RemoteBranches" Classes="gitList" SelectionChanged="BranchSelected"
-                     AutomationProperties.Name="{l:Tr '远程分支'}" />
-            <StackPanel Grid.Row="4" Orientation="Horizontal" Spacing="6" Margin="4,4,4,4">
-              <Button Name="SwitchBranch" Classes="secondary" Content="{l:Tr '切换分支'}" FontSize="11" Padding="8,4"
-                      Click="SwitchBranchClicked" />
-              <Button Name="MergeBranch" Classes="secondary" Content="{l:Tr '合并到当前'}" FontSize="11" Padding="8,4"
-                      Click="MergeBranchClicked" />
-            </StackPanel>
-          </Grid>
+          </ScrollViewer>
 
-          <!-- Dedicated Commit Box (VS Code / GitHub Desktop style) -->
+          <!-- Commit message and local action -->
           <Border Grid.Row="2" Background="{DynamicResource ReaderInset}" BorderBrush="{DynamicResource ReaderDivider}"
                   BorderThickness="0,1,0,0" Padding="10,10">
             <StackPanel Spacing="7">
-              <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="{l:Tr '提交说明'}" Classes="gitSection" VerticalAlignment="Center" />
-                <TextBlock Text="{l:Tr 'Ctrl+Enter 提交'}" Classes="gitMeta" VerticalAlignment="Center" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBlock Text="{l:Tr '提交说明'}" Classes="gitSection" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Name="CommitChord" Classes="gitMeta" VerticalAlignment="Center" />
               </Grid>
               <TextBox Name="Message" Classes="outlineInput" AcceptsReturn="True" MinHeight="64" MaxHeight="110"
                        TextWrapping="Wrap" MaxLength="4000" Watermark="{l:Tr '描述本次改动，可换行补充说明…'}"
@@ -179,12 +201,12 @@
       <Border Grid.Column="2" Classes="mdCard" ClipToBounds="True">
         <Grid RowDefinitions="Auto,*">
           <Border BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1" Padding="12,9">
-            <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
-              <TextBlock Name="HistoryTitle" Text="{l:Tr '提交历史'}" Classes="gitSection" VerticalAlignment="Center" />
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="6" ColumnSpacing="8">
+              <TextBlock Name="HistoryTitle" TextTrimming="CharacterEllipsis" Text="{l:Tr '提交历史'}" Classes="gitSection" VerticalAlignment="Center" />
               <Border Grid.Column="1" Classes="gitPill" HorizontalAlignment="Left">
                 <TextBlock Name="CommitCountLabel" Text="{l:Tr '0 条'}" FontSize="11" Foreground="{DynamicResource ReaderMuted}" />
               </Border>
-              <TextBox Grid.Column="2" Name="CommitSearch" Classes="mdSearch" Watermark="{l:Tr '筛选提交…'}"
+              <TextBox Grid.Row="1" Grid.ColumnSpan="2" Name="CommitSearch" Classes="mdSearch" Watermark="{l:Tr '筛选提交…'}"
                        FontSize="12" MinHeight="29" Padding="11,4" TextChanged="CommitSearchChanged"
                        AutomationProperties.Name="{l:Tr '筛选提交记录'}" />
             </Grid>
@@ -216,12 +238,12 @@
 
       <!-- Right Column: Selected Commit / File List + Diff Preview -->
       <Border Grid.Column="4" Classes="mdCard" ClipToBounds="True">
-        <Grid RowDefinitions="Auto,168,4,*">
+        <Grid RowDefinitions="Auto,2*,4,3*">
           <Border BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1" Padding="13,10">
             <StackPanel Spacing="5">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                 <StackPanel Spacing="1">
-                  <TextBlock Name="ChangeHeading" Classes="gitSection" Text="{l:Tr '改动文件'}" />
+                  <TextBlock Name="ChangeHeading" TextWrapping="Wrap" Classes="gitSection" Text="{l:Tr '改动文件'}" />
                   <TextBlock Name="ChangeSummary" Classes="gitMeta" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
                 <Button Grid.Column="1" Name="RestoreCommit" Classes="secondary" Content="{l:Tr '恢复到此提交…'}" FontSize="12"
@@ -234,7 +256,7 @@
               </ScrollViewer>
             </StackPanel>
           </Border>
-          <ListBox Grid.Row="1" Name="Files" Classes="gitList" SelectionChanged="FileSelected" AutomationProperties.Name="{l:Tr '改动文件'}">
+          <ListBox Grid.Row="1" Name="Files" MinHeight="48" Classes="gitList" SelectionChanged="FileSelected" AutomationProperties.Name="{l:Tr '改动文件'}">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="local:GitFileRow">
                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
@@ -248,7 +270,7 @@
             </ListBox.ItemTemplate>
           </ListBox>
           <GridSplitter Grid.Row="2" ResizeDirection="Rows" Background="{DynamicResource ReaderDivider}" />
-          <ScrollViewer Grid.Row="3" Name="DiffScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+          <ScrollViewer Grid.Row="3" Name="DiffScroll" MinHeight="48" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
                         Background="{DynamicResource ReaderInset}">
             <StackPanel Name="DiffLines" Margin="10,8" Spacing="1" />
           </ScrollViewer>

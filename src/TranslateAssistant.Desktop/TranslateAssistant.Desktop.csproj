@@ -14,7 +14,7 @@
     <ProjectReference Include="../TranslateAssistant.Core/TranslateAssistant.Core.csproj" />
     <InternalsVisibleTo Include="TranslateAssistant.Tests" />
     <AvaloniaResource Include="Assets/Fonts/*.ttf;Assets/Fonts/*.otf" />
-    <AvaloniaResource Include="Assets/AppIcon.png" />
+    <AvaloniaResource Include="Assets/AppIcon.png;Assets/Splash.png" />
     <AvaloniaResource Include="Assets/Manual/*" />
     <AvaloniaResource Include="Assets/Localization/*.json" />
     <Content Include="Assets/Fonts/OFL.txt" Link="licenses/Noto-Sans-OFL.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

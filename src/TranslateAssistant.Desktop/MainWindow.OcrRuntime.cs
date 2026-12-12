@@ -299,11 +299,11 @@ public sealed partial class MainWindow
         string detail = state.Stage ?? (state.Ready ? Ui.Format($"已就绪 · {DeviceLabel(state.Device)}") : Ui.Text("准备失败"));
         var name = new TextBlock
         {
-            Text = state.Name, Foreground = Brushes.White, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center
+            Text = state.Name, Classes = { "engineName" }, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center
         };
         var status = new TextBlock
         {
-            Text = detail, Foreground = Brushes.WhiteSmoke, FontSize = 12, TextWrapping = TextWrapping.Wrap,
+            Text = detail, Classes = { "engineStatus" }, FontSize = 12, TextWrapping = TextWrapping.Wrap,
             TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center
         };
         var heading = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 8 };
@@ -313,16 +313,12 @@ public sealed partial class MainWindow
         row.Children.Clear();
         row.Children.Add(heading);
         if (state.Stage is not null)
-            row.Children.Add(new ProgressBar
-            {
-                Classes = { "startupProgress" }, IsIndeterminate = true,
-                Foreground = Brush.Parse("#D9ED94"), Background = Brush.Parse("#40FFFFFF")
-            });
+            row.Children.Add(new ProgressBar { Classes = { "startupProgress" }, IsIndeterminate = true });
         if (state.Error is { } error)
         {
             var errorText = new TextBlock
             {
-                Text = error, Foreground = Brush.Parse("#FFB6A9"), FontSize = 12, TextWrapping = TextWrapping.Wrap,
+                Text = error, Classes = { "engineError" }, FontSize = 12, TextWrapping = TextWrapping.Wrap,
                 MaxLines = 3, TextTrimming = TextTrimming.CharacterEllipsis
             };
             ToolTip.SetTip(errorText, error);

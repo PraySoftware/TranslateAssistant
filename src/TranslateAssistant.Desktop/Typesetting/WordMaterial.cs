@@ -34,13 +34,12 @@ internal static class WordMaterial
             foreach (var (role, parts) in Roles)
                 foreach (string part in parts)
                     resources["Ribbon" + part + "Brush"] = App.Palette[$"{variant.Key}.{role}"].Brush;
-            // The ruler draws its own dark tick marks, independently of document colors.
-            resources["RibbonSurfaceColor"] = App.Palette["Light.ReaderInset"].Brush.Color;
             control.Resources.ThemeDictionaries[variant] = resources;
         }
         foreach (string part in new[] { "Combo", "TextBox", "Spinner", "Segmented", "ToolTip", "GalleryItem" })
             control.Resources["Ribbon" + part + "CornerRadius"] = new CornerRadius(8);
 
+        WordRuler.Attach(control, view);
         IDisposable? binding = null;
         void Surface()
         {

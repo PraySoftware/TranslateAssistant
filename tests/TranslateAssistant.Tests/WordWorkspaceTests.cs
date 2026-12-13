@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Avalonia;
@@ -180,6 +181,83 @@ public sealed class WordWorkspaceTests(WordUiFixture ui) : IClassFixture<WordUiF
             }
             finally { window.Close(); }
         }, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task RulersFollowTheLivePaletteAndKeepTabStopInput()
+    {
+        await ui.Session.Dispatch(() =>
+        {
+            var window = new Window { Width = 1000, Height = 570 };
+            var saved = App.Palette["Dark.ReaderInset"].Brush.Color;
+            try
+            {
+                var editor = new WordEditor(window, _ => Task.CompletedTask);
+                window.Content = editor.Control;
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                var corner = editor.Control.FindControl<RulerCornerControl>("RulerCorner")!;
+                var horizontal = editor.Control.FindControl<HorizontalRuler>("HorizontalRuler")!;
+                var vertical = editor.Control.FindControl<VerticalRuler>("VerticalRuler")!;
+                var layers = editor.Control.GetVisualDescendants().OfType<WordRuler>().ToArray();
+                Assert.Equal(3, layers.Length);
+
+                foreach (var theme in new[] { Avalonia.Styling.ThemeVariant.Light, Avalonia.Styling.ThemeVariant.Dark })
+                {
+                    window.RequestedThemeVariant = theme;
+                    Dispatcher.UIThread.RunJobs();
+                    window.UpdateLayout();
+                    Color Role(string name) => App.Palette[$"{theme.Key}.{name}"].Brush.Color;
+                    Assert.Equal(Role("ReaderInset"), horizontal.SurfaceColor);
+                    Assert.Equal(horizontal.SurfaceColor, vertical.SurfaceColor);
+                    Assert.Equal(horizontal.SurfaceColor, corner.SurfaceColor);
+                    foreach (var layer in layers)
+                    {
+                        var drawing = new DrawingGroup();
+                        using (var recorder = drawing.Open()) layer.Render(recorder);
+                        var parts = BrushesIn(drawing).ToArray();
+                        Assert.Contains(Role("ReaderInset"), parts);
+                        Assert.Contains(Role("ReaderAccent"), parts);
+                        Assert.Contains(Role("ReaderDivider"), parts);
+                        if (layer.Bounds.Size == corner.Bounds.Size) continue;
+                        Assert.Contains(Role("ReaderMuted"), parts);
+                        Assert.Contains(Role("ReaderSecondaryInk"), parts);
+                        Assert.Contains(Role("MdSurfaceHigh"), parts);
+                    }
+                }
+
+                App.Palette["Dark.ReaderInset"].Brush.Color = Colors.DarkSlateGray;
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal(Colors.DarkSlateGray, corner.SurfaceColor);
+                Assert.Equal(corner.SurfaceColor, horizontal.SurfaceColor);
+                Assert.Equal(corner.SurfaceColor, vertical.SurfaceColor);
+                var before = corner.SelectedAlignment;
+                var point = corner.TranslatePoint(new Point(12, 12), window)!.Value;
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                Assert.NotEqual(before, corner.SelectedAlignment);
+                Assert.Equal(corner.SelectedAlignment, horizontal.DefaultTabAlignment);
+                editor.ApplyPreferences(new AppSettings { WordRuler = false });
+                Assert.All(layers, layer => Assert.False(layer.IsVisible));
+            }
+            finally
+            {
+                App.Palette["Dark.ReaderInset"].Brush.Color = saved;
+                window.Close();
+            }
+        }, CancellationToken.None);
+
+        static IEnumerable<Color> BrushesIn(DrawingGroup group)
+        {
+            foreach (var part in group.Children)
+            {
+                if (part is DrawingGroup nested)
+                    foreach (var color in BrushesIn(nested)) yield return color;
+                if (part is GlyphRunDrawing { Foreground: ISolidColorBrush text }) yield return text.Color;
+                if (part is GeometryDrawing { Brush: ISolidColorBrush fill }) yield return fill.Color;
+                if (part is GeometryDrawing { Pen.Brush: ISolidColorBrush line }) yield return line.Color;
+            }
+        }
     }
 
     [Fact]

@@ -1,0 +1,181 @@
+<div align="center">
+
+<img src="src/TranslateAssistant.Desktop/Assets/AppIcon.png" width="96" height="96" alt="TranslateAssistant" />
+
+# TranslateAssistant
+
+**PDF 열람, 듀얼 엔진 로컬 OCR 교정, ProEdit 문서 조판, 용어 관리, 멀티 프로바이더 AI 번역을 하나로 통합한 크로스 플랫폼 데스크톱 워크벤치.**
+
+[English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | **한국어**
+
+[![Release](https://img.shields.io/github/v/release/PraySoftware/TranslateAssistant?style=flat-square&label=Release)](https://github.com/PraySoftware/TranslateAssistant/releases)
+[![Downloads](https://img.shields.io/github/downloads/PraySoftware/TranslateAssistant/total?style=flat-square&label=Downloads)](https://github.com/PraySoftware/TranslateAssistant/releases)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-4a5568?style=flat-square)](#다운로드-및-첫-실행)
+[![.NET](https://img.shields.io/badge/.NET-10.0-512bd4?style=flat-square)](https://dotnet.microsoft.com/)
+[![Avalonia](https://img.shields.io/badge/Avalonia-12-8b44ac?style=flat-square)](https://avaloniaui.net/)
+[![License](https://img.shields.io/github/license/PraySoftware/TranslateAssistant?style=flat-square&label=License)](LICENSE)
+
+</div>
+
+---
+
+## 개요
+
+TranslateAssistant는 .NET 10, Avalonia 12, PDFium, ProEdit를 기반으로 구축된 PDF 번역·문서 조판 데스크톱 워크벤치입니다. 로컬 환경에서 PaddleOCR과 Surya OCR을 실행해 인식 차이를 빨간 테두리로 표시하고, PDF 페이지 영역과 편집 가능한 문장 개요를 양방향으로 연동합니다. 원본 PDF와 분할 연동되는 내장 ProEdit 조판 편집기(리플로우 EPUB 3 및 페이지 PDF 내보내기 지원), 오프라인 사전(한·중·일·영), 우선순위 기반 멀티 AI 서비스, 일괄 처리를 지원하는 Pi Agent, 6개 뷰 언어 분석, 프로젝트 전역 용어 작업대, Git 협업을 통합하며, 원본 PDF와 모든 작업 데이터를 휴대 가능한 `.taproj` 아카이브 하나로 저장합니다.
+
+## 주요 기능
+
+### 번역 및 ProEdit 조판 듀얼 작업 공간
+- **이중 작업 공간 전환**: 시작 시 기본으로 「번역」이 열리며, 좌측 상단의 「조판」에서 내장 ProEdit 편집기로 각 상태를 유지한 채 전환할 수 있습니다. `F8` 키로 전체 창 편집과 PDF 분할 보기를 전환합니다.
+- **PDF 텍스트·이미지 직접 삽입**: 분할 조판 모드에서 왼쪽에 원본 PDF, 오른쪽에 문서를 표시합니다. 텍스트 도구(`F2`)로 PDF 문장에 마우스를 올린 뒤 좌클릭하면 확정된 원문을, 우클릭하면 확정된 번역문을 삽입합니다(`F6`으로 PDF 우측 가장자리 개요 미리보기 열기/닫기). 이미지 도구(`F3`)는 드래그 캡처를 삽입하며, `Alt`(macOS는 `Option`)를 누른 채 클릭하면 PDF 내부의 개별 이미지를 직접 추출합니다.
+- **DOCX, 프로젝트 문서 및 조판 프리셋**: `.docx`를 직접 열고 저장할 수 있습니다(`.doc` / `.odt` 읽기·쓰기는 로컬 LibreOffice Writer 필요). 「조판 -> 프로젝트 문서」에서 여러 문서를 하나의 `.taproj` 프로젝트에 저장(로컬 제한: 단일 문서 256 MiB, 전체 합계 512 MiB)하고 현재 문서를 바꾸지 않고 「선택한 문서 내보내기」를 수행할 수 있습니다. 글꼴·단락·용지·다단을 저장하는 **조판 프리셋**, 자동 저장 및 백업, 편집기 우클릭 편집 및 AI 보조 명령을 지원합니다.
+- **EPUB 3, 페이지 PDF 및 인쇄 미리보기**: 리플로우 EPUB 3(제목 스타일 기반 목차 자동 생성, 부동 이미지 본문 앵커 연동), 페이지 PDF 내보내기 및 인쇄 미리보기(`Ctrl+P` / `Command+P`, Windows는 연결된 PDF 프로그램 사용, macOS·Linux는 CUPS `lpstat`/`lp` 사용)를 지원합니다.
+
+### 듀얼 엔진 로컬 OCR 및 차이 대조
+- **PaddleOCR + Surya OCR**: 중·일·영 문서에는 로컬 PaddleOCR의 PP-OCRv5 서버 모델을, 한국어 문서에는 서버 검출 모델과 약 14 MB 한국어 전용 인식 모델을 사용하며, 선택적으로 Surya OCR 교차 대조를 실행합니다.
+- **시각적 차이 표시**: 대조 후 불일치 단어를 PDF 페이지에 빨간 테두리로 강조하고 문장 개요에서 글자 단위 차이(공백 차이는 점 기호로 표시)를 확인할 수 있습니다. 원문을 확정하면 빨간 테두리가 사라집니다.
+- **전체 인식 및 다중 영역 OCR**: 현재 페이지를 우선 처리하고 나머지를 백그라운드에서 진행하는 **PDF 전체 인식**(300 / 600 DPI)과 누락되거나 줄바꿈된 문장을 한 페이지에서 여러 상자로 묶어 재인식하는 **영역 OCR**(`R`, 최대 600 DPI, 원클릭 실행 취소 지원)을 제공합니다.
+
+### 양방향 문장 개요 및 문장 재구성
+- **양방향 위치 이동**: PDF에서 문장을 클릭하면 문장 개요 항목이 열리고, 개요에서 클릭하면 PDF 위치로 이동합니다. 페이지를 넘어가는 문장은 시작 페이지에 귀속되며 다음 페이지에서도 클릭해 바로 이동할 수 있습니다.
+- **분할 및 병합**: 원문이 확정된 문장은 커서 위치 분할, 마침표 기준 분할, 실시간 미리보기를 제공하는 **정규식으로 분할**(`S`)을 지원합니다. 탐색 모드에서 `Ctrl`(macOS는 `Command`) 클릭 또는 드래그로 인접하지 않은 문장까지 다중 선택해 Enter로 읽기 순서대로 병합(`Shift+S`)하며, 재구성 실행 취소(`Shift+Z`)도 가능합니다.
+- **검토 및 썸네일 탐색**: 태그, 검토 필요 표시, 삭제 및 복원, PDF 위 OCR 경계 상자(`B`)·마우스 오버 번역(`H`) 표시를 지원하며, 좌측 페이지 썸네일(`G`)에서 수정 필요·미확정·미번역·메모·펜 주석별 개수 확인과 필터링이 가능합니다.
+
+### 멀티 프로바이더 AI 지원 및 Pi Agent
+- **우선순위 기반 AI 서비스 및 자동 폴백**: 「도구 -> 설정… -> AI 서비스」에서 **DeepSeek**, **Alibaba Cloud Bailian(백련 / DashScope 호환)**, 사용자 지정 **OpenAI Chat Completions**, **Anthropic Messages** 서비스를 추가하고 우선순위를 지정합니다. 주소와 API 키를 입력하면 모델 목록을 자동으로 불러와 편집 가능한 드롭다운에 표시하고 **연결 테스트**를 지원합니다. 요청 실패 시 순차적으로 다음 서비스로 폴백하며, **이미지 전송 허용**이 꺼진 서비스는 이미지 작업에서 제외됩니다(원격 주소는 HTTPS 필수, 로컬 루프백은 HTTP 허용).
+- **보안 자격 증명 및 잔액 조회**: API 키와 순서는 OS 사용자 자격 증명 저장소에 보관됩니다(macOS 키체인, Windows DPAPI, Linux 소유자 전용 파일, DeepSeek은 `DEEPSEEK_API_KEY` 폴백 지원). 「서비스 편집 -> 잔액 조회」에서 DeepSeek 잔액을 바로 확인하거나, 별도의 Alibaba Cloud RAM AccessKey로 백련 계정 잔액([QueryAccountBalance](https://help.aliyun.com/zh/user-center/developer-reference/api-bssopenapi-2017-12-14-queryaccountbalance))을 조회할 수 있습니다.
+- **AI 판독, AI 번역 및 참조 문맥**: **AI 판독**(`F2`)은 선택 영역 이미지와 두 OCR 결과를 전송해 원문 후보를 제시하고, **AI 번역**(`F3`)은 첫 응답에서 두 가지 이상의 번역안과 해설을 제공합니다(DeepSeek은 사고 강도를 끄기/낮음/높음/최고로 설정 가능, 기본값 높음). 페이지 간 참조 문맥(`C`)을 첨부하고 전체 대화 기록을 프로젝트에 저장할 수 있습니다.
+- **Pi Agent 일괄 처리**: 자체 포함 Node.js 런타임이 번들되어 있습니다. 스트리밍 및 도구 호출 지원 모델(우선순위 실행 또는 수동 선택), 3단계 권한 모드(**대화 전용**, **프로젝트 읽기 전용**, **검토 후 편집**), 멀티모달 첨부(이미지, PDF 첫 페이지, UTF-8 텍스트)를 지원하며, 제안된 일괄 수정 사항을 검토 후 적용합니다.
+
+### 오프라인 사전, 언어 분석 및 용어 작업대
+- **플로팅 사전 검색(`D`)**: PDF 위 단어나 구를 드래그해 텍스트 레이어, 기존 OCR 또는 즉시 영역 OCR로 조회합니다. 최초 검색 시 로컬 SQLite 인덱스를 구축해 이후 오프라인으로 사용할 수 있습니다(중→영, 영→중, 일→영, 한→중).
+- **6개 뷰 언어 분석(`F6`)**: 형태소(단어 상세 첫 줄에 중국어 뜻 고정 표시), 구문 구조, 의존 관계, 의미, 수사, 원문-번역문 정렬 뷰를 제공합니다. 어의 잠금, 대안 구문 트리 생성 및 온디맨드 로컬 CJK 형태소 분석(`jieba`, `SudachiPy`, `kiwipiepy`)을 지원합니다.
+- **프로젝트 전역 용어 작업대**: 전체 문서, 현재 페이지 또는 지정 페이지 범위(예: `1-5, 8`)를 지정해 **용어 추출**(`F5`)을 실행하고, 사용자 지정 **개념 분류**, **언어별 번역**(`Ctrl+S` 저장), JSON 내보내기/가져오기를 지원합니다. 확정·잠금 용어는 AI 번역, Pi Agent, 언어 분석 및 한국어 Kiwi 사용자 사전에 자동 연동됩니다.
+
+### 휴대용 프로젝트, 주석 및 Git 협업
+- **단일 `.taproj` 아카이브**: 읽기 전용 원본 PDF 바이트, 듀얼 엔진 OCR, 확정 원문·번역문, 내장 조판 문서, 텍스트·펜 주석, 용어집, AI 대화, 보기 상태를 하나의 ZIP 파일로 압축 저장합니다.
+- **프로젝트 전체 실행 취소 및 내보내기**: `Ctrl+Z`(macOS는 `Command+Z`)로 작업 순서대로 되돌리고, 확정된 번역문을 읽기 순서의 UTF-8 텍스트로 내보낼 수 있습니다.
+- **내장 Git 작업 공간(`Y`)**: 프로젝트 옆 `<파일명>.taproj.git` 저장소에서 변경 차이, 여러 줄 커밋, 브랜치 생성·전환·병합, 비파괴 복원을 관리합니다. 페이지·항목별 JSON과 개별 DOCX로 분할 저장해 겹치지 않는 변경은 자동 병합되며(Git 동기화 제한: 단일 파일 32 MiB, 작업 트리 384 MiB), HTTPS PDF 링크 첨부 및 SHA-256 지문 검증 포함 Git 프로젝트 가져오기를 지원합니다.
+
+### Material 테마, 다국어 UI, 진단 및 업데이트
+- **사용자 지정 Material 테마 및 설정 검색**: 「도구 -> 설정…」 좌측에서 기능과 단축키를 검색할 수 있습니다. **테마 색상**에서 기본, 청옥, 붓꽃, 테라코타 프리셋을 전환하고 라이트/다크 RGB·16진수 색상을 편집해 프리셋으로 저장할 수 있습니다(ProEdit 인터페이스 및 눈금자와 동기화).
+- **4개 언어 UI 및 오프라인 안내서**: 중국어(간체), 일본어, 한국어, 영어, 시스템 언어 따르기를 지원하며, 검색 가능한 오프라인 **사용 안내서**(`F4`)와 전체 단축키 사용자 지정(`F1`)을 제공합니다.
+- **로그 및 업데이트**: **앱 로그**(추적 ID, 로컬 로테이션, JSONL 내보내기, 본문/프롬프트/API 키/원격 URL 미기록)와 **OCR 로그**(TXT 내보내기)를 내장했습니다. 익명 API 할당량에 의존하지 않는 안정 버전 확인과 병렬 분할 SHA-256 검증 다운로드를 지원합니다(Windows 자동 업데이트 설치, macOS·Linux 직접 다운로드).
+
+---
+
+## 다운로드 및 첫 실행
+
+[GitHub Releases](https://github.com/PraySoftware/TranslateAssistant/releases)에서 플랫폼에 맞는 압축 파일을 내려받고 `SHA256SUMS.txt`로 무결성을 확인하세요.
+
+| 플랫폼 | 실행 파일 | PaddleOCR 장치 | Surya OCR 장치 | 비고 |
+| --- | --- | --- | --- | --- |
+| **Windows x64** | `TranslateAssistant.Desktop.exe` | CPU / DirectML (ONNX Runtime) | CPU | 첫 준비 전 OCR 데이터 디렉터리를 직접 지정할 수 있으며, DirectML 사용 시 별도 CUDA 설치가 필요 없습니다. |
+| **macOS Apple Silicon** (`arm64`) | `TranslateAssistant.app` | CPU | CPU / Metal | Apple Silicon에서 서명 및 검증되었습니다. 릴리스 노트에 임시 서명(ad-hoc)으로 표기된 경우 `SHA256SUMS.txt` 확인 후 [Apple 공식 안내](https://support.apple.com/ko-kr/102445)를 따르세요. |
+| **Linux x64** | `./TranslateAssistant.Desktop` | CPU | CPU | Ubuntu 24.04 x86_64(glibc, X11 / XWayland)에서 검증되었습니다. .NET 런타임, PDFium, Pi Agent용 Node.js가 포함되어 있습니다. |
+
+### 첫 실행 및 OCR 환경 자동 준비
+- 첫 실행 시 시작 화면에서 `uv`를 통해 독립된 Python 3.12 가상 환경을 구성하고, PaddleOCR과 Surya OCR의 의존성 및 모델을 다운로드합니다. 두 엔진이 준비되면 메인 창이 열립니다.
+- Surya 모델 가중치는 총 약 **1.71 GB**이며 병렬 분할 다운로드와 중단 후 이어받기를 지원합니다. 이후 실행 시 로컬 캐시를 사용합니다.
+- GPU 가속은 **설정**(또는 Windows 시작 화면)에서 활성화할 수 있으며, 사용할 수 없을 때 자동으로 CPU로 전환됩니다. 실제 사용 장치는 「설정 -> OCR 런타임」에서 확인할 수 있습니다.
+- Surya 모델 가중치에는 업스트림 라이선스가 적용됩니다. 자세한 내용은 [Surya v0.14.7](https://github.com/datalab-to/surya/tree/v0.14.7)을 참고하세요.
+
+---
+
+## 기본 작업 흐름
+
+1. **문서 열기**: **열기**에서 `.pdf` 또는 `.taproj` 파일을 선택합니다. `Ctrl`(macOS는 `Command`) + 마우스 휠로 커서 기준 확대/축소하고, `G` 키로 페이지 썸네일을 열 수 있습니다.
+2. **OCR 실행**: 「도구 -> 설정… -> OCR」에서 인식 언어, 해상도(300 / 600 DPI), Surya 대조를 설정한 뒤 **PDF 전체 인식** 또는 **영역 OCR**(`R`)을 실행합니다.
+3. **교정 및 재구성**: PDF 또는 **문장 개요**에서 항목을 선택해 두 엔진 결과를 비교·수정하고, 필요 시 **문장 분할**(`S`) 또는 병합(`Shift+S`) 후 `Ctrl+Enter`(macOS는 `Command+Enter`)로 확정합니다.
+4. **검색, 분석 및 번역**: **사전 검색**(`D`), **언어 분석**(`F6`), **용어 작업대**, **AI 판독**(`F2`), **AI 번역**(`F3`), **Pi Agent**(`A`)로 번역문을 작성하고 확정합니다.
+5. **조판 및 내보내기**: 「조판」 작업 공간으로 전환해 왼쪽 PDF에서 확정된 텍스트(`F2`)와 이미지(`F3`)를 삽입하고, **프로젝트 문서** 또는 DOCX로 저장한 뒤 EPUB 3, 페이지 PDF 또는 UTF-8 텍스트로 내보냅니다.
+6. **Git 협업**: 「도구 -> Git 작업 공간」(`Y`)에서 로컬 커밋·브랜치 관리 및 원격 동기화를 수행하거나 「파일 -> Git에서 프로젝트 가져오기…」로 협업자 프로젝트를 불러옵니다.
+
+단계별 오프라인 안내는 앱 내 「도움말 -> 사용 안내서」(`F4`)에서 확인할 수 있습니다.
+
+<details>
+<summary>주요 기본 단축키</summary>
+
+| 기능 | 단축키 | 기능 | 단축키 |
+| --- | --- | --- | --- |
+| 탐색 모드 | `V` | 문장 분할 | `S` |
+| 영역 OCR | `R` | 문장 병합 | `Shift+S` |
+| 사전 검색 | `D` | 재구성 실행 취소 | `Shift+Z` |
+| 텍스트 주석 | `T` | 검토 필요 표시 | `W` |
+| 펜 주석 | `P` | 항목 삭제 | `X` |
+| 빠른 확정(입력란 외부) | `E` | AI 문맥 선택 | `C` |
+| 현재 입력란 확정 | `Ctrl+Enter` / `Cmd+Enter` | 페이지 탐색기 | `G` |
+| OCR 경계 상자 전환 | `B` | 마우스 오버 번역 전환 | `H` |
+| AI 판독 / 조판 텍스트 도구 | `F2` | AI 번역 / 조판 이미지 도구 | `F3` |
+| AI 대화 기록 | `J` | Pi Agent | `A` |
+| 언어 분석 / 조판 우측 개요 | `F6` | 전체 창 / PDF 분할 조판 전환 | `F8` |
+| Git 작업 공간 | `Y` | 인쇄 미리보기(조판) | `Ctrl+P` / `Cmd+P` |
+| 단축키 목록 | `F1` | 사용 안내서 | `F4` |
+| 이전 / 다음 페이지 | `Page Up` / `Page Down` | 프로젝트 실행 취소 | `Ctrl+Z` / `Cmd+Z` |
+
+모든 단축키는 「도움말 -> 단축키」(`F1`) 또는 하단 상태 표시줄에서 확인·변경·해제·초기화할 수 있습니다.
+
+</details>
+
+---
+
+## 오프라인 사전 및 로컬 형태소 분석
+
+| 항목 | 지원 언어 | 데이터 출처 / 구성 요소 | 상세 안내 및 라이선스 |
+| --- | --- | --- | --- |
+| **오프라인 사전** | 중→영, 영→중, 일→영, 한→중 | CC-CEDICT, ECDICT, JMdict (EDRDG), KRDICT | [docs/dictionary-data.md](docs/dictionary-data.md) |
+| **로컬 CJK 형태소 분석** | 중국어, 일본어, 한국어 | `jieba`, `SudachiPy` + `SudachiDict core`, `kiwipiepy` | [docs/CJK-NLP.md](docs/CJK-NLP.md) |
+
+사전 팩과 로컬 CJK 형태소 분석 도구는 설치 파일에 포함되지 않고 최초 사용 시 온디맨드로 다운로드·캐시되며, 초기화 이후에는 오프라인으로 동작합니다.
+
+---
+
+## 소스에서 빌드
+
+### 요구 사항
+- [.NET 10 SDK](https://dotnet.microsoft.com/download)
+- [Node.js](https://nodejs.org/) `>= 22.19.0` (`agent/` 내 Pi Agent 의존성 설치 시 필요)
+
+### 테스트 및 실행
+
+```sh
+dotnet test TranslateAssistant.slnx
+dotnet run --project src/TranslateAssistant.Desktop
+```
+
+Pi Agent Node 의존성 로컬 설치:
+
+```sh
+npm ci --prefix agent --omit=dev
+```
+
+### 자체 포함(Self-Contained) 배포 빌드
+
+```sh
+dotnet publish src/TranslateAssistant.Desktop -c Release -r win-x64 --self-contained -o artifacts/win-x64
+dotnet publish src/TranslateAssistant.Desktop -c Release -r osx-arm64 --self-contained -o artifacts/osx-arm64
+dotnet publish src/TranslateAssistant.Desktop -c Release -r linux-x64 --self-contained -o artifacts/linux-x64
+```
+
+<details>
+<summary>개발용 환경 변수</summary>
+
+| 환경 변수 | 설명 |
+| --- | --- |
+| `TRANSLATE_ASSISTANT_PYTHON` | PaddleOCR에 사용할 기존 Python 인터프리터 경로. |
+| `TRANSLATE_ASSISTANT_SURYA_PYTHON` | Surya OCR에 사용할 기존 Python 인터프리터 경로. |
+| `TRANSLATE_ASSISTANT_OCR_MODELS` | 로컬 PaddleOCR 모델 디렉터리 (`PP-OCRv5_server_det`, `PP-OCRv5_server_rec`, `korean_PP-OCRv5_mobile_rec`, ONNX 모델은 `_onnx` 접미사 추가). |
+| `MODEL_CACHE_DIR` | Surya OCR 모델 가중치 사용자 지정 캐시 디렉터리. |
+| `DEEPSEEK_API_KEY` | AI 서비스 설정에서 DeepSeek 키가 비어 있을 때 사용하는 환경 변수. |
+
+</details>
+
+---
+
+## 문서 및 라이선스
+
+- **프로젝트 라이선스**: [GNU General Public License v3.0](LICENSE)에 따라 배포됩니다.
+- **내장 ProEdit 협업 모듈**: [third_party/ProEdit.Collaboration.Editor/LICENSE](third_party/ProEdit.Collaboration.Editor/LICENSE) (MIT 라이선스).
+- **오프라인 사전 데이터 및 라이선스**: [docs/dictionary-data.md](docs/dictionary-data.md) ([JMdict 문서](docs/EDRDG/JMdict-EDRDG-documentation.txt) 및 [EDRDG 라이선스](docs/EDRDG/JMdict-EDRDG-licence.txt) 포함).
+- **로컬 CJK NLP 구성 요소 및 고지**: [docs/CJK-NLP.md](docs/CJK-NLP.md) 및 [ocr/CJK-NLP-NOTICES.txt](ocr/CJK-NLP-NOTICES.txt).
+- **업스트림 OCR 모델**: [PaddleOCR PP-OCRv5](https://www.paddleocr.ai/latest/en/version3.x/pipeline_usage/OCR.html), [한국어 PP-OCRv5 인식 모델](https://huggingface.co/PaddlePaddle/korean_PP-OCRv5_mobile_rec), [Surya v0.14.7](https://github.com/datalab-to/surya/tree/v0.14.7).

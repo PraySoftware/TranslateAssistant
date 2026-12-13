@@ -1,157 +1,181 @@
+<div align="center">
+
+<img src="src/TranslateAssistant.Desktop/Assets/AppIcon.png" width="96" height="96" alt="TranslateAssistant" />
+
 # TranslateAssistant
 
-基于 .NET 10 和 Avalonia 12 的 PDF 翻译与文档排版工具。用本机 PaddleOCR 识别页面，可启用 Surya 对照并标红识别差异。句子大纲与 PDF 双向定位，可以校订原句并添加译文。工程会把识别数据、校订、译文和批注与原 PDF 一起压缩保存。
+**Cross-platform desktop workbench for PDF reading, dual-engine local OCR proofreading, ProEdit document typesetting, terminology management, and multi-provider AI translation.**
 
-## 翻译与排版
+**English** | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국어](README.ko.md)
 
-启动后默认进入「翻译」。点左上角的「排版」进入 ProEdit 编辑器。切换工作区会保留各自的内容。可单独编辑文档，也可将多份文档保存在同一个 `.taproj` 工程中。
+[![Release](https://img.shields.io/github/v/release/PraySoftware/TranslateAssistant?style=flat-square&label=Release)](https://github.com/PraySoftware/TranslateAssistant/releases)
+[![Downloads](https://img.shields.io/github/downloads/PraySoftware/TranslateAssistant/total?style=flat-square&label=Downloads)](https://github.com/PraySoftware/TranslateAssistant/releases)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-4a5568?style=flat-square)](#download-and-first-launch)
+[![.NET](https://img.shields.io/badge/.NET-10.0-512bd4?style=flat-square)](https://dotnet.microsoft.com/)
+[![Avalonia](https://img.shields.io/badge/Avalonia-12-8b44ac?style=flat-square)](https://avaloniaui.net/)
+[![License](https://img.shields.io/github/license/PraySoftware/TranslateAssistant?style=flat-square&label=License)](LICENSE)
 
-排版工作区左侧显示原 PDF，右侧编辑文档。先在文档中放置光标，再用文字工具（F2）悬停高亮 PDF 句子，左键插入已确认原文，右键插入已确认译文。按 F6 展开或收起 PDF 右缘的大纲，悬停可预览原文。图片工具（F3）默认拖框截图，按住 Alt（macOS 为 Option）可点击提取独立图片。底栏显示当前快捷键，按键和排版偏好可在设置中修改。
+</div>
 
-打开 PDF 或工程后，在「排版 → 工程文档」新建文档，或将当前文档存入工程。打开内置文档时，「保存」会保存工程。「导出所选文档」可直接导出列表中的任一版本，不切换当前文档。「另存为…」会转为编辑独立文件。
+---
 
-按 F8 切换全窗编辑与 PDF 分栏。在「设置 → 排版」调整默认视图、图片环绕、自动保存和备份。自动保存默认关闭，内置文档会随整个工程一起保存。在「排版预设」保存新文档的字体、段落、纸张和分栏设置。
+## Overview
 
-在「文件」或「工程文档」导出可重排 EPUB 3、分页 PDF，或打开打印预览（默认 Ctrl+P，macOS 为 Command+P）。EPUB 根据标题样式创建目录，浮动图片跟随正文锚点。Windows 打印需要支持打印的 PDF 关联程序，macOS 和 Linux 使用 CUPS 的 `lpstat` 和 `lp`。
+TranslateAssistant is a desktop application built with .NET 10, Avalonia 12, PDFium, and ProEdit for reading, proofreading, translating, and typesetting scanned or text-based PDFs. It runs PaddleOCR and Surya OCR locally to highlight recognition discrepancies, links PDF regions bidirectionally with an editable sentence outline, embeds a split-pane ProEdit Word typesetting workspace capable of exporting reflowable EPUB 3 and print-ready PDF, integrates offline CJK/English dictionaries, prioritized multi-provider AI services, a batch-capable Pi Agent, six-view linguistic analysis, a project-wide glossary, and Git collaboration, and stores everything alongside the original PDF inside a portable `.taproj` archive.
 
-「排版」可直接打开和保存 DOCX。读写 DOC 或 ODT 需要在本机安装 LibreOffice Writer。转换可能影响复杂样式和分页，建议先用「另存为…」保留原件。
+## Key Features
 
-## 偏好设置
+### Translation & ProEdit Typesetting Workspaces
+- **Dual Workspaces**: Switch seamlessly between **Translation** and the embedded **Typesetting** (ProEdit) workspace while preserving state in both. Toggle between side-by-side PDF reference and full-window editing with `F8`.
+- **Direct PDF-to-Document Insertion**: In split typesetting mode, use the Text tool (`F2`) to hover-highlight PDF sentences—left-click inserts confirmed source text, right-click inserts confirmed translation (`F6` toggles the edge outline preview). Use the Image tool (`F3`) to drag-crop screenshots, or hold `Alt` (`Option` on macOS) and click to extract embedded PDF images directly.
+- **DOCX, Project Documents & Presets**: Open and save `.docx` natively (read/write `.doc` and `.odt` via a local LibreOffice Writer installation). Embed multiple document versions inside a `.taproj` project under **Typesetting -> Project documents** (up to 256 MiB per document, 512 MiB total locally), save **Layout presets** (fonts, paragraphs, page setup, columns), and configure autosave, backups, and contextual right-click editing/AI commands.
+- **EPUB 3, PDF & Print Preview**: Export reflowable EPUB 3 (auto-generated table of contents from heading styles, anchored floating images), paginated PDF, or open Print Preview (`Ctrl+P` / `Command+P`; Windows uses the associated PDF viewer, macOS and Linux use CUPS `lpstat`/`lp`).
 
-在「工具 → 设置…」左侧搜索功能或快捷键。「排版」管理文档视图与校对偏好。「主题颜色」可切换默认、青玉、鸢尾和陶土，分别编辑浅色和深色。点色块修改 RGB 或十六进制色值，点「另存为预设」命名后保存设置。取消设置会还原配色。
+### Dual-Engine Local OCR & Diff Highlighting
+- **PaddleOCR + Surya OCR**: Runs local PaddleOCR (PP-OCRv5 server models for CJK/English, plus a dedicated ~14 MB Korean recognition model) with optional Surya OCR cross-comparison.
+- **Discrepancy Visualization**: Marks mismatched words in red on the PDF page and shows character-level diffs (with dot markers for whitespace differences) in the sentence outline. Confirming source text clears the red highlight.
+- **Whole-Document & Multi-Box Region OCR**: Prioritizes the current page and processes remaining pages in the background (300 / 600 DPI). Use **Region OCR** (`R`, up to 600 DPI) to draw multiple boxes on one page for missed lines or cross-line sentences, with one-click undo.
 
-## 启动与 OCR 安装
+### Bidirectional Sentence Outline & Restructuring
+- **Two-Way Navigation**: Clicking a sentence on the PDF expands its outline entry and vice versa; cross-page sentences live on their starting page and remain clickable from continuation pages.
+- **Split & Merge**: Split confirmed sentences at the cursor, at periods, or via **Split with regex** with live preview (`S`); Ctrl/Command-click or marquee-select multiple (including non-adjacent) sentences to merge in reading order (`Shift+S`), with undo support (`Shift+Z`).
+- **Review & Page Navigator**: Tag entries, mark items for review, soft-delete and restore entries, toggle OCR bounding boxes (`B`) or hover translations (`H`), and filter pages from the thumbnail navigator (`G`) by status (needs correction, unconfirmed, untranslated, notes, ink).
 
-解压发布包后，Windows x64 打开 `TranslateAssistant.Desktop.exe`，macOS Apple Silicon 打开 `TranslateAssistant.app`，Linux x64 在解压目录中运行 `./TranslateAssistant.Desktop`。启动页会自动准备 PaddleOCR 和 Surya 的独立 Python 3.12 环境，安装依赖并加载模型。两个引擎都就绪后才进入主界面。启动页会显示各自的进度，准备失败时可以直接重试。
+### Multi-Provider AI Assistance & Pi Agent
+- **Prioritized AI Providers**: Configure and reorder **DeepSeek**, **Alibaba Cloud Bailian** (DashScope compatible endpoint), custom **OpenAI Chat Completions**, and **Anthropic Messages** services in **Tools -> Settings -> AI providers**. Automatically fetches models into an editable dropdown, supports **Test connection**, falls back down the priority chain on failure, and skips image tasks for providers without **Allow sending images**. Remote endpoints require HTTPS; loopback addresses permit HTTP.
+- **Secure Credentials & Balance Check**: Stores API keys and ordering in OS-native user storage (macOS Keychain, Windows DPAPI, or owner-only file on Linux; DeepSeek also supports `DEEPSEEK_API_KEY`). Check DeepSeek balance directly, or query Bailian account balance via dedicated Alibaba Cloud RAM AccessKeys ([QueryAccountBalance](https://help.aliyun.com/zh/user-center/developer-reference/api-bssopenapi-2017-12-14-queryaccountbalance)).
+- **AI Review, AI Translation & Reference Context**: **AI Review** (`F2`) sends cropped images and both OCR outputs to verify source text; **AI Translation** (`F3`) produces at least two translation candidates with explanations (DeepSeek supports configurable thinking effort: `Off`, `Low`, `High`, `Max`, default `High`). Select cross-page reference sentences (`C`) to attach as context, with full conversation history persisted in the project.
+- **Pi Agent**: Bundled with a self-contained Node.js runtime. Supports streaming/tool-calling models (following provider priority or manual selection), three permission tiers (**Chat only**, **Read-only project**, **Review before edit**), multimodal attachments (images, PDF first page, UTF-8 text), and staged batch edits reviewed before applying.
 
-Linux 包在 Ubuntu 24.04 x86_64 上验证，适用于 glibc 桌面环境，通过 X11 或 XWayland 启动。包内带有 .NET 运行时、PDFium 和 Pi Agent 所需的 Node.js。Linux 上两个 OCR 引擎均使用 CPU，首次准备会联网下载依赖和模型。
+### Offline Dictionary, Linguistic Analysis & Terminology Workbench
+- **Floating Lookup (`D`)**: Box-select words or phrases on the PDF using the text layer, existing OCR, or on-demand region OCR. Downloads and builds local SQLite indexes on first use for offline lookup (`zh -> en`, `en -> zh`, `ja -> en`, `ko -> zh`).
+- **Six-View Language Analysis (`F6`)**: Inspect Morphology (with Chinese meaning pinned to the top row), Constituency Syntax, Dependency, Semantics, Rhetoric, and Source-Target Alignment. Supports sense locking, alternative parse trees, and on-demand local CJK tokenizers (`jieba`, `SudachiPy`, `kiwipiepy`).
+- **Project-Wide Terminology Workbench**: Scan the entire book, current page, or custom page ranges (`F5`, e.g., `1-5, 8`), define custom concept classifications, record **Translations by language** (`Ctrl+S`), and import/export JSON glossaries shared across AI Translation, Pi Agent, Language Analysis, and Korean Kiwi tokenization.
 
-Mac 安装包在 Apple Silicon 上打包、签名并验证解压后的应用。如果发布说明标为「临时签名」，macOS 可能仍会要求确认开发者身份。请从 GitHub Release 下载并核对 `SHA256SUMS.txt`，再按 [Apple 官方说明](https://support.apple.com/zh-cn/102445) 处理「无法验证开发者」提示。
+### Portable Projects, Annotations & Git Collaboration
+- **Portable `.taproj` Archive**: Compresses the read-only original PDF bytes, dual-engine OCR data, confirmed originals/translations, embedded Word documents, text/ink annotations, glossary, conversations, and view state into one ZIP file.
+- **Project-Wide Undo & Export**: Press `Ctrl+Z` (`Command+Z` on macOS) to undo project changes in sequence; export confirmed translations in reading order as UTF-8 text.
+- **Built-In Git Workspace (`Y`)**: Manages a companion `<name>.taproj.git` repository with diffs, multi-line commits, local/remote branches, merges, and non-destructive history restore. Splits project state into per-page/per-entry JSON and stores embedded documents as individual DOCX files for independent merging (Git sync limits: 32 MiB per file, 384 MiB worktree). Supports attaching an HTTPS PDF URL and verifying SHA-256 fingerprints and page counts on **Import Project from Git**.
 
-首次准备需要联网下载依赖和模型，后续启动使用本机缓存。Surya 的两份模型权重合计约 1.71 GB，启动页会显示已下载的大小。官方来源支持并行分段下载，断网或退出后重新启动可沿用已下载的分段。Surya 模型权重适用上游许可条款。[Surya 0.14.7 安装与许可说明](https://github.com/datalab-to/surya/tree/v0.14.7)
+### Material Themes, Localization, Diagnostics & Updates
+- **Customizable Material Themes & Searchable Settings**: Search features or shortcuts in **Tools -> Settings**; switch between Default, Jade, Iris, and Terracotta palettes, customize light and dark RGB/hex swatches, and save custom theme presets (synchronized with ProEdit chrome and rulers).
+- **Four Interface Languages**: Simplified Chinese, Japanese, Korean, English, or Follow System, with a built-in searchable offline **User Guide** (`F4`) and fully customizable shortcuts (`F1`).
+- **Diagnostics & Updates**: Structured **App Log** (trace IDs, local rotation, JSONL export; never logs text, prompts, API keys, or remote URLs) and **OCR Log** (TXT export). Quota-free stable release checks with parallel SHA-256 verified downloads (in-app auto-installer on Windows; direct package download on macOS and Linux).
 
-Windows 在准备 OCR 前可以选择存放目录。Python 环境、安装缓存、模型、OCR 临时文件和诊断日志会使用该目录。在设置页也可更改，重启后切换。新版会在新位置准备运行环境，之前的数据由用户自行保管。
+---
 
-可在设置或 Windows 启动页启用 GPU 加速。Windows x64 上，PaddleOCR 的全部语言配置均可使用 ONNX Runtime 和 DirectML，无需单独安装 CUDA。Apple Silicon 可用 Metal 加速 Surya。Windows 上的 Surya 使用 CPU。GPU 加速不可用时会自动切回 CPU，设置页会显示每个 OCR 引擎的当前设备。
+## Download and First Launch
 
-## 基本操作
+Download the archive for your platform from [GitHub Releases](https://github.com/PraySoftware/TranslateAssistant/releases) and verify it against `SHA256SUMS.txt`.
 
-在「帮助 → 功能手册」可查找带步骤的离线说明。首次准备 OCR 时也可从启动页打开手册。
+| Platform | Entry Point | PaddleOCR Device | Surya OCR Device | Notes |
+| --- | --- | --- | --- | --- |
+| **Windows x64** | `TranslateAssistant.Desktop.exe` | CPU / DirectML (ONNX Runtime) | CPU | Choose a custom OCR data directory before setup; DirectML requires no separate CUDA install. |
+| **macOS Apple Silicon** (`arm64`) | `TranslateAssistant.app` | CPU | CPU / Metal | Signed and verified on Apple Silicon. If marked ad-hoc signed in release notes, verify `SHA256SUMS.txt` and follow [Apple's guide](https://support.apple.com/en-us/102445). |
+| **Linux x64** | `./TranslateAssistant.Desktop` | CPU | CPU | Verified on Ubuntu 24.04 x86_64 (glibc desktop via X11 or XWayland). Bundles .NET runtime, PDFium, and Node.js for Pi Agent. |
 
-1. 「打开」选择 PDF 或 `.taproj`。页码和缩放位于页面下方，也可以按住 Ctrl（macOS 上为 Command）并滚动，在指针位置缩放。右上角可收起或打开侧栏。
-2. 右侧「识别整份 PDF」优先识别当前页，随后后台处理其余页。整页分辨率和 Surya 自动比对可在「工具 → 设置… → 文字识别」中调整。开启比对后，两个引擎各自处理下一页，已完成的识别先显示。比对完成后，页面会标红有差异的词。展开大纲条目可查看两个结果中的逐字差异，点号标出不一致的空格。
-3. 大纲按阅读顺序展示本页句子。点击条目可定位到 PDF，点击 PDF 文字可跳到大纲并展开编辑。选中的整句会显示选中边框，识别差异仍以红色标出。跨页的句子列在起始页，从续页点击也能定位到同一条。点击 OCR 结果可填入原文。修改后分别点击「确认原文」「确认译文」，已确认的内容随工程保存。
-4. 遇到漏识时，从左侧选择「框选 OCR」，可以在同一页连续框选多处。按 Enter 或点击底部的识别按钮后，各框分别裁图，结果按阅读顺序合成一个大纲条目。可撤回最后一框，按 Esc 清空所有框。识别完成后，可在本次打开工程期间点击底部「撤销框选 OCR」恢复本页上一次框选前的 OCR 结果。
-5. 「文本批注」点击放置文字框，可点击已有文字框再次编辑。「画笔」拖动绘制。右侧批注标签可以定位、编辑文本和删除批注。
-6. 点击「保存工程」。`.taproj` 是 ZIP 压缩包，内附原 PDF 字节、双引擎识别结果、原句校订、译文、批注和浏览状态。原 PDF 以只读方式导入。工程复制到另一设备后可以独立打开。
-7. 点击「导出译文」，可将整份文档中已确认的译文按阅读顺序保存为 UTF-8 文本文件。
+### First-Run OCR Environment Setup
+- On first launch, the startup screen provisions isolated Python 3.12 virtual environments via `uv`, installs dependencies, and downloads PaddleOCR and Surya models before entering the main window.
+- Surya model weights total approximately **1.71 GB** and support parallel segmented downloads with resume from cached segments after interruption. Subsequent launches use the local cache.
+- GPU acceleration can be toggled in **Settings** (or the Windows startup screen) and falls back automatically to CPU if unavailable. Active devices are shown in **Settings -> OCR Runtime**.
+- Surya weights are governed by upstream license terms; see [Surya v0.14.7](https://github.com/datalab-to/surya/tree/v0.14.7).
 
-点击左侧「页面」可打开缩略图导航，点选即可跳页。每页显示待修正、待确认、未翻译、笔记和画笔批注的数量，可按任一状态筛选。待修正是双引擎识别有差异且原文尚未确认的条目，待确认是其余尚未确认原文的条目。跨页句按大纲归在起始页。
+---
 
-### 拆分与合并
+## Quick Start Workflow
 
-先确认原文，在大纲或 PDF 中右键选择「拆分句子…」（默认 S）。可以在光标处拆分、按句号拆分，或使用「正则分割…」。输入分隔符的正则表达式，查看分割预览后点「应用分割」。默认将匹配的标点保留在前一句末尾。拆出的句子保留确认状态和标签，译文需分别填写。用「撤销重组」可以恢复原条目和整句译文。
+1. **Open a Document**: Click **Open** to load a `.pdf` or `.taproj` archive. Hold `Ctrl` (`Command` on macOS) + scroll wheel to zoom at the cursor, or press `G` for thumbnail navigation.
+2. **Run OCR**: Configure OCR language, resolution (300 / 600 DPI), and Surya comparison in **Tools -> Settings -> OCR**, then click **Run OCR on PDF** or use **Region OCR** (`R`) for missed regions.
+3. **Proofread & Restructure**: Click highlighted sentences on the PDF or **Sentence Outline**, compare PaddleOCR/Surya candidates, split (`S`) or merge (`Shift+S`) as needed, and confirm source text (`Ctrl+Enter` / `Command+Enter`).
+4. **Translate & Analyze**: Use **Look up** (`D`), **Language analysis** (`F6`), **Terminology Workbench**, **AI Review** (`F2`), **AI Translation** (`F3`), or **Pi Agent** (`A`) to draft and confirm translations.
+5. **Typeset & Publish**: Switch to **Typesetting**, insert confirmed text (`F2`) and figures (`F3`) from the side-by-side PDF, save into **Project documents** or `.docx`, and export EPUB 3, paginated PDF, or UTF-8 text.
+6. **Sync via Git**: Open **Tools -> Git Workspace** (`Y`) to commit, branch, and synchronize with a remote repository, or load a collaborator's work via **File -> Import Project from Git**.
 
-在浏览模式下按住 Ctrl（macOS 用 ⌘）点选两句或更多句，也可在 PDF 上拖框多选。允许选择不相邻的句子。按 Enter 后按阅读顺序合并。只有所选条目都有译文时才会合并译文。
+For detailed offline walkthroughs, open **Help -> User Guide** (`F4`) inside the application.
 
-### 检查与复查
+<details>
+<summary>Default Keyboard Shortcuts</summary>
 
-顶部「视图」可以打开 OCR 边界框和悬停译文。鼠标移动到已确认译文的原句时会在指针旁显示译文。默认显示项可以在「工具 → 设置… → 外观与阅读」更改。
+| Action | Shortcut | Action | Shortcut |
+| --- | --- | --- | --- |
+| Browse mode | `V` | Split sentence | `S` |
+| Region OCR | `R` | Merge sentences | `Shift+S` |
+| Look up (dictionary) | `D` | Undo restructure | `Shift+Z` |
+| Text annotation | `T` | Mark for review | `W` |
+| Ink annotation | `P` | Delete entry | `X` |
+| Quick confirm (outside editor) | `E` | Select AI context | `C` |
+| Confirm active field | `Ctrl+Enter` / `Cmd+Enter` | Page navigation | `G` |
+| Toggle OCR bounds | `B` | Toggle hover translation | `H` |
+| AI Review / Typesetting Text tool | `F2` | AI Translation / Typesetting Image tool | `F3` |
+| Conversation history | `J` | Pi Agent | `A` |
+| Language analysis / Edge outline | `F6` | Full-window / Split typesetting | `F8` |
+| Git Workspace | `Y` | Print preview (Typesetting) | `Ctrl+P` / `Cmd+P` |
+| Shortcuts reference | `F1` | User Guide | `F4` |
+| Previous / Next page | `Page Up` / `Page Down` | Project undo | `Ctrl+Z` / `Cmd+Z` |
 
-展开大纲条目即可添加标签、标为「待复查」或删除条目。在大纲顶部切换筛选，可以查看全书中带指定标签的句子，或从「已删除」恢复条目。确认原文后，该句的红色差异框会消失。标签、删除记录和确认状态会随工程保存。
+All shortcuts can be inspected, customized, cleared, or reset in **Help -> Shortcuts** (`F1`) or the status bar.
 
-中、日、英使用 PaddleOCR 的 PP-OCRv5 服务器档模型。韩文复用服务器档文字检测器和同一 Python 环境，使用约 14 MB 的韩文专用识别模型。韩文文档可在「设置 → OCR 识别语言」选择「韩文」，再点「比对本页」用 PaddleOCR 和 Surya 重新比对已有结果。整份识别和框选同样运行两个引擎。[PP-OCRv5 模型说明](https://www.paddleocr.ai/latest/en/version3.x/pipeline_usage/OCR.html) · [韩文识别模型](https://huggingface.co/PaddlePaddle/korean_PP-OCRv5_mobile_rec)
+</details>
 
-底栏会根据当前工具和输入焦点显示快捷键，点击底栏「快捷键」可查看和修改按键。默认 V、R、D、T、P 用于切换浏览、框选 OCR、框选查词、文本批注和画笔。Page Up 和 Page Down 用于翻页。编辑原文或译文时，默认 Ctrl+Enter（macOS 上为 Command+Enter）确认当前字段，Enter 插入换行。合并（Shift+S）、拆分（S）、辅助判断（F2）、辅助翻译（F3）、快速确认（E）、选择上下文（C）、删除条目（X）、语言分析（F6）等句子操作使用单手按键；整份识别、比对本页、导出译文等也有默认按键。放大、缩小、适应窗口、侧栏等默认不占用按键，可以在设置中绑定；所有动作都能改键、清除或还原。
+---
 
-## 语言分析
+## Offline Data & Tokenizers
 
-在 PDF 或大纲中选中一句，按 F6 或右键选「语言分析…」。窗口打开后自动开始分析。如需更换源语言或目标语言，调整后点「重新分析」。首次使用会准备离线词典与分词工具。[分词工具与许可](docs/CJK-NLP.md)
+| Feature | Languages | Data Sources / Components | Details & Licenses |
+| --- | --- | --- | --- |
+| **Offline Dictionary** | `zh -> en`, `en -> zh`, `ja -> en`, `ko -> zh` | CC-CEDICT, ECDICT, JMdict (EDRDG), KRDICT | [docs/dictionary-data.md](docs/dictionary-data.md) |
+| **Local CJK NLP** | Chinese, Japanese, Korean | `jieba`, `SudachiPy` + `SudachiDict core`, `kiwipiepy` | [docs/CJK-NLP.md](docs/CJK-NLP.md) |
 
-- 点词块，在「词法」和右侧检查器里查看词性、原形和词义。选择「锁定此义项」可在当前窗口重新分析时保留选择。
-- 用「句法」看短语结构，用「依存」找修饰关系。有歧义时可生成备选树。若缺少可靠的句法树，可先看词法和依存结果。
-- 「语义」和「修辞」帮助判断人物关系与表达方式。「对齐」用于查找原文与译文的对应片段，需先在大纲确认译文。
+Both dictionary packs and local CJK tokenizers are downloaded on demand on first use rather than bundled in the installer, and work offline once initialized.
 
-请先在「工具 → 设置… → AI 服务」填写密钥。分析会发送当前句、前后各最多两句、已确认译文及词典候选，启用术语表时还会参考匹配的项目术语。结果缓存在本机。
+---
 
-## 术语工作台
+## Build from Source
 
-打开「工具 → 术语工作台」，在中栏选择源语言。左侧可选全书、当前页或指定页码。连续页用短横线连接，多段用逗号分隔。点「扫描术语」或按 F5。
+### Prerequisites
+- [.NET 10 SDK](https://dotnet.microsoft.com/download)
+- [Node.js](https://nodejs.org/) `>= 22.19.0` (required only for installing Pi Agent dependencies under `agent/`)
 
-在「概念分类」选择「自定义…」，输入类型名称并保存。之后可在下拉菜单中复用，也可在左侧按类型筛选。选中术语，在「多语言译名」中分别填写译名，按 Ctrl+S 保存。
-
-保存工程可保留术语。用「导出 JSON」和「导入 JSON」在工程间交换术语。辅助翻译、Pi Agent 和语言分析可参考已确认或锁定的译名，默认开关在「设置 → AI 服务」。
-
-## 设置
-
-在「工具 → 设置… → 外观与阅读 → 界面语言」可选择简体中文、日本語、한국어、English 或跟随系统。保存后重启应用即可切换，语言偏好保存在当前用户的设置中。
-
-按 Ctrl+Z（macOS 上按 Command+Z）或选择「编辑 → 撤销」，可以按操作顺序撤回当前工程里的校订、标签、删除、OCR、句子重组、批注和术语修改。输入框优先撤销正在编辑的文字。工程撤销历史在当前打开期间有效。
-
-Windows 便携包在「帮助 → 检查更新」里可以自动安装通过 SHA-256 校验的更新。界面显示下载、校验和解包进度，安装窗口会等待应用退出，显示文件替换和重启进度。macOS 和 Linux 可从同一入口下载对应平台的新包，再解压安装。
-
-顶部「设置」集中管理整页与框选 OCR 分辨率、默认 Surya 比对、默认查词语言，以及打开文档时的缩放和侧栏。默认值随当前用户账户保存。已保存的工程继续使用各自的整页 OCR 分辨率和缩放，可在打开工程后调整「当前文档整页分辨率」。
-
-## 应用日志
-
-从「帮助 → 应用日志」打开，可按级别、分类、追踪编号或关键词筛选。日志记录工程、OCR、Git、AI、设置与更新的关键操作和错误。同一操作的开始、结果与耗时使用同一追踪编号，框选 OCR 也会把编号写入专用 OCR 日志。
-
-应用日志只保存在本机，最多保留五个约 1 MiB 的文件。日志记录版本、页码、结果数量、错误类型和错误码等诊断信息。正文、提示词、API 密钥和远程仓库地址不会写入应用日志。需要排查时可导出 JSONL。
-
-## OCR 日志
-
-在启动页点击「查看 OCR 日志」，或在右侧文字识别面板点击「日志」。日志记录引擎准备、模型、设备、页码、分块耗时和错误。点击「刷新」查看最新记录，或「导出日志」保存为 TXT。日志保存在 OCR 数据目录的 `logs` 文件夹，应用会定期轮换。
-
-## AI 服务、辅助判断与翻译
-
-在「工具 → 设置 → AI 服务」点「添加服务」或「编辑」，按顺序启用和排列服务，最后保存设置。自定义服务支持 OpenAI Chat Completions 和 Anthropic Messages，填写服务地址和 API 密钥后，模型列表会自动加载。可从下拉框选择或手动填写模型 ID。「测试连接」向当前模型发送一条简短请求，可能消耗少量额度。远程连接使用 HTTPS，本机回环地址可用 HTTP。使用 Pi Agent 的模型还需支持流式输出和工具调用。
-
-DeepSeek 预设沿用原密钥，也可以留空使用 `DEEPSEEK_API_KEY`。辅助判断和辅助翻译默认使用高思考强度，可以分别调整。其他服务采用模型默认值。百炼预设使用中国内地的 DashScope 兼容接口。密钥和排序保存在本机用户凭据中。macOS 使用钥匙串，Windows 使用当前用户的 DPAPI，Linux 使用仅当前用户可读写的文件。
-
-请求失败时会按顺序向下一家发送请求和相关上下文。只启用你愿意分享数据的服务。图像任务跳过未勾选「允许发送图片」的服务。停止任务会中止后续尝试。Pi Agent 默认按优先级运行，也可以手动指定首选模型。
-
-「编辑服务 → 查询余额」可直接查询 DeepSeek 余额。百炼需要单独配置阿里云 RAM 用户的 AccessKey ID 和 Secret，仅用于费用中心的 [QueryAccountBalance](https://help.aliyun.com/zh/user-center/developer-reference/api-bssopenapi-2017-12-14-queryaccountbalance)。显示的是阿里云账户可用额度，不反映模型剩余免费 token。建议只授予该接口所需的查询权限。
-
-- **辅助判断**。从 PDF 点选句子或展开大纲条目，完成双引擎比对后点击原文标题栏的「辅助判断」。新对话会立即发送选区图片和两份 OCR 结果，回复提供原文候选与判断理由。
-- **辅助翻译**。点选 PDF 中的句子后点击译文旁的「辅助翻译」。也可先在原文编辑框内选中部分文字。新对话立即开始翻译，首轮回复提供至少两种译法及各自的解释。
-- **参考上下文**。在大纲里点击「选上下文」，再点击大纲条目或 PDF 中已识别的句子，可跨页多选。选好后点击「完成选择」，再选待处理的句子，发起辅助判断或翻译时会自动附带参考句。对话内可展开查看所用的上下文，保存工程后仍可追问。
-
-采用候选后仍可在编辑框内修改，再确认原文或译文。
-
-从「工具 → AI 对话与历史」可单独打开对话历史、新建通用会话或继续已有对话。选择「工具 → Pi Agent」后，可以让它读取页面大纲、搜索句子，并暂存原文校订、译文和标签。确认拟议修改后，再一次应用到当前工程。发布包自带 Pi Agent 的 Node.js 运行环境。
-
-## Git 同步
-
-内置文档各自以 DOCX 和名称、校验信息保存。不同文档可单独合并，双方都改动同一份 DOCX 时需手动处理冲突。本地每份文档最大 256 MiB，全部文档合计最大 512 MiB。Git 同步每个文件最大 32 MiB，整个工作树最大 384 MiB。
-
-安装 Git 并配置 HTTPS 凭据或 SSH 密钥后，从「工具 → Git 工作区」管理工程历史。
-
-- Git 工作区同时显示本地改动、本地分支和远程分支。可填写多行提交说明、创建和切换本地分支、合并分支及恢复到某次提交。恢复会创建新提交，已有历史和未提交的改动会留在历史中。本地仓库保存在工程旁的 `文件名.taproj.git` 目录，移动工程时可一并移动。
-- 在顶部填入仓库和同步分支后，可获取历史、拉取合并或合并并推送。已有提交沿用原提交说明。工程分支上的 README.md 会保留。Git 保存按页和条目拆分的 JSON，互不重叠的修改会自动合并，冲突会提示对应条目。
-- 在 Git 工作区点「PDF 链接…」可附加 HTTPS 直链。链接随 Git 工程清单提交，仓库读者都可查看。PDF 本体仍打包在本地 `.taproj` 文件中，API 密钥保存在本机设置中。
-- 「文件 → 从 Git 导入工程…」可读取协作者的工程，下载链接中的 PDF，或选择本机的原始 PDF。导入会验证 PDF 指纹和页数，并在本地保留 Git 历史。
-
-## 框选查词
-
-打开 PDF 后，点击左侧「框选查词」或按 D，然后框选单词或短语。词条会出现在选区附近的浮动面板，可以拖动面板标题、修改查询文字或手动指定中日韩英。词典优先读取 PDF 的文本层，扫描件优先使用已有 OCR 结果，必要时临时识别选区。查词不会写入 PDF 或工程。
-
-第一次查询某种语言时，应用会下载词库并建立本地索引，完成后可离线查询。面板会显示释义语言、数据来源和许可。当前支持中译英、日译英、韩译中、英译中。[词库来源与许可](docs/dictionary-data.md)
-
-## 从源码构建
-
-需要 .NET 10 SDK。`dotnet test` 运行 PDFium、坐标、句子匹配和工程往返测试。
+### Test and Run
 
 ```sh
 dotnet test TranslateAssistant.slnx
 dotnet run --project src/TranslateAssistant.Desktop
 ```
 
-开发时也可通过 `TRANSLATE_ASSISTANT_PYTHON` 和 `TRANSLATE_ASSISTANT_SURYA_PYTHON` 指定已有的解释器。`TRANSLATE_ASSISTANT_OCR_MODELS` 可指向包含自备 PaddleOCR 模型的目录。使用的模型名称为 `PP-OCRv5_server_det`、`PP-OCRv5_server_rec` 和 `korean_PP-OCRv5_mobile_rec`，ONNX 版模型目录名加 `_onnx` 后缀。Surya 的模型缓存目录可通过 `MODEL_CACHE_DIR` 指定。
+To install Pi Agent Node dependencies locally:
 
-使用以下命令发布自包含应用。
+```sh
+npm ci --prefix agent --omit=dev
+```
+
+### Self-Contained Publish
 
 ```sh
 dotnet publish src/TranslateAssistant.Desktop -c Release -r win-x64 --self-contained -o artifacts/win-x64
 dotnet publish src/TranslateAssistant.Desktop -c Release -r osx-arm64 --self-contained -o artifacts/osx-arm64
 dotnet publish src/TranslateAssistant.Desktop -c Release -r linux-x64 --self-contained -o artifacts/linux-x64
 ```
+
+<details>
+<summary>Development Environment Variables</summary>
+
+| Variable | Purpose |
+| --- | --- |
+| `TRANSLATE_ASSISTANT_PYTHON` | Path to an existing Python interpreter for PaddleOCR. |
+| `TRANSLATE_ASSISTANT_SURYA_PYTHON` | Path to an existing Python interpreter for Surya OCR. |
+| `TRANSLATE_ASSISTANT_OCR_MODELS` | Directory containing local PaddleOCR models (`PP-OCRv5_server_det`, `PP-OCRv5_server_rec`, `korean_PP-OCRv5_mobile_rec`; append `_onnx` for ONNX models). |
+| `MODEL_CACHE_DIR` | Custom cache directory for Surya OCR model weights. |
+| `DEEPSEEK_API_KEY` | Fallback DeepSeek API key when no key is saved in AI provider settings. |
+
+</details>
+
+---
+
+## Documentation & Licenses
+
+- **Project License**: Licensed under the [GNU General Public License v3.0](LICENSE).
+- **Embedded ProEdit Collaboration Module**: [third_party/ProEdit.Collaboration.Editor/LICENSE](third_party/ProEdit.Collaboration.Editor/LICENSE) (MIT License).
+- **Offline Dictionary Data & Licenses**: [docs/dictionary-data.md](docs/dictionary-data.md) (including [EDRDG documentation](docs/EDRDG/JMdict-EDRDG-documentation.txt) and [EDRDG license](docs/EDRDG/JMdict-EDRDG-licence.txt)).
+- **Local CJK NLP Components & Notices**: [docs/CJK-NLP.md](docs/CJK-NLP.md) and [ocr/CJK-NLP-NOTICES.txt](ocr/CJK-NLP-NOTICES.txt).
+- **Upstream OCR Models**: [PaddleOCR PP-OCRv5](https://www.paddleocr.ai/latest/en/version3.x/pipeline_usage/OCR.html), [Korean PP-OCRv5 Mobile Recognition](https://huggingface.co/PaddlePaddle/korean_PP-OCRv5_mobile_rec), and [Surya v0.14.7](https://github.com/datalab-to/surya/tree/v0.14.7).

@@ -253,7 +253,7 @@ public sealed partial class MainWindow
             checkingUpdate = true;
             try
             {
-                activeInfo = await updateService.CheckForUpdateAsync(currentVersion, dialogToken);
+                activeInfo = await updateService.CheckForUpdateAsync(currentVersion, dialogToken, includePackageSize: true);
                 trace.Complete(activeInfo.IsUpdateAvailable ? $"发现版本 {activeInfo.LatestVersion}" : "已是最新版本");
                 progress.IsVisible = false;
                 latestPill.IsVisible = true;

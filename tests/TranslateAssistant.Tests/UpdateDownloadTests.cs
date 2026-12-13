@@ -12,16 +12,19 @@ public sealed class UpdateDownloadTests
     private const string Checksums = "https://example.test/checksums";
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task DownloadsFourRangesOrFallsBackAndVerifiesTheWholeFile(bool invalidRange)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task DownloadsFourRangesOrFallsBackAndVerifiesTheWholeFile(bool invalidRange, bool unknownSize)
     {
         using var files = new TestFiles();
         byte[] payload = MakePayload();
         using var handler = new UpdateHandler(payload, invalidRange);
         using var http = new HttpClient(handler);
         var progress = new ProgressCapture();
-        var result = await new AppUpdateService(http).DownloadAndVerifyAsync(Update(payload.Length), files.PathFor("updates"), progress, default);
+        var result = await new AppUpdateService(http).DownloadAndVerifyAsync(
+            Update(unknownSize ? null : payload.Length), files.PathFor("updates"), progress, default);
 
         Assert.True(result.ChecksumVerified);
         byte[] actual = await File.ReadAllBytesAsync(result.ZipPath);
@@ -55,7 +58,7 @@ public sealed class UpdateDownloadTests
         return payload;
     }
 
-    private static AppUpdateInfo Update(long size) =>
+    private static AppUpdateInfo Update(long? size) =>
         new(new(0, 6, 7), new(0, 6, 8), "v0.6.8", "", "", Url, Asset, Url, size, Checksums, null, true);
 
     private sealed class ProgressCapture : IProgress<double>

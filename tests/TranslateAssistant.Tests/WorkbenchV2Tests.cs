@@ -373,7 +373,7 @@ public sealed class WorkbenchV2Tests
     }
 
     [Fact]
-    public async Task AppUpdateServiceParsesReleasesChecksumsAndRateLimitFallback()
+    public async Task AppUpdateServiceParsesReleasesChecksumsAndWebRedirect()
     {
         Assert.True(AppUpdateService.TryParseVersion("v0.6.1+abc123", out Version? parsed));
         Assert.Equal(new Version(0, 6, 1), parsed);
@@ -405,7 +405,7 @@ public sealed class WorkbenchV2Tests
         string hash = new('a', 64);
         Assert.Equal(hash, AppUpdateService.ParseChecksum($"{hash}  TranslateAssistant-v0.6.0-win-x64.zip\n", "TranslateAssistant-v0.6.0-win-x64.zip"));
 
-        // Verify fallback when API returns 403 rate limit
+        // A blocked release feed must not prevent a direct download.
         using var apiClient = new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(System.Net.HttpStatusCode.Forbidden)));
         using var webClient = new HttpClient(new StubHttpHandler(_ =>
         {

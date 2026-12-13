@@ -5,6 +5,8 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
 
 namespace TranslateAssistant.Core.Updates;
 
@@ -30,6 +32,12 @@ public sealed partial class AppUpdateService
     public const string RepositoryName = "TranslateAssistant";
     private static readonly Uri LatestApiUri = new($"https://api.github.com/repos/{RepositoryOwner}/{RepositoryName}/releases/latest");
     private static readonly Uri LatestWebUri = new($"https://github.com/{RepositoryOwner}/{RepositoryName}/releases/latest");
+    private static readonly Uri FeedUri = new($"https://github.com/{RepositoryOwner}/{RepositoryName}/releases.atom");
+    private readonly SemaphoreSlim checkGate = new(1, 1);
+    private readonly TimeProvider clock;
+    private AppUpdateInfo? cached;
+    private DateTimeOffset cacheUntil;
+    private DateTimeOffset apiRetryAt;
 
     private static readonly HttpClient DefaultHttp = CreateHttpClient(allowRedirect: true);
     private static readonly HttpClient NoRedirectHttp = CreateHttpClient(allowRedirect: false);
@@ -39,8 +47,9 @@ public sealed partial class AppUpdateService
 
     public AppUpdateService() : this(DefaultHttp, NoRedirectHttp) { }
 
-    internal AppUpdateService(HttpClient http, HttpClient? noRedirectHttp = null)
+    internal AppUpdateService(HttpClient http, HttpClient? noRedirectHttp = null, TimeProvider? clock = null)
     {
+        this.clock = clock ?? TimeProvider.System;
         this.http = http;
         this.noRedirectHttp = noRedirectHttp ?? http;
     }
@@ -76,27 +85,25 @@ public sealed partial class AppUpdateService
         return true;
     }
 
-    public async Task<AppUpdateInfo> CheckForUpdateAsync(Version? currentVersion = null, CancellationToken token = default)
+    public async Task<AppUpdateInfo> CheckForUpdateAsync(Version? currentVersion = null, CancellationToken token = default,
+        bool includePackageSize = false)
     {
         Version current = currentVersion ?? GetCurrentVersion();
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-        timeout.CancelAfter(TimeSpan.FromSeconds(15));
-
+        // Startup, the update badge and the menu all share one check per window.
+        await checkGate.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, LatestApiUri);
-            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
-            using HttpResponseMessage response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token)
-                .ConfigureAwait(false);
-            if (response.IsSuccessStatusCode)
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(15));
+            if (cached is null || cached.CurrentVersion != current || clock.GetUtcNow() >= cacheUntil)
             {
-                await using Stream stream = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
-                using JsonDocument doc = await JsonDocument.ParseAsync(stream, cancellationToken: timeout.Token).ConfigureAwait(false);
-                return ParseApiRelease(doc.RootElement, current);
+                cached = await FindReleaseAsync(current, timeout.Token).ConfigureAwait(false);
+                cacheUntil = clock.GetUtcNow().AddMinutes(2);
             }
-            if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
-                return await CheckViaWebRedirectAsync(current, timeout.Token).ConfigureAwait(false);
-            throw new IOException($"无法查询 GitHub 更新（HTTP {(int)response.StatusCode}）。");
+            // Only an open update dialog needs the size. Do not contact the asset CDN at startup.
+            if (includePackageSize && cached is { IsUpdateAvailable: true, AssetSizeBytes: null, AssetDownloadUrl: { } url })
+                cached = await WithPackageSizeAsync(cached, url, timeout.Token).ConfigureAwait(false);
+            return cached;
         }
         catch (HttpRequestException error)
         {
@@ -106,34 +113,170 @@ public sealed partial class AppUpdateService
         {
             throw new IOException("检查更新超时，请稍后重试。");
         }
+        finally
+        {
+            checkGate.Release();
+        }
+    }
+
+    private async Task<AppUpdateInfo> WithPackageSizeAsync(AppUpdateInfo release, string url, CancellationToken token)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(3));
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Head, url);
+            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token)
+                .ConfigureAwait(false);
+            if (response.StatusCode == HttpStatusCode.OK && response.Content.Headers.ContentLength is > 0)
+                return release with { AssetSizeBytes = response.Content.Headers.ContentLength };
+        }
+        catch (Exception error) when (!token.IsCancellationRequested &&
+            error is HttpRequestException or IOException or OperationCanceledException)
+        {
+            // The range probe can determine the size when HEAD is unsupported.
+        }
+        return release;
+    }
+
+    private async Task<AppUpdateInfo> FindReleaseAsync(Version current, CancellationToken token)
+    {
+        // /latest selects the stable release even when the Atom feed lists a preview first.
+        using var webTimeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        webTimeout.CancelAfter(TimeSpan.FromSeconds(7));
+        try
+        {
+            var release = await CheckViaWebRedirectAsync(current, webTimeout.Token).ConfigureAwait(false);
+            return release.IsUpdateAvailable ? await ReadNotesAsync(release, token).ConfigureAwait(false) : release;
+        }
+        catch (Exception error) when (!token.IsCancellationRequested &&
+            error is HttpRequestException or IOException or OperationCanceledException)
+        {
+            if (clock.GetUtcNow() < apiRetryAt)
+                throw new IOException("无法从 GitHub 发布页获取最新版本。", error);
+        }
+
+        return await CheckViaApiAsync(current, token).ConfigureAwait(false);
+    }
+
+    private async Task<AppUpdateInfo> CheckViaApiAsync(Version current, CancellationToken token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, LatestApiUri);
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token)
+            .ConfigureAwait(false);
+        if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
+        {
+            var now = clock.GetUtcNow();
+            var retry = response.Headers.RetryAfter;
+            apiRetryAt = retry?.Date ?? now.Add(retry?.Delta ?? TimeSpan.FromMinutes(1));
+            if (response.Headers.TryGetValues("X-RateLimit-Reset", out var values) &&
+                long.TryParse(values.FirstOrDefault(), out var seconds) && seconds > 0 && seconds <= DateTimeOffset.MaxValue.ToUnixTimeSeconds())
+            {
+                var reset = DateTimeOffset.FromUnixTimeSeconds(seconds);
+                if (reset > apiRetryAt) apiRetryAt = reset;
+            }
+        }
+        if (!response.IsSuccessStatusCode)
+            throw new IOException($"无法查询 GitHub 更新（HTTP {(int)response.StatusCode}）。");
+        await using Stream stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+        using JsonDocument doc = await JsonDocument.ParseAsync(stream, cancellationToken: token).ConfigureAwait(false);
+        return ParseApiRelease(doc.RootElement, current);
     }
 
     private async Task<AppUpdateInfo> CheckViaWebRedirectAsync(Version current, CancellationToken token)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, LatestWebUri);
-        using HttpResponseMessage response = await noRedirectHttp.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token)
+        using var response = await noRedirectHttp.GetAsync(LatestWebUri, HttpCompletionOption.ResponseHeadersRead, token)
             .ConfigureAwait(false);
-        string? location = response.Headers.Location?.ToString() ?? response.RequestMessage?.RequestUri?.ToString();
-        Match match = location is null ? Match.Empty : TagInUrlPattern().Match(location);
-        if (!match.Success || !TryParseVersion(match.Groups[1].Value, out Version? latest) || latest is null)
-            throw new IOException("GitHub API 暂时限流，且无法解析最新版本标签，可直接在浏览器查看发布页。");
+        Uri? location = response.Headers.Location;
+        if ((int)response.StatusCode is < 300 or >= 400 || location is null ||
+            !Uri.TryCreate(LatestWebUri, location, out Uri? page) ||
+            page.GetLeftPart(UriPartial.Authority) != LatestWebUri.GetLeftPart(UriPartial.Authority))
+            throw new IOException("无法从 GitHub 发布页获取最新版本。");
+        var match = TagInUrlPattern().Match(page.AbsolutePath);
         string tag = match.Groups[1].Value;
-        string rid = CurrentRuntimeIdentifier;
-        string assetName = $"TranslateAssistant-{tag}-{rid}.zip";
-        string baseDownload = $"https://github.com/{RepositoryOwner}/{RepositoryName}/releases/download/{tag}";
-        return new AppUpdateInfo(
+        if (!match.Success || !TryParseVersion(tag, out var latest) || latest is null)
+            throw new IOException("无法解析 GitHub 发布页的版本号。");
+
+        AppUpdateInfo release = new(
             CurrentVersion: current,
             LatestVersion: latest,
             TagName: tag,
             ReleaseName: tag,
-            ReleaseNotes: "（当前网络命中 GitHub API 匿名限流，已通过发布页检测到新版本，点击「在 GitHub 打开」可查看完整更新日志。）",
-            ReleasePageUrl: $"https://github.com/{RepositoryOwner}/{RepositoryName}/releases/tag/{tag}",
-            AssetName: assetName,
-            AssetDownloadUrl: $"{baseDownload}/{assetName}",
+            ReleaseNotes: "",
+            ReleasePageUrl: page.GetLeftPart(UriPartial.Path).TrimEnd('/'),
+            AssetName: null,
+            AssetDownloadUrl: null,
             AssetSizeBytes: null,
-            ChecksumsDownloadUrl: $"{baseDownload}/SHA256SUMS.txt",
+            ChecksumsDownloadUrl: null,
             PublishedAt: null,
             IsUpdateAvailable: latest > current);
+
+        if (CurrentRuntimeIdentifier is "win-x64" or "linux-x64" or "osx-arm64")
+        {
+            string assetName = $"TranslateAssistant-{tag}-{CurrentRuntimeIdentifier}.zip";
+            string baseDownload = $"https://github.com/{RepositoryOwner}/{RepositoryName}/releases/download/{tag}";
+            release = release with
+            {
+                AssetName = assetName,
+                AssetDownloadUrl = $"{baseDownload}/{assetName}",
+                ChecksumsDownloadUrl = $"{baseDownload}/SHA256SUMS.txt"
+            };
+        }
+        return release;
+    }
+
+    private async Task<AppUpdateInfo> ReadNotesAsync(AppUpdateInfo release, CancellationToken token)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(3));
+        try
+        {
+            using var response = await http.GetAsync(FeedUri, HttpCompletionOption.ResponseHeadersRead, timeout.Token)
+                .ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode) return release;
+            await response.Content.LoadIntoBufferAsync(1024 * 1024, timeout.Token).ConfigureAwait(false);
+            await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
+            using var reader = XmlReader.Create(stream, new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Prohibit
+            });
+            var feed = XDocument.Load(reader);
+            return WithFeedEntry(release, feed);
+        }
+        catch (Exception error) when (!token.IsCancellationRequested &&
+            error is HttpRequestException or IOException or XmlException or OperationCanceledException)
+        {
+            // The release page and checksum are usable without the optional notes.
+            return release;
+        }
+    }
+
+    private static AppUpdateInfo WithFeedEntry(AppUpdateInfo release, XDocument feed)
+    {
+        XNamespace atom = "http://www.w3.org/2005/Atom";
+        var entry = feed.Root?.Elements(atom + "entry").FirstOrDefault(e =>
+            e.Elements(atom + "link").Any(link => (string?)link.Attribute("href") == release.ReleasePageUrl));
+        if (entry is null) return release;
+
+        string? title = entry.Element(atom + "title")?.Value.Trim();
+        var content = entry.Element(atom + "content");
+        string notes = content?.Value ?? "";
+        if ((string?)content?.Attribute("type") == "html")
+        {
+            notes = FeedHtmlTag().Replace(notes, m => m.Value.ToLowerInvariant() switch
+            {
+                "<li>" => "• ",
+                "<br>" or "<br/>" or "<br />" => "\n",
+                _ => ""
+            });
+            notes = WebUtility.HtmlDecode(notes);
+        }
+        return release with
+        {
+            ReleaseName = string.IsNullOrEmpty(title) ? release.ReleaseName : title,
+            ReleaseNotes = notes.Trim()
+        };
     }
 
     internal static AppUpdateInfo ParseApiRelease(JsonElement root, Version current, string? ridOverride = null)
@@ -229,8 +372,8 @@ public sealed partial class AppUpdateService
                 }
             }
 
-            bool downloaded = expectedHash is not null && update.AssetSizeBytes is >= 8 * 1024 * 1024 &&
-                await TryDownloadRangesAsync(update.AssetDownloadUrl, tempPath, update.AssetSizeBytes.Value, ReportBytes, token)
+            bool downloaded = expectedHash is not null && update.AssetSizeBytes is null or >= 8 * 1024 * 1024 &&
+                await TryDownloadRangesAsync(update.AssetDownloadUrl, tempPath, update.AssetSizeBytes, ReportBytes, token)
                     .ConfigureAwait(false);
             if (!downloaded)
             {
@@ -274,7 +417,7 @@ public sealed partial class AppUpdateService
         }
     }
 
-    private async Task<bool> TryDownloadRangesAsync(string url, string path, long total,
+    private async Task<bool> TryDownloadRangesAsync(string url, string path, long? expectedSize,
         Action<long, long?> report, CancellationToken token)
     {
         const int parts = 4;
@@ -284,7 +427,9 @@ public sealed partial class AppUpdateService
         try
         {
             using var probe = await RequestRangeAsync(0, 0, null, probeTimeout.Token).ConfigureAwait(false);
-            if (!IsExactRange(probe, 0, 0))
+            // The release page has no asset sizes. Reuse the existing one-byte range probe.
+            if (probe.Content.Headers.ContentRange?.Length is not long total || total < 8 * 1024 * 1024 ||
+                (expectedSize.HasValue && total != expectedSize) || !IsExactRange(probe, 0, 0, total))
                 return false;
             Uri? resolved = probe.RequestMessage?.RequestUri;
             string source = resolved is { Scheme: "https" } ? resolved.AbsoluteUri : url;
@@ -305,7 +450,7 @@ public sealed partial class AppUpdateService
                     long from = index * chunkSize;
                     long end = index == parts - 1 ? total - 1 : from + chunkSize - 1;
                     using var response = await RequestRangeAsync(from, end, validator, attempt.Token, source).ConfigureAwait(false);
-                    if (!IsExactRange(response, from, end))
+                    if (!IsExactRange(response, from, end, total))
                         throw new IOException("服务器未返回请求的安装包分段。");
 
                     await using Stream stream = await response.Content.ReadAsStreamAsync(attempt.Token).ConfigureAwait(false);
@@ -336,7 +481,7 @@ public sealed partial class AppUpdateService
             return false;
         }
 
-        bool IsExactRange(HttpResponseMessage response, long from, long to) =>
+        static bool IsExactRange(HttpResponseMessage response, long from, long to, long total) =>
             response.StatusCode == HttpStatusCode.PartialContent &&
             response.Content.Headers.ContentRange is { Unit: "bytes", From: var first, To: var last, Length: var size } &&
             first == from && last == to && size == total &&
@@ -413,6 +558,9 @@ public sealed partial class AppUpdateService
         return client;
     }
 
-    [GeneratedRegex(@"/releases/tag/(v[0-9]+\.[0-9]+\.[0-9]+)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex("<[^>]*>", RegexOptions.NonBacktracking)]
+    private static partial Regex FeedHtmlTag();
+
+    [GeneratedRegex("^/" + RepositoryOwner + "/" + RepositoryName + @"/releases/tag/(v[0-9]+\.[0-9]+\.[0-9]+)/?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex TagInUrlPattern();
 }

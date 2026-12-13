@@ -403,8 +403,8 @@
         </Grid>
       </Grid>
       <GridSplitter Name="SourceSplitter" Grid.Column="1" ResizeDirection="Columns" Background="{DynamicResource ReaderDivider}" />
-      <ThemeVariantScope Name="WordSurface" Grid.Column="2" RequestedThemeVariant="Light">
-        <ContentControl Name="WordHost" Foreground="#202124" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+      <ThemeVariantScope Name="WordSurface" Grid.Column="2">
+        <ContentControl Name="WordHost" Foreground="{DynamicResource ReaderInk}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
       </ThemeVariantScope>
       <Canvas Name="SourcePreview" Grid.ColumnSpan="3" IsHitTestVisible="False">
         <Border Name="SourcePreviewCard" IsVisible="False" MaxWidth="320" CornerRadius="10" Padding="12,9"

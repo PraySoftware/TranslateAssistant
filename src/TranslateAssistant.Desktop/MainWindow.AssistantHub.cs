@@ -63,6 +63,7 @@ public sealed partial class MainWindow
                 string type = conversation.Task switch
                 {
                     AssistantTask.OcrReview => Ui.Text("辅助判断"), AssistantTask.Translation => Ui.Text("辅助翻译"),
+                    AssistantTask.Polish => Typesetting.WordLanguage.Text("Polish Writing"),
                     AssistantTask.Agent => "Pi Agent", _ => Ui.Text("AI 对话")
                 };
                 if (!heading.Contains(query, StringComparison.CurrentCultureIgnoreCase) &&

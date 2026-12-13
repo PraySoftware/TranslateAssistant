@@ -41,6 +41,147 @@ public sealed class WordWorkspaceTests(WordUiFixture ui) : IClassFixture<WordUiF
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
 
 
+    private static ContextMenu RightClick(Window window, DocumentView view, double x, double y)
+    {
+        var position = view.TranslatePoint(new Point(x * view.ZoomFactor - view.EffectiveScrollOffset.X,
+            y * view.ZoomFactor - view.EffectiveScrollOffset.Y), window)!.Value;
+        window.MouseMove(position);
+        window.MouseDown(position, MouseButton.Right);
+        window.MouseUp(position, MouseButton.Right);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(view.ContextMenu!.IsOpen);
+        return view.ContextMenu;
+    }
+
+    [Fact]
+    public async Task ContextMenuPreservesSelectionOpensDialogsAndMovesCaretOutside()
+    {
+        await ui.Session.Dispatch(() =>
+        {
+            var window = new Window { Width = 820, Height = 660 };
+            try
+            {
+                var editor = new WordEditor(window, _ => Task.CompletedTask)
+                {
+                    CanAssist = () => true,
+                    AssistSelection = (source, polish) => Task.FromResult<string?>(polish ? source.ToUpperInvariant() : null)
+                };
+                window.Content = editor.Control;
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                var view = editor.Control.FindControl<DocumentView>("EditorView")!;
+                editor.InsertText("hello world");
+                view.SelectRange(new(new(0, 0), new(0, 5)));
+                var line = view.Layout.Lines.First();
+                ContextMenu Open() => RightClick(window, view, line.X + 10, line.Y + 5);
+                MenuItem Item(string id) => view.ContextMenu!.Items.OfType<MenuItem>().Single(m => m.Tag as string == id);
+                void Click(string id)
+                {
+                    Item(id).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+                    view.ContextMenu!.Close();
+                    Dispatcher.UIThread.RunJobs();
+                }
+
+                foreach (var (action, type) in new[] { ("font-launcher", typeof(FontDialog)), ("paragraph-launcher", typeof(ParagraphDialog)) })
+                {
+                    Open();
+                    Assert.Equal(0, view.Selection.Start.Offset);
+                    Assert.Equal(5, view.Selection.End.Offset);
+                    Assert.True(Item("copy").IsEnabled);
+                    Click(action);
+                    var dialog = Assert.Single(window.OwnedWindows);
+                    Assert.Equal(type, dialog.GetType());
+                    Assert.Contains("wordDialog", dialog.Classes);
+                    dialog.Close();
+                    Dispatcher.UIThread.RunJobs();
+                }
+                Open();
+                Click("assist-polish");
+                Assert.Equal("HELLO world", view.Document.GetParagraph(0).Text);
+                view.SelectRange(new(new(0, 0), new(0, 5)));
+                var menu = RightClick(window, view, line.X + line.Width - 2, line.Y + 5);
+                Assert.True(view.Selection.IsEmpty);
+                Assert.True(view.Caret.Offset > 5);
+                Assert.False(Item("cut").IsEnabled);
+                Assert.DoesNotContain(menu.Items.OfType<MenuItem>(), item => item.Tag as string == "assist-polish");
+                menu.Close();
+                view.SelectRange(new(new(0, 0), new(0, 5)));
+                Open();
+                Click("copy");
+                RightClick(window, view, line.X + line.Width - 2, line.Y + 5);
+                Assert.True(Item("paste-text-only").IsEnabled);
+                var expected = "HELLO world".Insert(view.Caret.Offset, "HELLO");
+                Click("paste-text-only");
+                Assert.Equal(expected, view.Document.GetParagraph(0).Text);
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task TableMenuEditsTheLoadedDocument()
+    {
+        await ui.Session.Dispatch(() =>
+        {
+            var window = new Window { Width = 950, Height = 650 };
+            try
+            {
+                var editor = new WordEditor(window, _ => Task.CompletedTask);
+                window.Content = editor.Control;
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                editor.Replace(null, null);
+                var view = editor.Control.FindControl<DocumentView>("EditorView")!;
+                var ribbon = editor.Control.FindControl<RibbonControl>("Ribbon")!;
+                var tables = ribbon.Model!.Tabs.SelectMany(tab => tab.Groups).SelectMany(group => group.Controls)
+                    .OfType<ProEdit.Ribbon.RibbonSplitButton>().Single(button => button.Id == "insert-table");
+                var create = tables.Menu!.Items.OfType<ProEdit.Ribbon.RibbonMenuItem>().Single(item => item.Id == "table-2x2");
+                Assert.True(create.ExecuteAsync().IsCompletedSuccessfully);
+                Dispatcher.UIThread.RunJobs();
+                var line = view.Layout.Lines.First(l => view.Document.GetParagraphLocation(l.ParagraphIndex).IsInTable);
+                var menu = RightClick(window, view, line.X + 3, line.Y + 5);
+                var table = view.Document.GetParagraphLocation(view.Caret.ParagraphIndex).Table!;
+                Assert.Equal(2, table.Rows.Count);
+                var insert = menu.Items.OfType<MenuItem>().SelectMany(m => m.Items.OfType<MenuItem>())
+                    .Single(item => item.Tag as string == EditorTableCommandIds.Rows.InsertBelow);
+                Assert.True(insert.IsEnabled);
+                insert.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+                menu.Close();
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal(3, view.Document.GetParagraphLocation(view.Caret.ParagraphIndex).Table!.Rows.Count);
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task RibbonAndCanvasFollowWindowThemeWithoutChangingContent()
+    {
+        await ui.Session.Dispatch(() =>
+        {
+            var window = new Window { Width = 910, Height = 540 };
+            try
+            {
+                var editor = new WordEditor(window, _ => Task.CompletedTask);
+                window.Content = editor.Control;
+                window.Show();
+                editor.InsertText("text");
+                var view = editor.Control.FindControl<DocumentView>("EditorView")!;
+                var ribbon = editor.Control.FindControl<RibbonControl>("Ribbon")!;
+                foreach (var variant in new[] { Avalonia.Styling.ThemeVariant.Dark, Avalonia.Styling.ThemeVariant.Light })
+                {
+                    window.RequestedThemeVariant = variant;
+                    Dispatcher.UIThread.RunJobs();
+                    Assert.Equal(App.Palette[$"{variant.Key}.ReaderCanvas"].Brush.Color, view.SurfaceColor);
+                    Assert.True(ribbon.TryFindResource("RibbonContentBrush", variant, out var brush));
+                    Assert.Same(App.Palette[$"{variant.Key}.ReaderSurface"].Brush, brush);
+                    Assert.Equal("text", view.Document.GetParagraph(0).Text);
+                }
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None);
+    }
+
     [Fact]
     public async Task RepeatedSpacesSurviveTypingAndDocxRoundTrip()
     {
@@ -317,6 +458,10 @@ public sealed class WordWorkspaceTests(WordUiFixture ui) : IClassFixture<WordUiF
                 Assert.True(view.TryGetService<IEditorBatchEdit>(out var service));
                 var layout = Assert.IsAssignableFrom<IEditorMutableSession>(service).Layout;
                 var pictureBox = Assert.Single(layout.FloatingObjects).Bounds;
+                var menu = RightClick(window, view, pictureBox.Left + 3, pictureBox.Top + 3);
+                Assert.Contains(menu.Items.OfType<MenuItem>(), item => item.Items.OfType<MenuItem>()
+                    .Any(option => option.Tag as string == "arrange-wrap-tight"));
+                menu.Close();
                 Assert.All(layout.Lines, line => Assert.True(
                     line.Y >= pictureBox.Bottom || line.Y + line.LineHeight <= pictureBox.Top ||
                     line.X >= pictureBox.Right || line.X + line.Width <= pictureBox.Left));

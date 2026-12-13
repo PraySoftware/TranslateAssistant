@@ -1,7 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Styling;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using TranslateAssistant.Desktop.Typesetting;
@@ -121,7 +120,11 @@ public sealed partial class MainWindow
             this.window = window;
             this.busy = busy;
             this.active = active;
-            Editor = new WordEditor(window, action => Run(action), host.Chord, host.settings);
+            Editor = new WordEditor(window, action => Run(action), host.Chord, host.settings)
+            {
+                CanAssist = () => host.session != null && !host.busyWithFile && !host.closing,
+                AssistSelection = (text, polish) => host.AssistWordText(window, text, polish)
+            };
             Editor.Control.Loaded += (_, _) => Editor.ApplyPreferences(host.settings);
             Editor.Control.WindowFactory = OpenCopy;
             saveTimer.Tick += SaveTick;
@@ -155,7 +158,7 @@ public sealed partial class MainWindow
             var child = new Window
             {
                 Width = window.Width, Height = window.Height, MinWidth = 850, MinHeight = 560,
-                Icon = window.Icon, RequestedThemeVariant = ThemeVariant.Light
+                Icon = window.Icon
             };
             bool checking = false, accepted = false;
             var copy = new WordSession(host, child, message => child.IsEnabled = message is null, () => !checking);
@@ -374,7 +377,7 @@ public sealed partial class MainWindow
 
     }
 
-    private static async Task WordError(Window owner, Exception error)
+    internal static async Task WordError(Window owner, Exception error)
     {
         App.Log.Write("排版", "文档操作", "失败", level: TranslateAssistant.Core.Diagnostics.LogLevel.Error, error: error);
         var close = new Button { Content = Ui.Text("关闭") };

@@ -61,6 +61,22 @@ public sealed class AssistantTests
     }
 
     [Fact]
+    public async Task PolishKeepsTheSourceLanguageAndOmitsOcrAndTranslationInstructions()
+    {
+        var chat = Start(AssistantTask.Polish);
+        using var handler = new ReplyHandler(new("Edited.", [new("It glowed.", "Shorter"), new("The light shone.", "More direct")]));
+        using var http = new HttpClient(handler);
+        await new DeepSeekClient(http).ReplyAsync("test-key", chat, "Polish", [], default);
+        using var input = JsonDocument.Parse(handler.Body!);
+        var messages = input.RootElement.GetProperty("messages");
+        string? prompt = messages[0].GetProperty("content").GetString();
+        Assert.Contains("保留原文语言", prompt);
+        Assert.DoesNotContain("目标语言是", prompt);
+        Assert.Equal("待润色文字：The light glowed.", messages[1].GetProperty("content")[0].GetProperty("text").GetString());
+        Assert.DoesNotContain("image_url", handler.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task InitialTranslationRequiresTwoDistinctExplainedOptionsAndSendsOnlyChosenText()
     {
         var chat = Start(AssistantTask.Translation);
@@ -99,6 +115,7 @@ public sealed class AssistantTests
     [Theory]
     [InlineData(AssistantTask.OcrReview, AssistantThinkingEffort.Off, "disabled", "none")]
     [InlineData(AssistantTask.Translation, AssistantThinkingEffort.Low, "enabled", "low")]
+    [InlineData(AssistantTask.Polish, AssistantThinkingEffort.Low, "enabled", "low")]
     [InlineData(AssistantTask.Translation, AssistantThinkingEffort.Max, "enabled", "max")]
     public async Task RequestUsesTheSelectedThinkingEffortForItsTask(AssistantTask task, AssistantThinkingEffort effort,
         string expectedMode, string expectedEffort)

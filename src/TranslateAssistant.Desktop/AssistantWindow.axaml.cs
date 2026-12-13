@@ -44,7 +44,8 @@ public sealed partial class AssistantWindow : Window
         current = startingPoint;
         Title = Heading.Text = startingPoint.Task switch
         {
-            AssistantTask.OcrReview => Ui.Text("辅助判断"), AssistantTask.Translation => Ui.Text("辅助翻译"), _ => Ui.Text("AI 对话")
+            AssistantTask.OcrReview => Ui.Text("辅助判断"), AssistantTask.Translation => Ui.Text("辅助翻译"),
+            AssistantTask.Polish => Typesetting.WordLanguage.Text("Polish Writing"), _ => Ui.Text("AI 对话")
         };
         RefreshHistory(preferLatest: canApply && startingPoint.Turns.Count == 0);
         string cmd = OperatingSystem.IsMacOS() ? "⌘" : "Ctrl";
@@ -110,7 +111,7 @@ public sealed partial class AssistantWindow : Window
     private void ShowConversation()
     {
         bool review = current.Task == AssistantTask.OcrReview;
-        SourceLabel.Text = review ? Ui.Text("OCR 比对") : current.Task == AssistantTask.Chat ? Ui.Text("AI 对话") : Ui.Format($"原文 · 译为{current.TargetLanguage}");
+        SourceLabel.Text = current.Task == AssistantTask.Polish ? Ui.Text("原文") : review ? Ui.Text("OCR 比对") : current.Task == AssistantTask.Chat ? Ui.Text("AI 对话") : Ui.Format($"原文 · 译为{current.TargetLanguage}");
         SourceText.Text = review ? $"PaddleOCR：{DisplayReading(current.Paddle)}\nSurya：{DisplayReading(current.Surya)}" :
             current.Source;
         RefreshGlossaryControls();
@@ -131,7 +132,8 @@ public sealed partial class AssistantWindow : Window
                 response.Children.Add(new TextBlock { Text = label, Foreground = App.Brush("ReaderMuted"), FontSize = 12, TextWrapping = TextWrapping.Wrap });
             response.Children.Add(new SelectableTextBlock { Text = turn.Reply.Answer, TextWrapping = TextWrapping.Wrap });
             foreach (AssistantOption option in turn.Reply.Options)
-                response.Children.Add(MakeOption(option, review ? Ui.Text("填入原文") : Ui.Text("填入译文")));
+                response.Children.Add(MakeOption(option, startingPoint.SentenceId.StartsWith("word:", StringComparison.Ordinal)
+                    ? Typesetting.WordLanguage.Text("Replace Selection") : review ? Ui.Text("填入原文") : Ui.Text("填入译文")));
             ChatTurns.Children.Add(response);
         }
         Status.Text = GetAvailability() ?? (current.Turns.Count == 0
@@ -177,7 +179,7 @@ public sealed partial class AssistantWindow : Window
             ? current.Glossary
             : owner.GetActiveAssistantGlossary(current.TargetLanguage, current.Source);
         updatingGlossaryUi = true;
-        GlossaryToggle.IsVisible = current.Task != AssistantTask.OcrReview;
+        GlossaryToggle.IsVisible = current.Task is not (AssistantTask.OcrReview or AssistantTask.Polish);
         GlossaryToggle.IsChecked = current.UseGlossary;
         GlossaryToggle.Content = available.Count > 0 ? Ui.Format($"使用术语表（{available.Count}）") : Ui.Text("使用术语表（暂无已确认术语）");
         GlossaryDetails.IsVisible = GlossaryToggle.IsVisible && current.UseGlossary && available.Count > 0;
@@ -231,7 +233,8 @@ public sealed partial class AssistantWindow : Window
                 Question.Focus();
                 return;
             }
-            question = current.Task == AssistantTask.OcrReview ? "请判断哪种读法符合图像，并解释。" : "请给出两种译法及各自的解释。";
+            question = current.Task == AssistantTask.Polish ? "请给出两种润色方案并说明修改理由。" :
+                current.Task == AssistantTask.OcrReview ? "请判断哪种读法符合图像，并解释。" : "请给出两种译法及各自的解释。";
         }
 
         AssistantConversation sent = current;
@@ -246,13 +249,14 @@ public sealed partial class AssistantWindow : Window
         {
             AssistantTask.OcrReview => "辅助判断",
             AssistantTask.Translation => "辅助翻译",
+            AssistantTask.Polish => "润色文字",
             _ => "AI 对话"
         }, $"工程 {owner.DiagnosticId} · 第 {sent.Turns.Count + 1} 轮 · {thinkingEffort}");
         using var job = CancellationTokenSource.CreateLinkedTokenSource(owner.Lifetime);
         request = job;
         initialAttempted = true;
         SetControls();
-        Status.Text = sent.Task == AssistantTask.Chat || sent.Turns.Count > 0 ? Ui.Text("正在等待回复…") :
+        Status.Text = sent.Task is AssistantTask.Chat or AssistantTask.Polish || sent.Turns.Count > 0 ? Ui.Text("正在等待回复…") :
             sent.Task == AssistantTask.OcrReview ? Ui.Text("正在核对选区和 OCR 结果…") : Ui.Text("正在生成译文候选…");
         try
         {

@@ -52,7 +52,7 @@ public sealed record AppSettings
     public AssistantThinkingEffort ThinkingEffortFor(AssistantTask task) => task switch
     {
         AssistantTask.OcrReview => AssistantReviewThinkingEffort,
-        AssistantTask.Translation => AssistantTranslationThinkingEffort,
+        AssistantTask.Translation or AssistantTask.Polish => AssistantTranslationThinkingEffort,
         _ => AssistantThinkingEffort.Off
     };
 }

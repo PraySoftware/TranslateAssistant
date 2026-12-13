@@ -12,10 +12,10 @@ namespace TranslateAssistant.Desktop.Typesetting;
 internal static class WordRibbonStyle
 {
     private static readonly FontFamily Symbols = new("avares://TranslateAssistant.Desktop/Assets/Fonts#Material Design Icons");
-    private static readonly IBrush Ink = Brush.Parse("#235591");
 
     internal static void Install()
     {
+        WordMaterial.InstallDialogs();
         Control.LoadedEvent.AddClassHandler<TextBlock>((text, _) =>
         {
             // The upstream templates hard-code the font. Limit replacement to the private
@@ -25,7 +25,7 @@ internal static class WordRibbonStyle
                 text.DataContext is not (IRibbonControl or IRibbonMenuEntry or RibbonGroup or RibbonGroupLauncher)
                     && !text.FontFamily.Name.Contains("Emoji", StringComparison.Ordinal)) return;
             text.FontFamily = Symbols;
-            text.Foreground = Ink;
+            text.Classes.Add("wordSymbol");
             if (text.DataContext is IRibbonControl action && glyph != Symbol("RibbonIcon.Dropdown"))
             {
                 // Several otherwise unrelated page and arrange commands share one upstream icon.
@@ -68,7 +68,7 @@ internal static class WordRibbonStyle
 
     public static TextBlock Glyph(string key, double size) => new()
     {
-        Text = Symbol(key), FontFamily = Symbols, FontSize = size, Foreground = Ink,
+        Text = Symbol(key), FontFamily = Symbols, FontSize = size, Classes = { "wordSymbol" },
         VerticalAlignment = VerticalAlignment.Center
     };
 
@@ -92,7 +92,7 @@ internal static class WordRibbonStyle
             button.Height = 13;
             button.Content = new PathIcon
             {
-                Width = 8, Height = 5, Foreground = Ink,
+                Width = 8, Height = 5, Classes = { "wordSymbol" },
                 Data = Geometry.Parse(button.Content is "▲" ? "M0,5 L4,0 L8,5 Z" : "M0,0 L4,5 L8,0 Z")
             };
         }
@@ -101,7 +101,7 @@ internal static class WordRibbonStyle
         Grid.SetRow(arrows, 1);
         var label = new TextBlock
         {
-            Text = name, FontSize = 12, Foreground = Ink, Margin = new Thickness(7, 2, 5, 0)
+            Text = name, FontSize = 12, Classes = { "wordSymbol" }, Margin = new Thickness(7, 2, 5, 0)
         };
         Grid.SetColumnSpan(label, 2);
         grid.Children.Add(label);

@@ -20,6 +20,7 @@ internal sealed class WordChrome(Func<ShortcutAction, ReaderChord>? chord)
 {
     public void Apply(WordEditorControl control, RibbonControl ribbon, DocumentView view)
     {
+        WordMaterial.Apply(control, view);
         foreach (string key in new[] { "RibbonIcon.Dropdown", "RibbonIcon.Launcher" })
             if (Application.Current!.TryFindResource(key, out var symbol)) control.Resources[key] = symbol;
         foreach (var id in new[] { "ZoomIn", "ZoomOut" })
@@ -71,6 +72,8 @@ internal sealed class WordChrome(Func<ShortcutAction, ReaderChord>? chord)
                 .FirstOrDefault(c => c.Name == "PART_SelectedContentHost")?.GetVisualParent() is Border frame)
             {
                 frame.MinHeight = 0;
+                frame.BorderThickness = new Thickness(0);
+                frame.CornerRadius = new CornerRadius(0);
                 frame.Padding = new Thickness(0);
             }
             var standard = tabs.ContentTemplate!;
@@ -108,8 +111,7 @@ internal sealed class WordChrome(Func<ShortcutAction, ReaderChord>? chord)
 
     private static Border Bar(Control content) => new()
     {
-        Background = Brushes.White, Padding = new Thickness(10, 6),
-        BorderBrush = Brush.Parse("#DFE4EC"), BorderThickness = new Thickness(0, 1, 0, 1), Child = content
+        Classes = { "wordBar" }, Child = content
     };
 
     private Control FileBar(RibbonTab tab, RibbonControl ribbon, DocumentView view)
@@ -148,7 +150,7 @@ internal sealed class WordChrome(Func<ShortcutAction, ReaderChord>? chord)
 
         void Divider() => row.Children.Add(new Border
         {
-            Width = 1, Height = 22, Background = Brush.Parse("#DBE1EA"), Margin = new Thickness(6, 0)
+            Width = 1, Height = 22, Classes = { "wordDivider" }, Margin = new Thickness(6, 0)
         });
 
         void Tool(string id, string path)
@@ -198,7 +200,7 @@ internal sealed class WordChrome(Func<ShortcutAction, ReaderChord>? chord)
             var command = (RibbonComboBox)commands[id];
             var combo = new ComboBox
             {
-                IsEditable = true, Width = width, Height = 32, BorderBrush = Brush.Parse("#CBD3E0"), CornerRadius = new CornerRadius(6), ItemsSource = command.Items,
+                IsEditable = true, Width = width, Height = 32, CornerRadius = new CornerRadius(8), ItemsSource = command.Items,
                 MaxDropDownHeight = 320, FontSize = 13, Padding = new Thickness(8, 4, 2, 4)
             };
             combo.Bind(ComboBox.TextProperty, new Binding("Text") { Source = command, Mode = BindingMode.OneWay });

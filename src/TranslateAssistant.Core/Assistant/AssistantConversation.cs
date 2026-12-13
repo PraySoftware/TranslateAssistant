@@ -2,7 +2,7 @@ using TranslateAssistant.Core.Ocr;
 
 namespace TranslateAssistant.Core.Assistant;
 
-public enum AssistantTask { OcrReview, Translation, Chat, Agent }
+public enum AssistantTask { OcrReview, Translation, Chat, Agent, Polish }
 public enum AssistantThinkingEffort { Off, Low, High, Max }
 
 public static class AssistantDefaults

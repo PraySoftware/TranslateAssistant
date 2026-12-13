@@ -47,6 +47,11 @@ internal static class WordLanguage
         Control.LoadedEvent.AddClassHandler<TextBlock>((text, _) =>
         {
             if (Ui.LanguageTag == "en" || text.Text is not { Length: > 0 and < 100 } label) return;
+            if (label is "Left:" or "Right:" && TopLevel.GetTopLevel(text) is ParagraphDialog)
+            {
+                text.Text = Text(label == "Left:" ? "Indent Left" : "Indent Right") + ":";
+                return;
+            }
             if (text.FindAncestorOfType<CollabStatusChip>() is not null)
             {
                 text.PropertyChanged -= UpdateConnection;
@@ -80,7 +85,14 @@ internal static class WordLanguage
             if (control is Window window && window.Title is { } title && IsDialogLabel(control, Window.TitleProperty))
                 window.Title = Text(title);
             if (control is Button or ComboBoxItem && control.Content is string content && IsDialogLabel(control, ContentControl.ContentProperty))
+            {
+                if (control is Button)
+                {
+                    if (content is "OK" or "Apply") control.Classes.Add("primary");
+                    else if (content is "Cancel" or "Close") control.Classes.Add("secondary");
+                }
                 control.Content = Text(content);
+            }
             if (control is TabItem { Header: string header } tab && IsDialogLabel(tab, TabItem.HeaderProperty))
                 tab.Header = Text(header);
         });

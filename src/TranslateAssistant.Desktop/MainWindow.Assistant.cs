@@ -66,6 +66,22 @@ public sealed partial class MainWindow
             .Where(location => location.Page == page).SelectMany(location => location.Regions)]);
     }
 
+    private async Task<string?> AssistWordText(Window parent, string text, bool polish)
+    {
+        if (session is not { } owner || closing || busyWithFile) return null;
+        var task = polish ? AssistantTask.Polish : AssistantTask.Translation;
+        var start = AssistantConversation.Start($"word:{Guid.NewGuid():N}", task, text, "", "",
+            polish ? "" : settings.AssistantTargetLanguage,
+            polish ? "请润色用户选中的文字，使措辞流畅、准确。" : settings.AssistantTranslationInstructions, []) with
+        {
+            UseGlossary = !polish && settings.UseGlossaryInTranslation
+        };
+        var dialog = new AssistantWindow(owner, start, ActiveProviders, null,
+            (_, _) => Task.FromResult(Array.Empty<AssistantImage>()), settings.ThinkingEffortFor(task));
+        string? result = await dialog.ShowFromActionAsync(parent);
+        return ReferenceEquals(session, owner) ? result : null;
+    }
+
     private Button MakeAssistantAction(DocumentSession owner, SentenceOutlineEntry entry, OcrComparison comparison,
         TextBox original, TextBox translation, AssistantTask task)
     {

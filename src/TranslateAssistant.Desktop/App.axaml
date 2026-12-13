@@ -430,5 +430,6 @@
       <Setter Property="Foreground" Value="{DynamicResource ReaderSecondaryInk}" />
       <Setter Property="FontSize" Value="11" />
     </Style>
+    <StyleInclude Source="avares://TranslateAssistant.Desktop/Typesetting/WordMaterial.axaml" />
   </Application.Styles>
 </Application>

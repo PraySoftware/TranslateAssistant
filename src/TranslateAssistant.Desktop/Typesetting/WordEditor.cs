@@ -34,6 +34,7 @@ internal sealed partial class WordEditor
         var toolbar = Control.FindControl<RibbonControl>("Ribbon")!;
         toolbar.Model = CreateRibbon(toolbar.Model!, execute);
         new WordChrome(chord).Apply(Control, toolbar, view);
+        InstallContextMenu(toolbar, chord);
         preferences = defaults;
         Replace(null, null);
         view.EditorStateChanged += (_, _) =>

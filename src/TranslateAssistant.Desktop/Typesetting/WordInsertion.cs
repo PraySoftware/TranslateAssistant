@@ -47,6 +47,34 @@ internal sealed partial class WordEditor
         return view.HandleHostedTextInput(text);
     }
 
+    public bool InsertParagraphs(IReadOnlyList<string> paragraphs)
+    {
+        var content = paragraphs.Where(text => !string.IsNullOrWhiteSpace(text)).ToArray();
+        if (content.Length == 0 || view.IsReadOnly || view.IsHeaderFooterEditing ||
+            !view.TryGetService<IEditorBatchEdit>(out var service) || service is not IEditorMutableSession editor ||
+            !ReferenceEquals(editor.Document, view.Document) ||
+            !view.TryGetService<IEditorHistorySnapshotService>(out var snapshots)) return false;
+        Focus();
+        var before = snapshots.CaptureSnapshot();
+        try
+        {
+            for (int i = 0; i < content.Length; i++)
+            {
+                if (i > 0) editor.InsertParagraphBreak();
+                editor.InsertText(content[i].AsSpan());
+            }
+            editor.RefreshLayout();
+            snapshots.RecordSnapshot(before);
+        }
+        catch
+        {
+            snapshots.RestoreSnapshot(before);
+            throw;
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
     public bool InsertPicture(SourcePicture picture)
     {
         if (view.IsReadOnly || view.IsHeaderFooterEditing || !view.TryGetService<IEditorBatchEdit>(out var service) ||

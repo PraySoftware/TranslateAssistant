@@ -47,6 +47,7 @@ public sealed partial class MainWindow : Window
     public MainWindow(string? initialPath)
     {
         InitializeComponent();
+        AddHandler(KeyDownEvent, FindReplaceShortcut, RoutingStrategies.Tunnel);
         settings = settingsStore.Load();
         ApplyAppearance();
         ActualThemeVariantChanged += (_, _) =>
@@ -1190,6 +1191,7 @@ public sealed partial class MainWindow : Window
             case ShortcutAction.DeleteSentence: ToggleSelectedSentenceDeletion(); break;
             case ShortcutAction.ReviewTag: ToggleSelectedReviewTag(); break;
             case ShortcutAction.CopyOriginal: await CopySelectedOriginal(); break;
+            case ShortcutAction.FindReplace: ShowFindReplace(); break;
             case ShortcutAction.ExportTranslation: await ExportTranslation(); break;
             case ShortcutAction.ZoomIn: await ZoomBy(1.25); break;
             case ShortcutAction.ZoomOut: await ZoomBy(.8); break;

@@ -55,6 +55,37 @@ public sealed class WordWorkspaceTests(WordUiFixture ui) : IClassFixture<WordUiF
     }
 
     [Fact]
+    public async Task BatchParagraphInsertionUsesOneUndoStepAndPreservesCaretText()
+    {
+        await ui.Session.Dispatch(() =>
+        {
+            var window = new Window { Width = 760, Height = 610 };
+            try
+            {
+                var editor = new WordEditor(window, _ => Task.CompletedTask);
+                window.Content = editor.Control;
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                var view = editor.Control.FindControl<DocumentView>("EditorView")!;
+                Assert.True(editor.InsertText("left right"));
+                view.GoToPosition(new(0, 5));
+                Assert.True(editor.InsertParagraphs(["第一段", "", "第二段", "   ", "第三段"]));
+                Assert.Equal(3, view.Document.ParagraphCount);
+                Assert.Equal("left 第一段", view.Document.GetParagraph(0).Text);
+                Assert.Equal("第二段", view.Document.GetParagraph(1).Text);
+                Assert.Equal("第三段right", view.Document.GetParagraph(2).Text);
+                Assert.True(view.TryGetService<IUndoRedoService>(out var history));
+                Assert.True(history.UndoAsync().IsCompletedSuccessfully);
+                Assert.Equal(1, view.Document.ParagraphCount);
+                Assert.Equal("left right", view.Document.GetParagraph(0).Text);
+                Assert.True(history.RedoAsync().IsCompletedSuccessfully);
+                Assert.Equal(3, view.Document.ParagraphCount);
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None);
+    }
+
+    [Fact]
     public async Task ContextMenuPreservesSelectionOpensDialogsAndMovesCaretOutside()
     {
         await ui.Session.Dispatch(() =>

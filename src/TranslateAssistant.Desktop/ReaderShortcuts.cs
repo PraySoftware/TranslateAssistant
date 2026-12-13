@@ -8,7 +8,7 @@ internal enum ShortcutAction
     Pages, OcrBounds, HoverTranslation, Assistant, Sync, Split, Merge,
     QuickConfirm, AssistReview, AssistTranslation, SelectContext, DeleteSentence, ReviewTag, CopyOriginal,
     ExportTranslation, ZoomIn, ZoomOut, FitPage, ToggleInspector, RecognizeDocument, ComparePage,
-    UndoLayout, PiAgent, Manual, LanguageAnalysis,
+    FindReplace, UndoLayout, PiAgent, Manual, LanguageAnalysis,
     WordText, WordPicture, WordOutline, WordSource, WordPrevious, WordNext, WordExpand, WordNew,
     WordPdf, WordEpub, WordPrint, WordRedo, WordBold, WordItalic, WordUnderline, WordStrike, WordLeft, WordCenter,
     WordRight, WordJustify, WordZoomIn, WordZoomOut, WordZoomReset, WordWidth, WordFields
@@ -64,6 +64,7 @@ internal static class ReaderShortcuts
 
     public static readonly (ShortcutAction Id, string Label, ReaderChord Default)[] Actions =
     [
+        (ShortcutAction.FindReplace, Ui.Text("查找与替换"), new(Key.F, Command)),
         (ShortcutAction.Open, Ui.Text("打开文件"), new(Key.O, Command)),
         (ShortcutAction.Save, Ui.Text("保存工程或文档"), new(Key.S, Command)),
         (ShortcutAction.SaveAs, Ui.Text("另存为"), new(Key.S, Command | KeyModifiers.Shift)),
@@ -169,7 +170,7 @@ internal static class ReaderShortcuts
         ShortcutAction.Open or ShortcutAction.Save or ShortcutAction.SaveAs or ShortcutAction.Settings or
             ShortcutAction.Help or ShortcutAction.Manual or ShortcutAction.UndoProject => Ui.Text("文件与设置"),
         ShortcutAction.Previous or ShortcutAction.Next or ShortcutAction.Pages or ShortcutAction.ZoomIn or
-            ShortcutAction.ZoomOut or ShortcutAction.FitPage or ShortcutAction.ToggleInspector => Ui.Text("阅读与视图"),
+            ShortcutAction.ZoomOut or ShortcutAction.FitPage or ShortcutAction.ToggleInspector or ShortcutAction.FindReplace => Ui.Text("阅读与视图"),
         ShortcutAction.Browse or ShortcutAction.Select or ShortcutAction.Lookup or ShortcutAction.Text or ShortcutAction.Ink =>
             Ui.Text("阅读工具"),
         ShortcutAction.OcrBounds or ShortcutAction.HoverTranslation or ShortcutAction.RecognizeDocument or

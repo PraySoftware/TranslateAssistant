@@ -262,6 +262,7 @@
           <TextBlock Name="WordStatus" FontSize="12"
                    VerticalAlignment="Center" Foreground="{DynamicResource ReaderMuted}" />
           <Button Name="WordExpand" Classes="quiet" Click="ToggleWordWidth" Content="{l:Tr '收起 PDF'}" />
+          <Button Name="BatchImportButton" Classes="tonal" Click="BatchImportClicked" Content="{l:Tr '从大纲批量导入…'}" IsEnabled="False" />
           <Button Name="ProjectDocuments" Classes="tonal" Click="ProjectDocumentsClicked" Content="{l:Tr '工程文档'}" />
           <Button Name="WordSettings" Classes="quiet" Click="SettingsClicked" Content="{l:Tr '设置'}" />
         </StackPanel>
@@ -295,6 +296,7 @@
             <MenuItem Header="{l:Tr '工具'}">
               <MenuItem Name="PiAgentMenu" Header="Pi Agent" Click="OpenPiAgentClicked" />
               <MenuItem Name="AssistantHubButton" Header="{l:Tr 'AI 对话与历史'}" Click="AssistantHubClicked" />
+              <MenuItem Name="QaMenu" Header="{l:Tr '译文体检（QA）…'}" Click="QaClicked" />
               <MenuItem Name="TerminologyMenu" Header="{l:Tr '术语工作台'}" Click="TerminologyClicked" />
               <MenuItem Name="GitSyncButton" Header="{l:Tr 'Git 工作区'}" Click="GitSyncClicked" />
               <Separator />
@@ -422,8 +424,29 @@
         </Border>
       </Border>
     </Grid>
-    <Grid Grid.Row="1" Background="{DynamicResource ReaderInset}" Name="ReaderWorkspace" Classes="material" RowDefinitions="*" IsVisible="False">
-    <Grid ColumnDefinitions="Auto,Auto,*,Auto" RowDefinitions="*,Auto">
+    <Grid Grid.Row="1" Background="{DynamicResource ReaderInset}" Name="ReaderWorkspace" Classes="material" RowDefinitions="Auto,*" IsVisible="False">
+    <Border Name="FindReplaceBar" IsVisible="False" Padding="12,8" Background="{DynamicResource ReaderSurface}" KeyDown="FindBarKeyDown">
+      <StackPanel Spacing="6">
+        <WrapPanel>
+          <WrapPanel.Styles><Style Selector="WrapPanel > Control"><Setter Property="Margin" Value="0,0,8,4" /></Style></WrapPanel.Styles>
+          <TextBox Name="FindInput" Width="230" PlaceholderText="{l:Tr '查找'}" TextChanged="SearchChanged" />
+          <ComboBox Name="SearchScope" SelectedIndex="0" SelectionChanged="SearchOptionsChanged">
+            <ComboBoxItem Content="{l:Tr '原文与译文'}" /><ComboBoxItem Content="{l:Tr '仅原文'}" /><ComboBoxItem Content="{l:Tr '仅译文'}" />
+          </ComboBox>
+          <CheckBox Name="SearchCase" Content="Aa" ToolTip.Tip="{l:Tr '区分大小写'}" IsCheckedChanged="SearchOptionsChanged" />
+          <CheckBox Name="SearchRegex" Content=".*" ToolTip.Tip="{l:Tr '正则'}" IsCheckedChanged="SearchOptionsChanged" />
+          <TextBlock Name="SearchCount" VerticalAlignment="Center" />
+          <Button Content="{l:Tr '上一个'}" Click="PreviousHitClicked" /><Button Content="{l:Tr '下一个'}" Click="NextHitClicked" />
+          <Button Content="{l:Tr '关闭'}" Click="CloseSearchClicked" />
+        </WrapPanel>
+        <WrapPanel>
+          <WrapPanel.Styles><Style Selector="WrapPanel > Control"><Setter Property="Margin" Value="0,0,8,4" /></Style></WrapPanel.Styles>
+          <TextBox Name="ReplaceInput" Width="230" PlaceholderText="{l:Tr '替换为'}" />
+          <Button Content="{l:Tr '替换'}" Click="ReplaceHitClicked" /><Button Content="{l:Tr '全部替换'}" Click="ReplaceAllClicked" />
+        </WrapPanel>
+      </StackPanel>
+    </Border>
+    <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,*,Auto" RowDefinitions="*,Auto">
       <Border Grid.RowSpan="2" Name="ToolRail" Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,1,0"
               Width="73" Padding="8,14">
         <StackPanel Spacing="7">

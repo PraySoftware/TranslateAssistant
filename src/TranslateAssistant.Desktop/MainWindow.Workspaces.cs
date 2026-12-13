@@ -98,6 +98,7 @@ public sealed partial class MainWindow
         WordProgress.Text = message;
         WordBusy.IsVisible = message is not null;
         WordHost.IsEnabled = message is null;
+        BatchImportButton.IsEnabled = message is null && !busyWithFile && !closing && session?.HasConfirmedTranslations == true;
     }
 
     private Task<bool> ConfirmTypesettingLeave(Window owner) =>

@@ -11,6 +11,35 @@ namespace TranslateAssistant.Desktop;
 
 public sealed partial class MainWindow
 {
+    private QaWindow? qaWindow;
+    private DocumentSession? qaOwner;
+
+    private void QaClicked(object? sender, RoutedEventArgs e)
+    {
+        if (session is not { } owner || busyWithFile || closing) return;
+        if (qaWindow is not null && ReferenceEquals(qaOwner, owner))
+        {
+            qaWindow.Recheck();
+            qaWindow.Activate();
+            return;
+        }
+        qaWindow?.Close();
+        qaOwner = owner;
+        qaWindow = new QaWindow(owner, async issue =>
+        {
+            if (!ReferenceEquals(session, owner) || busyWithFile || closing) return;
+            if (WordWorkspace.IsVisible)
+            {
+                if (wordCommandRunning || !await StageEmbedded()) return;
+                SwitchWorkspace(false);
+            }
+            Activate();
+            await NavigateSentence(issue.Entry, issue.Page, expand: true);
+        }, new QaOptions(TargetLanguageCode: DocumentSession.ResolveTargetLanguageCode(settings.AssistantTargetLanguage)));
+        qaWindow.Closed += (_, _) => { qaWindow = null; qaOwner = null; };
+        qaWindow.Show(this);
+    }
+
     private void OpenPiAgentClicked(object? sender, RoutedEventArgs e)
     {
         if (session is { } owner)

@@ -29,6 +29,22 @@ public sealed partial class MainWindow
     private string visibleShortcutMode = "";
     private bool shortcutRefreshQueued;
 
+    private void FindReplaceShortcut(object? sender, KeyEventArgs e)
+    {
+        if (!ReaderWorkspace.IsVisible || busyWithFile || closing) return;
+        if (FindReplaceBar.IsVisible && e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            CloseSearchClicked(sender, e);
+        }
+        else if (Chord(ShortcutAction.FindReplace).Matches(e) &&
+            (e.Source is not TextBox || HasCommandModifier(e.KeyModifiers)))
+        {
+            e.Handled = true;
+            ShowFindReplace();
+        }
+    }
+
     private void TrackLiveModifierDown(object? sender, KeyEventArgs e)
     {
         if (word?.Forwarding == true) return;
@@ -81,6 +97,7 @@ public sealed partial class MainWindow
         AssistantHubButton.InputGesture = Gesture(ShortcutAction.Assistant);
         OcrLayerMenu.InputGesture = Gesture(ShortcutAction.OcrBounds);
         TranslationLayerMenu.InputGesture = Gesture(ShortcutAction.HoverTranslation);
+        // Find is handled before focused text editors consume the command chord.
         ExportTranslationButton.InputGesture = Gesture(ShortcutAction.ExportTranslation);
         UndoProjectMenu.InputGesture = Gesture(ShortcutAction.UndoProject);
 

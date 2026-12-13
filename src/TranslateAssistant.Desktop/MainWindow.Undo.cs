@@ -72,6 +72,7 @@ public sealed partial class MainWindow
         terminologyWindow?.RefreshAfterProjectUndo(kind);
         App.Log.Write("工程", "撤销工程修改", "完成", $"工程 {owner.DiagnosticId} · {kind}");
         SetControls();
+        RefreshSearch();
         StatusText.Text = Ui.Format($"已撤销：{UndoKindLabel(kind)}");
         return true;
     }

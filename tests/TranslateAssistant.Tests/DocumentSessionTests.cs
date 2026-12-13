@@ -7,6 +7,33 @@ namespace TranslateAssistant.Tests;
 public class DocumentSessionTests
 {
     [Fact]
+    public async Task TextLayerExtractionIsUndoableAndDoesNotReplaceExistingEdits()
+    {
+        using var files = new TestFiles();
+        using var input = File.OpenRead(files.WritePdf(pageCount: 2));
+        using var session = await DocumentSession.ImportAsync(input, "text.pdf");
+        var line = new OcrLine("Native text", PageQuad.FromRect(new(.1, .1, .3, .1)), 1, []);
+        var extracted = new PageOcr([line], []);
+        Assert.False(session.TryApplyTextLayer(0, extracted, new CancellationToken(true), Guid.NewGuid()));
+        Assert.False(session.CanUndo);
+        Guid operation = Guid.NewGuid();
+        Assert.True(session.TryApplyTextLayer(0, extracted, CancellationToken.None, operation));
+        Assert.True(session.TryApplyTextLayer(1, extracted, CancellationToken.None, operation));
+        Assert.Equal(extracted, session.State.Ocr[0]);
+        Assert.True(session.IsDirty);
+        Assert.False(session.TryApplyTextLayer(0, PageOcr.Empty, CancellationToken.None, Guid.NewGuid()));
+        Assert.Equal(extracted, session.State.Ocr[0]);
+        Assert.Equal(ProjectUndoKind.Ocr, session.UndoLastChange());
+        Assert.Empty(session.State.Ocr);
+        Assert.False(session.CanUndo);
+
+        session.TryApplyOcr(0, [line with { IsManual = true }], true, CancellationToken.None);
+        var existing = session.State.Ocr[0];
+        Assert.False(session.TryApplyTextLayer(0, extracted, CancellationToken.None, Guid.NewGuid()));
+        Assert.Same(existing, session.State.Ocr[0]);
+    }
+
+    [Fact]
     public async Task ClosedDocumentRejectsLateOcrResults()
     {
         using var files = new TestFiles();

@@ -36,9 +36,9 @@ public sealed partial class MainWindow
 
         DocumentSession? document = session;
         int? projectDpi = document?.ProjectPath is not null ? document.State.Dpi : null;
-        string paddleDevice = $"PaddleOCR {DeviceLabel(worker.Device)}";
+        string paddleDevice = $"PaddleOCR {RuntimeDeviceStatus(paddleRuntime, worker)}";
         var dialog = new SettingsWindow(settings, projectDpi,
-            Ui.Format($"当前设备 · {paddleDevice} · Surya {DeviceLabel(suryaWorker.Device)}"), configured, credentialError);
+            Ui.Format($"当前设备 · {paddleDevice} · Surya {RuntimeDeviceStatus(suryaRuntime, suryaWorker)}"), configured, credentialError);
         if (focusShortcuts)
             dialog.Opened += (_, _) => dialog.FocusShortcutSettings();
         if (await dialog.ShowDialog<SettingsResult?>(this) is not { } result)
@@ -98,6 +98,9 @@ public sealed partial class MainWindow
             SetControls();
         }
     }
+    private static string RuntimeDeviceStatus(RuntimeSetup runtime, TranslateAssistant.Core.Ocr.OcrWorker target) =>
+        runtime.Ready && target.IsProcessRunning ? DeviceLabel(target.Device) : Ui.Text("未加载（按需准备）");
+
     private void ApplyAppearance()
     {
         App.SetAppearance(settings.Appearance);

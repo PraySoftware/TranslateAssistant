@@ -644,6 +644,9 @@
               <Button Name="CancelOcrButton" Grid.ColumnSpan="2" Classes="secondary" Content="{l:Tr '停止识别'}" Click="CancelOcrClicked"
                       HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="False" />
             </Grid>
+            <Button Name="ExtractTextLayerButton" Classes="secondary" Content="{l:Tr '提取文本层'}"
+                    ToolTip.Tip="{l:Tr '直接提取 PDF 原生文字层建立大纲，无需运行 OCR'}" Click="ExtractTextLayerClicked"
+                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
             <ProgressBar Name="OcrProgress" Foreground="{DynamicResource ReaderAccent}" Height="4" IsVisible="False" />
             <StackPanel Name="OcrPassDetails" IsVisible="False" Spacing="3">
               <TextBlock Name="PaddlePassText" Foreground="{DynamicResource ReaderMuted}" FontSize="11" TextWrapping="Wrap" MaxLines="2" />
@@ -792,7 +795,7 @@
       </Grid>
     </Border>
   </Grid>
-  <ThemeVariantScope Name="StartupPanel" RequestedThemeVariant="Light">
+  <ThemeVariantScope Name="StartupPanel" RequestedThemeVariant="Light" IsVisible="False">
     <ThemeVariantScope.Resources>
       <SolidColorBrush x:Key="ReaderInk" Color="#233622" />
       <SolidColorBrush x:Key="ReaderSecondaryInk" Color="#354C30" />

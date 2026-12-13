@@ -102,6 +102,52 @@ public sealed partial class PdfDocument : IDisposable
         });
     }
 
+    public IReadOnlyList<PdfCharacterBox> GetPageCharacters(int page) => WithPage(page, nativePage =>
+    {
+        const int deviceSize = 1_000_000;
+        nint textPage = PdfNative.LoadTextPage(nativePage);
+        if (textPage == 0)
+            throw new InvalidDataException("无法读取 PDF 页面文字层。");
+        try
+        {
+            var characters = new List<PdfCharacterBox>();
+            int count = PdfNative.CountCharacters(textPage);
+            if (count < 0)
+                throw new InvalidDataException("无法读取 PDF 页面字符数量。");
+            for (int i = 0; i < count; i++)
+            {
+                if (!Rune.TryCreate((int)PdfNative.GetUnicode(textPage, i), out Rune rune) ||
+                    (Rune.IsControl(rune) && !Rune.IsWhiteSpace(rune)))
+                    continue;
+
+                PageRect bounds = default;
+                bool hasBox = PdfNative.GetCharacterBox(textPage, i, out double left, out double right,
+                    out double bottom, out double top) != 0;
+                if (hasBox && double.IsFinite(left) && double.IsFinite(right) &&
+                    double.IsFinite(bottom) && double.IsFinite(top))
+                {
+                    if (PdfNative.PageToDevice(nativePage, 0, 0, deviceSize, deviceSize, 0,
+                            left, top, out int x0, out int y0) == 0 ||
+                        PdfNative.PageToDevice(nativePage, 0, 0, deviceSize, deviceSize, 0,
+                            right, bottom, out int x1, out int y1) == 0)
+                        throw new InvalidDataException("无法转换 PDF 字符坐标。");
+                    bounds = PageRect.Between(new(x0 / (double)deviceSize, y0 / (double)deviceSize),
+                        new(x1 / (double)deviceSize, y1 / (double)deviceSize));
+                    bounds = bounds.Intersect(PageRect.FullPage);
+                    if (!(bounds.Area > 0))
+                        bounds = new(Math.Clamp(bounds.X, 0, 1), Math.Clamp(bounds.Y, 0, 1), 0, 0);
+                }
+                if (Rune.IsWhiteSpace(rune) || bounds.Area > 0)
+                    characters.Add(new(rune, bounds));
+            }
+            return (IReadOnlyList<PdfCharacterBox>)characters;
+        }
+        finally
+        {
+            PdfNative.CloseTextPage(textPage);
+        }
+    });
+
     private static string ReadCharacters(nint textPage, PageRect selection)
     {
         var text = new StringBuilder();

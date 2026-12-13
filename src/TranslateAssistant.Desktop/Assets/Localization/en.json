@@ -1790,5 +1790,16 @@
   "请求超时": "Request timed out",
   "模型列表为空，可手动输入 ID": "Empty list. Enter a model ID manually.",
   "无法获取列表，可手动输入 ID": "List unavailable. Enter a model ID manually.",
-  "请检查接口地址、API 密钥和模型 ID。": "Check the endpoint, API key and model ID."
+  "请检查接口地址、API 密钥和模型 ID。": "Check the endpoint, API key and model ID.",
+  "未加载（按需准备）": "Not loaded (prepared on demand)",
+  "OCR 准备失败，请查看 OCR 日志。{0}": "OCR preparation failed. See the OCR log. {0}",
+  "提取文本层": "Extract text layer",
+  "直接提取 PDF 原生文字层建立大纲，无需运行 OCR": "Build an outline directly from the PDF text layer without OCR",
+  "所有页面均已有识别结果，无需提取文本层": "All pages already have recognition results; no text layer extraction is needed",
+  "正在提取第 {0} 页原生文字层…": "Extracting the native text layer from page {0}…",
+  "未检测到可用原生文字层，请使用文字识别": "No usable native text layer found. Use OCR",
+  "已从原生文字层提取 {0} 页": "Extracted {0} pages from the native text layer",
+  "已从原生文字层提取 {0} 页，{1} 页为扫描页需 OCR": "Extracted {0} pages from the native text layer; {1} scanned pages need OCR",
+  "文本层提取已停止，已完成的结果已保留": "Text layer extraction stopped. Completed results have been kept",
+  "文本层提取失败，请查看 OCR 日志。{0}": "Text layer extraction failed. See the OCR log. {0}"
 }

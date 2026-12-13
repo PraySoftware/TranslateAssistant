@@ -73,8 +73,17 @@ public sealed partial class MainWindow
             // Leave room for surrounding strokes, then keep only words overlapping the original selection.
             PageRect crop = new PageRect(area.X - .004, area.Y - .005, area.Width + .008, area.Height + .010)
                 .Intersect(PageRect.FullPage);
-            OcrProcessor processor = preparedPaddleProfile != false || language is DictionaryLanguage.Auto or DictionaryLanguage.Korean
-                ? surya : ocr;
+            IProgress<string> preparation = new Progress<string>(stage =>
+            {
+                if (!token.IsCancellationRequested && !closing)
+                {
+                    SetDictionaryStatus(stage, busy: true);
+                    StatusText.Text = stage;
+                }
+            });
+            OcrProcessor processor = language is DictionaryLanguage.Auto or DictionaryLanguage.Korean
+                ? await EnsureSuryaProcessorAsync(token, preparation)
+                : await GetPaddleProcessorAsync(korean: false, token, preparation);
             OcrLine[] lines = await processor.RecognizeAsync(owner.Document, page, crop, dpi, token);
             return OcrSelectionText.Read(new PageOcr(lines, []), area);
         });
@@ -166,7 +175,11 @@ public sealed partial class MainWindow
                 : entries.Count == 0 ? Ui.Text("未找到词条。可修改选中的文字或切换查词语言。") : null;
             SetDictionaryStatus(status, details: failed.Length > 0 ? string.Join(Environment.NewLine, failed.Select(pack => pack.Error)) : null);
         }
-        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (OperationCanceledException)
+        {
+            if (ReferenceEquals(dictionaryRequest, request))
+                SetDictionaryStatus(null);
+        }
         catch (Exception error)
         {
             trace.Fail(error);

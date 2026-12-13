@@ -2,8 +2,6 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Layout;
-using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using TranslateAssistant.Core.Ocr;
 using TranslateAssistant.Core.Settings;
@@ -22,7 +20,8 @@ public sealed partial class MainWindow
     private OcrRuntimeInstaller? runtimeInstaller;
     private bool? preparedPaddleProfile;
     private OcrDevice preferredPaddleDevice;
-    private Task? startupTask;
+    private readonly SemaphoreSlim runtimeInstallation = new(1);
+    private readonly SemaphoreSlim suryaPreparation = new(1);
     private bool openingWorkspace;
 
     private async void StartOcrSetup(object? sender, EventArgs args)
@@ -139,13 +138,6 @@ public sealed partial class MainWindow
         if (closing || openingWorkspace)
             return;
 
-        if (NeedsOcrStorageSelection(settings))
-        {
-            StartupAcceleration.IsChecked = settings.UseGpuAcceleration;
-            StartupStorageOptions.IsVisible = true;
-            return;
-        }
-
         openingWorkspace = true;
         StartupRetry.IsVisible = false;
         try
@@ -160,45 +152,6 @@ public sealed partial class MainWindow
 
     private async Task PrepareWorkspace()
     {
-        StartupStorageOptions.IsVisible = StartupStorageError.IsVisible = false;
-        OcrStorage? storage = null;
-        try
-        {
-            if (settings.OcrDataDirectory is { } directory)
-            {
-                storage = new OcrStorage(directory);
-                await Task.Run(storage.Initialize, runtimeLifetime.Token);
-            }
-        }
-        catch (OperationCanceledException) when (closing) { return; }
-        catch (Exception error)
-        {
-            if (!closing)
-                ShowStorageError(error.Message);
-            return;
-        }
-        if (closing)
-            return;
-
-        string scripts = InstalledFiles.ResourceDirectory("ocr");
-        var installer = storage is null ? new OcrRuntimeInstaller(scripts) : new OcrRuntimeInstaller(scripts, storage);
-        installer.Diagnostics = ocrDiagnostics;
-        runtimeInstaller = installer;
-        worker.Storage = suryaWorker.Storage = storage;
-        preferredPaddleDevice = settings.UseGpuAcceleration && OperatingSystem.IsWindows() ? OcrDevice.DirectMl : OcrDevice.Cpu;
-        bool korean = settings.KoreanOcr;
-        startupTask = Task.WhenAll(
-            PrepareRuntime(paddleRuntime, OcrEngine.Paddle, worker, PaddleStartupRow, installer, korean),
-            PrepareRuntime(suryaRuntime, OcrEngine.Surya, suryaWorker, SuryaStartupRow, installer));
-        await startupTask;
-        if (closing)
-            return;
-        if (!paddleRuntime.Ready || !suryaRuntime.Ready)
-        {
-            StartupRetry.IsVisible = true;
-            return;
-        }
-
         ShowReaderWorkspace();
         if (initialProjectPath is { } wordPath && Typesetting.WordFiles.Supports(wordPath))
             await OpenTypesetting(wordPath);
@@ -206,61 +159,97 @@ public sealed partial class MainWindow
             await OpenDocument(() => OpenPath(path));
     }
 
-    private async Task PrepareRuntime(RuntimeSetup state, OcrEngine engine, OcrWorker target, StackPanel row,
-        OcrRuntimeInstaller installer, bool korean = false)
+    private async Task<OcrRuntimeInstaller> EnsureRuntimeInstaller(CancellationToken token)
     {
-        if (state.Ready)
-            return;
-
-        using var trace = App.Log.Begin("OCR", "准备运行环境", state.Name);
-        state.Error = null;
-        state.Stage = Ui.Text("正在准备运行环境…");
-        ShowRuntimeSetup(state, row);
+        await runtimeInstallation.WaitAsync(token);
         try
         {
-            IProgress<string> progress = new Progress<string>(stage =>
+            if (runtimeInstaller is { } existing)
+                return existing;
+            bool storageChanged = false;
+            if (NeedsOcrStorageSelection(settings))
             {
-                if (state.Stage is null || closing)
-                    return;
-                state.Stage = stage;
-                ShowRuntimeSetup(state, row);
-            });
-            if (engine == OcrEngine.Paddle)
-                await EnsurePaddleProfileAsync(korean, progress, runtimeLifetime.Token);
-            else
-            {
-                if (target.ConfiguredRuntime is null)
-                    target.UseInstalledRuntime(await installer.EnsureAsync(engine, progress, runtimeLifetime.Token));
-                target.UseDevice(settings.UseGpuAcceleration && OperatingSystem.IsMacOS() ? OcrDevice.Mps : OcrDevice.Cpu);
-                progress.Report(Ui.Text("正在加载 Surya 模型，首次需要下载…"));
-                await target.PrepareAsync(runtimeLifetime.Token, progress);
+                var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+                {
+                    Title = Ui.Text("选择 OCR 模型与 Python 环境存放目录")
+                });
+                token.ThrowIfCancellationRequested();
+                if (folders.FirstOrDefault()?.TryGetLocalPath() is not { } selected)
+                    throw new OperationCanceledException();
+                var configuration = settings with { OcrDataDirectory = new OcrStorage(selected).Root };
+                await settingsStore.SaveAsync(configuration, token);
+                storageChanged = configuration.OcrDataDirectory != settings.OcrDataDirectory;
+                settings = configuration;
             }
-            state.Device = target.Device;
-            state.Ready = true;
-            trace.Complete(DeviceLabel(target.Device));
+            if (storageChanged)
+            {
+                ocrLogWindow?.Close();
+                ocrDiagnostics = OpenOcrDiagnostics(settings);
+            }
+            OcrStorage? storage = settings.OcrDataDirectory is { } directory ? new OcrStorage(directory) : null;
+            if (storage is not null)
+                await Task.Run(storage.Initialize, token);
+            string scripts = InstalledFiles.ResourceDirectory("ocr");
+            var installer = storage is null ? new OcrRuntimeInstaller(scripts) : new OcrRuntimeInstaller(scripts, storage);
+            installer.Diagnostics = ocrDiagnostics;
+            worker.Storage = suryaWorker.Storage = storage;
+            preferredPaddleDevice = settings.UseGpuAcceleration && OperatingSystem.IsWindows() ? OcrDevice.DirectMl : OcrDevice.Cpu;
+            runtimeInstaller = installer;
+            return installer;
         }
-        catch (OperationCanceledException) when (runtimeLifetime.IsCancellationRequested) { }
-        catch (Exception error)
+        catch (Exception error) when (error is not OperationCanceledException)
         {
-            trace.Fail(error);
-            state.Error = error.Message;
-            ocrDiagnostics.Write(state.Name, $"启动准备失败 · {error.GetType().Name}");
+            ocrDiagnostics.Write("OCR 存储", error.ToString());
+            throw new InvalidOperationException(Ui.Format($"OCR 准备失败，请查看 OCR 日志。{error.Message}"), error);
         }
         finally
         {
-            state.Stage = null;
-            if (!closing)
-                ShowRuntimeSetup(state, row);
+            runtimeInstallation.Release();
+        }
+    }
+
+    private IProgress<string> RuntimePreparationProgress(CancellationToken token) => new Progress<string>(stage =>
+    {
+        if (!closing && !token.IsCancellationRequested)
+            StatusText.Text = stage;
+    });
+
+    private async Task<OcrProcessor> EnsureSuryaProcessorAsync(CancellationToken token, IProgress<string>? preparation = null)
+    {
+        preparation ??= RuntimePreparationProgress(token);
+        preparation.Report(Ui.Text("检查运行环境"));
+        var installer = await EnsureRuntimeInstaller(token);
+        await suryaPreparation.WaitAsync(token);
+        try
+        {
+            if (suryaRuntime.Ready && suryaWorker.IsProcessRunning)
+                return surya;
+            suryaRuntime.Ready = false;
+            if (suryaWorker.ConfiguredRuntime is null)
+                suryaWorker.UseInstalledRuntime(await installer.EnsureAsync(OcrEngine.Surya, preparation, token));
+            suryaWorker.UseDevice(settings.UseGpuAcceleration && OperatingSystem.IsMacOS() ? OcrDevice.Mps : OcrDevice.Cpu);
+            preparation.Report(Ui.Text("正在加载 Surya 模型，首次需要下载…"));
+            await suryaWorker.PrepareAsync(token, preparation);
+            suryaRuntime.Device = suryaWorker.Device;
+            suryaRuntime.Ready = true;
+            return surya;
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            ocrDiagnostics.Write("Surya", error.ToString());
+            throw new InvalidOperationException(Ui.Format($"OCR 准备失败，请查看 OCR 日志。{error.Message}"), error);
+        }
+        finally
+        {
+            suryaPreparation.Release();
         }
     }
 
     private async Task<OcrProcessor> GetPaddleProcessorAsync(bool korean, CancellationToken token, IProgress<string>? preparation = null)
     {
-        preparation ??= new Progress<string>(stage =>
-        {
-            if (!closing && !token.IsCancellationRequested && runningOcr is not null)
-                StatusText.Text = stage;
-        });
+        preparation ??= RuntimePreparationProgress(token);
+        preparation.Report(Ui.Text("检查运行环境"));
+        await EnsureRuntimeInstaller(token);
         await EnsurePaddleProfileAsync(korean, preparation, token);
         return ocr;
     }
@@ -272,6 +261,7 @@ public sealed partial class MainWindow
         {
             if (preparedPaddleProfile == korean && worker.IsProcessRunning)
                 return;
+            paddleRuntime.Ready = false;
 
             if (preparedPaddleProfile is null)
             {
@@ -290,6 +280,13 @@ public sealed partial class MainWindow
             progress.Report(korean ? Ui.Text("正在准备 PP-OCRv5 韩文模型…") : Ui.Text("正在准备 PP-OCRv5 模型…"));
             await worker.PrepareAsync(token, progress, korean: korean);
             preparedPaddleProfile = korean;
+            paddleRuntime.Device = worker.Device;
+            paddleRuntime.Ready = true;
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            ocrDiagnostics.Write("PaddleOCR", error.ToString());
+            throw new InvalidOperationException(Ui.Format($"OCR 准备失败，请查看 OCR 日志。{error.Message}"), error);
         }
         finally
         {
@@ -297,43 +294,9 @@ public sealed partial class MainWindow
         }
     }
 
-    private void ShowRuntimeSetup(RuntimeSetup state, StackPanel row)
-    {
-        string detail = state.Stage ?? (state.Ready ? Ui.Format($"已就绪 · {DeviceLabel(state.Device)}") : Ui.Text("准备失败"));
-        var name = new TextBlock
-        {
-            Text = state.Name, Classes = { "engineName" }, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center
-        };
-        var status = new TextBlock
-        {
-            Text = detail, Classes = { "engineStatus" }, FontSize = 12, TextWrapping = TextWrapping.Wrap,
-            TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center
-        };
-        var heading = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 8 };
-        Grid.SetColumn(status, 1);
-        heading.Children.Add(name);
-        heading.Children.Add(status);
-        row.Children.Clear();
-        row.Children.Add(heading);
-        if (state.Stage is not null)
-            row.Children.Add(new ProgressBar { Classes = { "startupProgress" }, IsIndeterminate = true });
-        if (state.Error is { } error)
-        {
-            var errorText = new TextBlock
-            {
-                Text = error, Classes = { "engineError" }, FontSize = 12, TextWrapping = TextWrapping.Wrap,
-                MaxLines = 3, TextTrimming = TextTrimming.CharacterEllipsis
-            };
-            ToolTip.SetTip(errorText, error);
-            row.Children.Add(errorText);
-        }
-    }
-
     private async Task StopOcrSetup()
     {
         await runtimeLifetime.CancelAsync();
-        if (startupTask is { } task)
-            await task;
         runtimeLifetime.Dispose();
     }
 
@@ -349,7 +312,5 @@ public sealed partial class MainWindow
         public string Name { get; } = name;
         public bool Ready { get; set; }
         public OcrDevice Device { get; set; }
-        public string? Stage { get; set; }
-        public string? Error { get; set; }
     }
 }

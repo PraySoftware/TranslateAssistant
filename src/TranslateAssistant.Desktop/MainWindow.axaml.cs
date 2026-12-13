@@ -613,6 +613,7 @@ public sealed partial class MainWindow : Window
         OcrProgress.IsIndeterminate = pages.Length == 1;
         try
         {
+            await EnsureRuntimeInstaller(job.Token);
             if (compareIndependently)
             {
                 await RecognizeWithBothEngines();
@@ -649,7 +650,8 @@ public sealed partial class MainWindow : Window
                     try
                     {
                         StatusText.Text = Ui.Format($"Surya 正在比对第 {page + 1} 页（{index + 1}/{pages.Length}，{dpi} DPI）…");
-                        alternateLines = await surya.RecognizeAsync(owner.Document, page, PageRect.FullPage, dpi, job.Token);
+                        OcrProcessor alternate = await EnsureSuryaProcessorAsync(job.Token);
+                        alternateLines = await alternate.RecognizeAsync(owner.Document, page, PageRect.FullPage, dpi, job.Token);
                         if (!ReferenceEquals(session, owner) || !owner.TryApplySurya(page, alternateLines, null, job.Token, undoOperation: undoOperation))
                             break;
                         PublishOutlineChange(page);
@@ -808,14 +810,13 @@ public sealed partial class MainWindow : Window
                 OcrProcessor processor;
                 try
                 {
-                    if (alternate && !suryaWorker.IsProcessRunning)
+                    if (alternate)
                     {
                         activity.Preparing = true;
                         activity.Begin(Ui.Text("正在加载 Surya 模型"));
                         UpdateProgress();
-                        await suryaWorker.PrepareAsync(job.Token, suryaPreparationStatus);
                     }
-                    processor = alternate ? surya : await paddleProcessor!;
+                    processor = alternate ? await EnsureSuryaProcessorAsync(job.Token, suryaPreparationStatus) : await paddleProcessor!;
                 }
                 finally
                 {
@@ -1057,6 +1058,7 @@ public sealed partial class MainWindow : Window
         NextButton.IsEnabled = hasDocument && page + 1 < pages;
         PageNumber.IsEnabled = ZoomInButton.IsEnabled = ZoomOutButton.IsEnabled = FitButton.IsEnabled = hasDocument;
         FitButton.Classes.Set("active", session?.State.FitToWindow == true);
+        ExtractTextLayerButton.IsEnabled = editable && !hasJob;
         OcrButton.IsEnabled = SelectMode.IsEnabled = editable && !hasJob;
         if (session is { } document)
             ToolTip.SetTip(OcrButton, $"{document.State.Dpi} DPI，{(settings.KoreanOcr ? Ui.Text("使用 PaddleOCR 和 Surya 识别并比对韩文") :

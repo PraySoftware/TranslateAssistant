@@ -92,11 +92,11 @@ public sealed partial class MainWindow
         window.Activate();
     }
 
-    private ICjkNlpSegmenter? CreateCjkNlpSegmenter()
+    private ICjkNlpSegmenter CreateCjkNlpSegmenter()
     {
-        if (runtimeInstaller is null)
-            return null;
         string script = Path.Combine(InstalledFiles.ResourceDirectory("ocr"), "cjk_nlp_worker.py");
-        return new CjkNlpSegmenter(runtimeInstaller, script, ocrDiagnostics);
+        return new CjkNlpSegmenter(token =>
+            Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => EnsureRuntimeInstaller(token)),
+            script, ocrDiagnostics);
     }
 }

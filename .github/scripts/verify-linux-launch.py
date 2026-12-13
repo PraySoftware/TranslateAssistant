@@ -45,14 +45,13 @@ def verify_archive(archive):
         subprocess.run(["unzip", "-q", archive, "-d", package], check=True)
         pdf = root / "sample document.pdf"
         write_pdf(pdf)
-        # Model downloads are independent of packaging. Stub the worker protocol to reach the reader.
+        # Opening a PDF must never start either OCR runtime.
         worker = root / "smoke-python"
+        worker_started = root / "ocr-started"
         worker.write_text(
             "#!/usr/bin/env python3\n"
-            "import json, sys\n"
-            "for line in sys.stdin:\n"
-            "    if json.loads(line).get('command') == 'prepare':\n"
-            "        print('{\"ready\": true}', flush=True)\n",
+            f"from pathlib import Path\nPath({str(worker_started)!r}).touch()\n"
+            "raise SystemExit('OCR must not run during startup')\n",
             encoding="utf-8",
         )
         worker.chmod(0o700)
@@ -75,6 +74,8 @@ def verify_archive(archive):
                     if any(event["action"] == "渲染页面" and event["result"] == "失败" for event in events):
                         break
                     if any(event["action"] == "打开文件" and event["result"] == "完成" for event in events):
+                        if worker_started.exists():
+                            raise SystemExit("Opening a PDF unexpectedly started an OCR worker.")
                         print("The extracted Linux archive started and rendered a PDF under Xvfb.")
                         return
                     sleep(0.25)

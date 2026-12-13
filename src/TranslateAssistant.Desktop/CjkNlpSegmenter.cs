@@ -10,7 +10,7 @@ namespace TranslateAssistant.Desktop;
 public sealed class CjkNlpSegmenter : ICjkNlpSegmenter, IDisposable
 {
     private const string ExpectedVersion = "jieba-0.42.1/sudachi-0.6.10/kiwi-0.25.1";
-    private readonly OcrRuntimeInstaller installer;
+    private readonly Func<CancellationToken, Task<OcrRuntimeInstaller>> getInstaller;
     private readonly string scriptPath;
     private readonly OcrDiagnosticLog? diagnostics;
     private readonly SemaphoreSlim gate = new(1, 1);
@@ -21,9 +21,9 @@ public sealed class CjkNlpSegmenter : ICjkNlpSegmenter, IDisposable
     private int requestId;
     private bool disposed;
 
-    public CjkNlpSegmenter(OcrRuntimeInstaller installer, string scriptPath, OcrDiagnosticLog? diagnostics = null)
+    public CjkNlpSegmenter(Func<CancellationToken, Task<OcrRuntimeInstaller>> getInstaller, string scriptPath, OcrDiagnosticLog? diagnostics = null)
     {
-        this.installer = installer;
+        this.getInstaller = getInstaller;
         this.scriptPath = Path.GetFullPath(scriptPath);
         this.diagnostics = diagnostics;
     }
@@ -159,6 +159,7 @@ public sealed class CjkNlpSegmenter : ICjkNlpSegmenter, IDisposable
         }
         try
         {
+            var installer = await getInstaller(token).ConfigureAwait(false);
             string python = await installer.EnsureCjkNlpAsync(progress, token).ConfigureAwait(false);
             var start = new ProcessStartInfo(python)
             {

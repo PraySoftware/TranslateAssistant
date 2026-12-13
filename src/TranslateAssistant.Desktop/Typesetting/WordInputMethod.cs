@@ -15,9 +15,20 @@ internal sealed class WordInputMethod : TextInputMethodClient
     {
         this.view = view;
         view.TextInputMethodClientRequested += (_, e) => e.Client = this;
-        view.EditorStateChanged += (_, _) => RaiseCursorRectangleChanged();
+        view.EditorStateChanged += (_, _) =>
+        {
+            // Headers, footers and shapes each get a separate editing service.
+            PreserveSpaces(view);
+            RaiseCursorRectangleChanged();
+        };
         view.ZoomChanged += (_, _) => RaiseCursorRectangleChanged();
         view.ScrollInvalidated += (_, _) => RaiseCursorRectangleChanged();
+    }
+
+    internal static void PreserveSpaces(DocumentView view)
+    {
+        if (view.TryGetService<IAutoCorrectService>(out var correction))
+            correction.Options.FixDoubleSpace = false;
     }
 
     public override Visual TextViewVisual => view;

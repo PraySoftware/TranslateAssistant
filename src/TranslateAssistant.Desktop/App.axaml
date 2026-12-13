@@ -3,6 +3,9 @@
              x:Class="TranslateAssistant.Desktop.App">
   <Application.Resources>
     <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://TranslateAssistant.Desktop/Typesetting/RibbonIcons.axaml" />
+      </ResourceDictionary.MergedDictionaries>
       <ResourceDictionary.ThemeDictionaries>
         <!-- Google Material Design 3 (Material You) — Light -->
         <ResourceDictionary x:Key="Light">

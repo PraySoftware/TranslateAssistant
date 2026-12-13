@@ -42,6 +42,7 @@ internal static class WordLanguage
 
     static WordLanguage()
     {
+        WordRibbonStyle.Install();
         // Only translate command labels, never the editable document or user-defined values.
         Control.LoadedEvent.AddClassHandler<TextBlock>((text, _) =>
         {

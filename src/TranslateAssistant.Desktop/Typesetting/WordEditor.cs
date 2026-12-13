@@ -28,6 +28,7 @@ internal sealed partial class WordEditor
         Control = new WordEditorControl { OwnerWindow = owner };
         view = Control.FindControl<DocumentView>("EditorView")!;
         _ = new WordInputMethod(view);
+        _ = new WordCaret(view, owner);
         blank = DocumentClone.Clone(view.Document);
         ConfigureBlankFont(blank);
         var toolbar = Control.FindControl<RibbonControl>("Ribbon")!;
@@ -110,6 +111,7 @@ internal sealed partial class WordEditor
         // actually controls the visible rulers and navigation pane, not just its flags.
         view.TryGetService<IEditorViewOptionsService>(out var options);
         Control.SetInitialDocument(document ?? WordTemplateBuilder.Create(blank, preferences?.Word.Template), path);
+        WordInputMethod.PreserveSpaces(view);
         if (options is WordEditorViewOptionsService) view.RegisterService(options);
         if (preferences != null) ApplyPreferences(preferences);
         MarkSaved(path);

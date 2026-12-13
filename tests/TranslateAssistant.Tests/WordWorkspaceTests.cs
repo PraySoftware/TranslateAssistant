@@ -42,6 +42,112 @@ public sealed class WordWorkspaceTests(WordUiFixture ui) : IClassFixture<WordUiF
 
 
     [Fact]
+    public async Task RepeatedSpacesSurviveTypingAndDocxRoundTrip()
+    {
+        const string text = "    A    B  ";
+        var snapshot = await ui.Session.Dispatch(() =>
+        {
+            var window = new Window { Width = 930, Height = 420 };
+            try
+            {
+                var editor = new WordEditor(window, _ => Task.CompletedTask);
+                window.Content = editor.Control;
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                for (int i = 0; i < 2; i++)
+                {
+                    if (i > 0) editor.Replace(null, null);
+                    editor.Focus();
+                    foreach (var c in text) window.KeyTextInput(c.ToString());
+                    Assert.Equal(text, editor.Snapshot().GetParagraph(0).Text);
+                }
+                return editor.Snapshot();
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None);
+        using var files = new TestFiles();
+        var file = files.PathFor("spaces.docx");
+        await WordFiles.SaveAsync(snapshot, file);
+        Assert.Equal(text, (await WordFiles.LoadAsync(file)).GetParagraph(0).Text);
+    }
+
+    [Fact]
+    public async Task FocusedCaretBlinksAndTypingResetsIt()
+    {
+        await ui.Session.Dispatch(async () =>
+        {
+            var window = new Window { Width = 930, Height = 420 };
+            try
+            {
+                var editor = new WordEditor(window, _ => Task.CompletedTask);
+                var view = editor.Control.FindControl<DocumentView>("EditorView")!;
+                var other = new Button();
+                window.Content = new Grid { Children = { other, editor.Control } };
+                window.Show();
+                window.Activate();
+                editor.Focus();
+                bool Visible() => WordCaret.Options(view).CaretColor.A != 0;
+                async Task WaitForCaret(bool expected)
+                {
+                    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+                    while (Visible() != expected) await Task.Delay(30, timeout.Token);
+                }
+                byte[] Frame()
+                {
+                    using var bitmap = window.CaptureRenderedFrame()!;
+                    using var stream = new MemoryStream();
+                    bitmap.Save(stream);
+                    return stream.ToArray();
+                }
+                // A color change alone does not redraw a cached ProEdit page.
+                await WaitForCaret(true);
+                await WaitForCaret(false);
+                var hidden = Frame();
+                await WaitForCaret(true);
+                Assert.False(hidden.AsSpan().SequenceEqual(Frame()));
+                await WaitForCaret(false);
+                window.KeyTextInput("A");
+                Assert.True(Visible());
+                other.Focus();
+                Assert.False(Visible());
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task InsertAndLayoutDisplayBundledIconsAndParagraphLabels()
+    {
+        await ui.Session.Dispatch(() =>
+        {
+            var window = new Window { Width = 1468, Height = 420 };
+            try
+            {
+                var editor = new WordEditor(window, _ => Task.CompletedTask);
+                window.Content = editor.Control;
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                var ribbon = editor.Control.FindControl<RibbonControl>("Ribbon")!;
+                TextBlock[] SelectTab(string id)
+                {
+                    ribbon.Model!.SelectedTab = ribbon.Model.Tabs.Single(tab => tab.Id == id);
+                    window.UpdateLayout();
+                    Dispatcher.UIThread.RunJobs();
+                    return ribbon.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).ToArray();
+                }
+                var insert = SelectTab("insert");
+                Assert.True(Application.Current!.TryFindResource("RibbonIcon.Pictures", out var picture));
+                Assert.Contains(insert, t => t.DataContext is ProEdit.Ribbon.IRibbonControl { Id: "insert-pictures" }
+                    && t.Text == (string?)picture && t.FontFamily.Name == "Material Design Icons");
+                var layout = SelectTab("layout");
+                foreach (string key in new[] { "Indent Left", "Indent Right", "Spacing Before", "Spacing After" })
+                    Assert.Contains(layout, t => t.Text == WordLanguage.Text(key) + " (pt)");
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None);
+    }
+
+    [Fact]
     public async Task OpeningSettingsPreservesDisabledAndNamedTemplates()
     {
         await ui.Session.Dispatch(() =>

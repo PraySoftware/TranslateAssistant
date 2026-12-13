@@ -20,8 +20,8 @@ internal sealed class WordChrome(Func<ShortcutAction, ReaderChord>? chord)
 {
     public void Apply(WordEditorControl control, RibbonControl ribbon, DocumentView view)
     {
-        control.Resources["RibbonIcon.Dropdown"] = "⌄";
-        control.Resources["RibbonIcon.Launcher"] = "↘";
+        foreach (string key in new[] { "RibbonIcon.Dropdown", "RibbonIcon.Launcher" })
+            if (Application.Current!.TryFindResource(key, out var symbol)) control.Resources[key] = symbol;
         foreach (var id in new[] { "ZoomIn", "ZoomOut" })
         {
             var button = control.FindControl<Button>(id + "Button")!;
@@ -117,7 +117,16 @@ internal sealed class WordChrome(Func<ShortcutAction, ReaderChord>? chord)
         var row = new WrapPanel { ItemSpacing = 3, LineSpacing = 4 };
         foreach (var command in tab.Groups[0].Controls.OfType<RibbonButton>())
         {
-            var button = new Button { Classes = { "quiet" }, Content = WordLanguage.Text(command.Label), Padding = new Thickness(10, 7) };
+            var key = command.Id switch
+            {
+                "pdf" or "epub" => "WordCommand." + command.Id,
+                "save-as" => "RibbonIcon.SaveAs",
+                _ => "RibbonIcon." + char.ToUpperInvariant(command.Id[0]) + command.Id[1..]
+            };
+            var content = Row();
+            content.Children.Add(WordRibbonStyle.Glyph(key, 18));
+            content.Children.Add(new TextBlock { Text = WordLanguage.Text(command.Label) });
+            var button = new Button { Classes = { "quiet" }, Content = content, Padding = new Thickness(8, 7) };
             Label(button, command.Label, WordEditor.ToolbarAction(command.Id));
             button.Click += async (_, _) =>
             {

@@ -20,6 +20,7 @@
     <AvaloniaResource Include="Assets/AppIcon.png;Assets/Splash.png" />
     <AvaloniaResource Include="Assets/Manual/*" />
     <AvaloniaResource Include="Assets/Localization/*.json" />
+    <Content Include="Assets/Fonts/RibbonIcons-LICENSE.txt" Link="licenses/RibbonIcons-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Assets/Fonts/OFL.txt" Link="licenses/Noto-Sans-OFL.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Assets/Fonts/OFL-KR.txt" Link="licenses/Noto-Sans-KR-OFL.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../docs/dictionary-data.md" Link="notices/dictionary-data.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

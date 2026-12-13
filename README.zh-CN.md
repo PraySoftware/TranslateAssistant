@@ -4,7 +4,7 @@
 
 # TranslateAssistant
 
-**面向 PDF 阅读、双引擎本地 OCR 校订、ProEdit 文档排版、术语管理与多服务商 AI 翻译的跨平台桌面工作台。**
+**面向 PDF 阅读、双引擎本地 OCR 校订、文档排版、术语管理与多服务商 AI 翻译的跨平台桌面工作台。**
 
 [English](README.md) | **简体中文** | [日本語](README.ja.md) | [한국어](README.ko.md)
 
@@ -21,18 +21,18 @@
 
 ## 简介
 
-TranslateAssistant 是基于 .NET 10、Avalonia 12、PDFium 与 ProEdit 构建的跨平台 PDF 翻译与文档排版工作台。软件在本机运行 PaddleOCR 与 Surya OCR 进行交叉比对并标红差异，将 PDF 页面与可编辑句子大纲双向联动，内置与 PDF 分栏联动的 ProEdit 排版编辑器（支持导出可重排 EPUB 3 与分页 PDF），并集成离线中日韩英词典、支持多服务商优先级回退的 AI 辅助与 Pi Agent、六视图语言分析、全局术语工作台与 Git 协作工作区，将全部工作成果与原 PDF 一起打包为便携 `.taproj` 工程文件。
+TranslateAssistant 是一款跨平台 PDF 翻译与文档排版桌面工具，支持扫描版与文字版 PDF 的阅读、校订、翻译与成书排版。软件在本机并行运行双引擎 OCR 进行交叉比对并标红差异，将 PDF 页面与可编辑句子大纲双向联动，内置与原 PDF 分栏对照的文档排版工作区（支持导出可重排 EPUB 3 与分页 PDF），同时集成离线中日韩英查词、支持多服务商优先级回退的 AI 辅助与 Pi Agent、六视图语言分析、全局术语工作台与内置 Git 协作，并将全部工作成果与原 PDF 一起打包为便携 `.taproj` 工程文件。
 
 ## 核心特性
 
-### 翻译与 ProEdit 排版双工作区
-- **双工作区无缝切换**：启动默认进入「翻译」，点击左上角「排版」切换至内置 ProEdit 编辑器并保留各自内容；按 `F8` 在全窗编辑与 PDF 分栏对照间切换。
-- **PDF 原文、译文与插图直插**：排版工作区左侧显示原 PDF、右侧编辑文档。使用文字工具（`F2`）悬停高亮 PDF 句子，左键插入已确认原文，右键插入已确认译文（按 `F6` 展开或收起 PDF 右缘大纲预览）；图片工具（`F3`）默认拖框截图，按住 `Alt`（macOS 为 `Option`）可点击直接提取独立图片。
+### 翻译与文档排版双工作区
+- **双工作区无缝切换**：启动默认进入「翻译」，点击左上角「排版」即可切换至内置文档排版工作区并保留各自状态；按 `F8` 在全窗编辑与 PDF 分栏对照间切换。
+- **PDF 原文、译文与插图直插**：分栏排版模式下左侧显示原 PDF、右侧编辑文档。使用文字工具（`F2`）悬停高亮 PDF 句子，左键插入已确认原文，右键插入已确认译文（按 `F6` 展开或收起 PDF 右缘大纲预览）；图片工具（`F3`）默认拖框截图，按住 `Alt`（macOS 为 `Option`）可点击直接提取独立图片。
 - **DOCX、工程文档与排版预设**：直接打开与保存 DOCX（读写 DOC/ODT 需本机安装 LibreOffice Writer）。在「排版 -> 工程文档」可将多份文档嵌入同一 `.taproj` 工程（本机单文档最大 256 MiB、全部合计最大 512 MiB），支持不切换当前文档直接「导出所选文档」、保存字体/段落/纸张/分栏等「排版预设」、自动保存与备份以及编辑器右键快捷编辑与 AI 辅助命令。
-- **EPUB 3、分页 PDF 与打印预览**：支持导出可重排 EPUB 3（按标题样式自动生成目录，浮动图片跟随正文锚点）、分页 PDF，以及打印预览（`Ctrl+P` / `Command+P`；Windows 使用关联 PDF 程序打印，macOS 与 Linux 使用 CUPS 的 `lpstat` 与 `lp`）。
+- **EPUB 3、分页 PDF 与打印预览**：支持导出可重排 EPUB 3（按标题样式自动生成目录，浮动图片跟随正文锚点）、分页 PDF，以及打印预览（`Ctrl+P` / `Command+P`；Windows 使用关联 PDF 程序打印，macOS 与 Linux 使用系统打印）。
 
 ### 双引擎本地 OCR 与差异比对
-- **PaddleOCR + Surya OCR**：中、日、英使用本机 PaddleOCR 的 PP-OCRv5 服务器档模型，韩文复用服务器档检测器并搭配约 14 MB 韩文专用识别模型；可启用 Surya OCR 交叉比对。
+- **双引擎交叉比对**：在本机运行两套 OCR 引擎识别中、日、英、韩文档，页面数据保留在本地，可开启自动交叉比对。
 - **可视化差异定位**：比对完成后在 PDF 页面标红差异字词，展开大纲条目查看逐字差异（点号标出不一致的空格），确认原文后红框自动消失。
 - **整页与多框补识**：「识别整份 PDF」优先处理当前页并后台推进其余页（300 / 600 DPI）；漏识或跨行句可使用**框选 OCR**（`R`，最高 600 DPI）同页连续多框识别，并支持一键撤销框选 OCR。
 
@@ -42,25 +42,25 @@ TranslateAssistant 是基于 .NET 10、Avalonia 12、PDFium 与 ProEdit 构建�
 - **复查与缩略图导航**：支持标签、待复查、软删除与恢复、页面叠加 OCR 边界框（`B`）与悬停译文（`H`）；左侧缩略图导航（`G`）按待修正、待确认、未翻译、笔记与画笔状态统计并筛选。
 
 ### 多服务商 AI 辅助与 Pi Agent
-- **多端点优先级与自动回退**：在「工具 -> 设置… -> AI 服务」管理并排序 **DeepSeek**、**百炼**（DashScope 中国内地兼容接口）以及自定义 **OpenAI Chat Completions** 和 **Anthropic Messages** 服务。填写地址与密钥后自动加载可编辑模型下拉列表并支持「测试连接」；请求失败时按顺序回退至下一服务，图像任务自动跳过未勾选「允许发送图片」的服务。远程地址强制 HTTPS，本机回环地址允许 HTTP。
-- **安全凭据与余额查询**：密钥与排序保存在系统级用户凭据中（macOS 钥匙串、Windows DPAPI、Linux 仅当前用户可读写文件；DeepSeek 留空可回退使用 `DEEPSEEK_API_KEY`）。在「编辑服务 -> 查询余额」可直接查询 DeepSeek 余额，或通过独立阿里云 RAM AccessKey 查询百炼账户可用额度（[QueryAccountBalance](https://help.aliyun.com/zh/user-center/developer-reference/api-bssopenapi-2017-12-14-queryaccountbalance)）。
+- **多端点优先级与自动回退**：在「工具 -> 设置… -> AI 服务」管理并排序 **DeepSeek**、**阿里云百炼**以及自定义 **OpenAI 兼容**或 **Anthropic** 服务。填写地址与密钥后自动加载可编辑模型下拉列表并支持「测试连接」；请求失败时按顺序回退至下一服务，图像任务自动跳过未勾选「允许发送图片」的服务。远程地址强制 HTTPS，本机回环地址允许 HTTP。
+- **安全凭据与余额查询**：密钥与排序保存在系统级用户凭据中（DeepSeek 留空可回退使用环境变量 `DEEPSEEK_API_KEY`）。在「编辑服务 -> 查询余额」可直接查询 DeepSeek 余额，或通过独立阿里云 RAM AccessKey 查询百炼账户可用额度（[QueryAccountBalance](https://help.aliyun.com/zh/user-center/developer-reference/api-bssopenapi-2017-12-14-queryaccountbalance)）。
 - **辅助判断、辅助翻译与参考上下文**：**辅助判断**（`F2`）发送选区图像与双引擎 OCR 结果辅助校订；**辅助翻译**（`F3`）首轮提供至少两种译法及解释（DeepSeek 支持分别设置思考强度：关闭、低、高、最高，默认高）。支持跨页勾选参考上下文（`C`）并随工程保留完整对话历史。
-- **Pi Agent 批量处理**：发布包自带 Node.js 运行环境，支持具备流式输出与工具调用能力的模型（按优先级运行或手动指定）、三种权限模式（**仅对话**、**只读工程**、**审核后修改**）与多模态附件（图片、PDF 首页、UTF-8 文本），批量暂存修改经人工复核后再应用。
+- **Pi Agent 批量处理**：开箱即用，无需额外安装运行环境。支持具备流式输出与工具调用能力的模型（按优先级运行或手动指定）、三种权限模式（**仅对话**、**只读工程**、**审核后修改**）与多模态附件（图片、PDF 首页、UTF-8 文本），批量暂存修改经人工复核后再应用。
 
 ### 离线词典、语言分析与术语工作台
-- **框选查词（`D`）**：浮动面板优先读取 PDF 文本层或已有 OCR（必要时临时识别选区），首次查询时自动下载词库并建立本地 SQLite 索引，完成后离线查询（支持中译英、英译中、日译英、韩译中）。
-- **六视图语言分析（`F6`）**：独立窗口展示词法（首行固定中文释义）、句法、依存、语义、修辞与原译文对齐；支持锁定词义、生成备选树及按需启用本地 CJK 分词（`jieba`、`SudachiPy`、`kiwipiepy`）。
-- **全局术语工作台**：支持按全书、当前页或指定页码范围（如 `1-5, 8`）扫描术语（`F5`），自定义概念分类、填写多语言译名（`Ctrl+S` 保存）及 JSON 导入导出，已确认/锁定译名自动联动辅助翻译、Pi Agent、语言分析与韩文 Kiwi 分词。
+- **框选查词（`D`）**：浮动面板优先读取 PDF 文本层或已有 OCR（必要时临时识别选区），首次查询时自动下载词库，之后完全离线查询（支持中译英、英译中、日译英、韩译中）。
+- **六视图语言分析（`F6`）**：独立窗口展示词法（首行固定中文释义）、句法、依存、语义、修辞与原译文对齐；支持锁定词义、生成备选树及按需启用本地 CJK 分词。
+- **全局术语工作台**：支持按全书、当前页或指定页码范围（如 `1-5, 8`）扫描术语（`F5`），自定义概念分类、填写多语言译名（`Ctrl+S` 保存）及 JSON 导入导出，已确认/锁定译名自动联动辅助翻译、Pi Agent、语言分析与韩文分词。
 
 ### 便携工程、批注与 Git 协作
-- **便携 `.taproj` 工程**：以 ZIP 压缩保存只读原 PDF 字节、双引擎 OCR、校订与译文、内置排版文档、文本与画笔批注、术语表、AI 对话与浏览状态，跨设备直接打开。
+- **便携 `.taproj` 工程**：将只读导入的原 PDF 字节、双引擎 OCR、校订与译文、内置排版文档、文本与画笔批注、术语表、AI 对话与浏览状态打包为单个便携文件，跨设备直接打开。
 - **工程级撤销与译文导出**：按 `Ctrl+Z`（macOS 为 `Command+Z`）按操作顺序撤回工程修改；按阅读顺序将已确认译文导出为 UTF-8 纯文本。
 - **内置 Git 工作区（`Y`）**：维护工程旁的 `<文件名>.taproj.git` 仓库，支持差异查看、多行提交说明、分支创建/切换/合并与非破坏性恢复。工程数据按页与条目拆分为 JSON，内置文档以独立 DOCX 与校验信息保存以便分别合并（Git 同步单文件最大 32 MiB、工作树最大 384 MiB）；支持附加 HTTPS PDF 直链并在「从 Git 导入工程」时校验 SHA-256 指纹与页数。
 
-### Material 主题配色、多语言与诊断更新
-- **自定义 Material 主题与设置搜索**：「工具 -> 设置…」左侧支持搜索功能与快捷键；「主题颜色」提供默认、青玉、鸢尾、陶土预设，可分别编辑浅色与深色 RGB/十六进制色值并保存为自定义预设（与 ProEdit 界面及标尺实时同步）。
+### 主题配色、多语言与诊断更新
+- **自定义主题配色与设置搜索**：「工具 -> 设置…」左侧支持搜索功能与快捷键；「主题颜色」提供默认、青玉、鸢尾、陶土预设，可分别编辑浅色与深色 RGB/十六进制色值并保存为自定义预设，同步应用于翻译与排版工作区。
 - **四语界面与离线手册**：支持简体中文、日本語、한국어、English 与跟随系统，内置可搜索的离线**功能手册**（`F4`）和全部可自定义的快捷键（`F1`）。
-- **日志与更新**：内置**应用日志**（追踪编号串联操作与耗时，不记录正文/提示词/密钥/远程地址，支持导出 JSONL）与 **OCR 日志**（支持导出 TXT）；免匿名 API 配额限制的稳定版检查与并行分段 SHA-256 校验下载（Windows 自动安装更新，macOS 与 Linux 直接下载新包）。
+- **日志与更新**：内置**应用日志**（追踪编号串联操作与耗时，不记录正文/提示词/密钥/远程地址，支持导出 JSONL）与 **OCR 日志**（支持导出 TXT）；稳定版更新检查配合并行分段 SHA-256 校验下载（Windows 自动安装更新，macOS 与 Linux 直接下载新包）。
 
 ---
 
@@ -72,10 +72,10 @@ TranslateAssistant 是基于 .NET 10、Avalonia 12、PDFium 与 ProEdit 构建�
 | --- | --- | --- | --- | --- |
 | **Windows x64** | `TranslateAssistant.Desktop.exe` | CPU / DirectML（ONNX Runtime） | CPU | 首次准备前可自选 OCR 数据目录；启用 DirectML 无需单独安装 CUDA。 |
 | **macOS Apple Silicon**（`arm64`） | `TranslateAssistant.app` | CPU | CPU / Metal | 在 Apple Silicon 上打包签名并验证；若发布说明标为「临时签名」，核对 `SHA256SUMS.txt` 后按 [Apple 官方说明](https://support.apple.com/zh-cn/102445) 处理提示。 |
-| **Linux x64** | `./TranslateAssistant.Desktop` | CPU | CPU | 在 Ubuntu 24.04 x86_64（glibc、X11 / XWayland）上验证；内置 .NET 运行时、PDFium 与 Pi Agent 所需的 Node.js。 |
+| **Linux x64** | `./TranslateAssistant.Desktop` | CPU | CPU | 在 Ubuntu 24.04 x86_64（glibc、X11 / XWayland）上验证；内置桌面运行时、PDFium 与 Pi Agent 所需的 Node.js。 |
 
 ### 首次启动与 OCR 环境准备
-- 首次启动时，启动页通过 `uv` 自动准备独立的 Python 3.12 虚拟环境，安装依赖并下载 PaddleOCR 与 Surya 模型，两引擎就绪后进入主界面，准备失败可直接重试。
+- 首次启动时，启动页通过 `uv` 自动准备独立的 Python 3.12 环境，安装依赖并下载 PaddleOCR（PP-OCRv5 服务器档模型及约 14 MB 韩文专用识别模型）与 Surya OCR 模型，两引擎就绪后进入主界面，准备失败可直接重试。
 - Surya 的两份模型权重合计约 **1.71 GB**，支持并行分段下载，中断或退出后重启可沿用已缓存分段；后续启动使用本机缓存。
 - 可在**设置**（或 Windows 启动页）开启 GPU 加速，不可用时自动回退 CPU；每个引擎当前实际设备可在「设置 -> OCR 运行环境」查看。
 - Surya 模型权重适用上游许可条款，详见 [Surya 0.14.7 说明](https://github.com/datalab-to/surya/tree/v0.14.7)。
@@ -126,11 +126,13 @@ TranslateAssistant 是基于 .NET 10、Avalonia 12、PDFium 与 ProEdit 构建�
 | **离线词典** | 中译英、英译中、日译英、韩译中 | CC-CEDICT、ECDICT、JMdict（EDRDG）、KRDICT | [docs/dictionary-data.md](docs/dictionary-data.md) |
 | **本地 CJK 分词** | 中文、日文、韩文 | `jieba`、`SudachiPy` + `SudachiDict core`、`kiwipiepy` | [docs/CJK-NLP.md](docs/CJK-NLP.md) |
 
-词库与本地 CJK 分词依赖均不随安装包分发，首次需要时按需下载并缓存至本机，完成后即可离线使用。
+词库（本机建立 SQLite 索引）与本地 CJK 分词依赖均不随安装包分发，首次需要时按需下载并缓存至本机，完成后即可离线使用。
 
 ---
 
 ## 从源码构建
+
+项目基于 .NET 10、Avalonia 12、PDFium 与 ProEdit（`ProEdit.Word.Avalonia` / `ProEdit.OpenXml`）构建，配合独立 Python OCR/分词子进程与 Node.js Pi Agent 进程。
 
 ### 环境要求
 - [.NET 10 SDK](https://dotnet.microsoft.com/download)

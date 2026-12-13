@@ -4,7 +4,7 @@
 
 # TranslateAssistant
 
-**Cross-platform desktop workbench for PDF reading, dual-engine local OCR proofreading, ProEdit document typesetting, terminology management, and multi-provider AI translation.**
+**Cross-platform desktop workbench for PDF reading, dual-engine local OCR proofreading, document typesetting, terminology management, and multi-provider AI translation.**
 
 **English** | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국어](README.ko.md)
 
@@ -21,18 +21,18 @@
 
 ## Overview
 
-TranslateAssistant is a desktop application built with .NET 10, Avalonia 12, PDFium, and ProEdit for reading, proofreading, translating, and typesetting scanned or text-based PDFs. It runs PaddleOCR and Surya OCR locally to highlight recognition discrepancies, links PDF regions bidirectionally with an editable sentence outline, embeds a split-pane ProEdit Word typesetting workspace capable of exporting reflowable EPUB 3 and print-ready PDF, integrates offline CJK/English dictionaries, prioritized multi-provider AI services, a batch-capable Pi Agent, six-view linguistic analysis, a project-wide glossary, and Git collaboration, and stores everything alongside the original PDF inside a portable `.taproj` archive.
+TranslateAssistant is a cross-platform desktop application for reading, proofreading, translating, and typesetting scanned or text-based PDFs. It runs two local OCR engines side by side to highlight recognition discrepancies, links PDF regions bidirectionally with an editable sentence outline, and includes a split-pane document typesetting workspace capable of exporting reflowable EPUB 3 and print-ready PDF. Together with offline CJK/English dictionaries, multi-provider AI assistance, a batch-capable Pi Agent, six-view linguistic analysis, a project-wide glossary, and built-in Git collaboration, everything is packaged alongside the original PDF inside a single portable `.taproj` project file.
 
 ## Key Features
 
-### Translation & ProEdit Typesetting Workspaces
-- **Dual Workspaces**: Switch seamlessly between **Translation** and the embedded **Typesetting** (ProEdit) workspace while preserving state in both. Toggle between side-by-side PDF reference and full-window editing with `F8`.
+### Translation & Document Typesetting Workspaces
+- **Dual Workspaces**: Switch seamlessly between **Translation** and **Typesetting** while preserving state in both. Toggle between side-by-side PDF reference and full-window editing with `F8`.
 - **Direct PDF-to-Document Insertion**: In split typesetting mode, use the Text tool (`F2`) to hover-highlight PDF sentences—left-click inserts confirmed source text, right-click inserts confirmed translation (`F6` toggles the edge outline preview). Use the Image tool (`F3`) to drag-crop screenshots, or hold `Alt` (`Option` on macOS) and click to extract embedded PDF images directly.
-- **DOCX, Project Documents & Presets**: Open and save `.docx` natively (read/write `.doc` and `.odt` via a local LibreOffice Writer installation). Embed multiple document versions inside a `.taproj` project under **Typesetting -> Project documents** (up to 256 MiB per document, 512 MiB total locally), save **Layout presets** (fonts, paragraphs, page setup, columns), and configure autosave, backups, and contextual right-click editing/AI commands.
-- **EPUB 3, PDF & Print Preview**: Export reflowable EPUB 3 (auto-generated table of contents from heading styles, anchored floating images), paginated PDF, or open Print Preview (`Ctrl+P` / `Command+P`; Windows uses the associated PDF viewer, macOS and Linux use CUPS `lpstat`/`lp`).
+- **DOCX, Project Documents & Presets**: Open and save `.docx` natively (reading and writing `.doc` / `.odt` uses a local LibreOffice Writer installation). Embed multiple document versions inside one `.taproj` project under **Typesetting -> Project documents** (up to 256 MiB per document, 512 MiB total locally), export any version without switching the active document, save **Layout presets** (fonts, paragraphs, page setup, columns), and use autosave, backups, and right-click editing/AI commands.
+- **EPUB 3, PDF & Print Preview**: Export reflowable EPUB 3 (table of contents generated from heading styles, floating images anchored to body text), paginated PDF, or open Print Preview (`Ctrl+P` / `Command+P`; Windows uses the associated PDF viewer, macOS and Linux use system printing).
 
 ### Dual-Engine Local OCR & Diff Highlighting
-- **PaddleOCR + Surya OCR**: Runs local PaddleOCR (PP-OCRv5 server models for CJK/English, plus a dedicated ~14 MB Korean recognition model) with optional Surya OCR cross-comparison.
+- **Cross-Comparison**: Runs two local OCR engines in parallel for Chinese, Japanese, English, and Korean documents, keeping your pages completely on-device.
 - **Discrepancy Visualization**: Marks mismatched words in red on the PDF page and shows character-level diffs (with dot markers for whitespace differences) in the sentence outline. Confirming source text clears the red highlight.
 - **Whole-Document & Multi-Box Region OCR**: Prioritizes the current page and processes remaining pages in the background (300 / 600 DPI). Use **Region OCR** (`R`, up to 600 DPI) to draw multiple boxes on one page for missed lines or cross-line sentences, with one-click undo.
 
@@ -42,25 +42,25 @@ TranslateAssistant is a desktop application built with .NET 10, Avalonia 12, PDF
 - **Review & Page Navigator**: Tag entries, mark items for review, soft-delete and restore entries, toggle OCR bounding boxes (`B`) or hover translations (`H`), and filter pages from the thumbnail navigator (`G`) by status (needs correction, unconfirmed, untranslated, notes, ink).
 
 ### Multi-Provider AI Assistance & Pi Agent
-- **Prioritized AI Providers**: Configure and reorder **DeepSeek**, **Alibaba Cloud Bailian** (DashScope compatible endpoint), custom **OpenAI Chat Completions**, and **Anthropic Messages** services in **Tools -> Settings -> AI providers**. Automatically fetches models into an editable dropdown, supports **Test connection**, falls back down the priority chain on failure, and skips image tasks for providers without **Allow sending images**. Remote endpoints require HTTPS; loopback addresses permit HTTP.
-- **Secure Credentials & Balance Check**: Stores API keys and ordering in OS-native user storage (macOS Keychain, Windows DPAPI, or owner-only file on Linux; DeepSeek also supports `DEEPSEEK_API_KEY`). Check DeepSeek balance directly, or query Bailian account balance via dedicated Alibaba Cloud RAM AccessKeys ([QueryAccountBalance](https://help.aliyun.com/zh/user-center/developer-reference/api-bssopenapi-2017-12-14-queryaccountbalance)).
-- **AI Review, AI Translation & Reference Context**: **AI Review** (`F2`) sends cropped images and both OCR outputs to verify source text; **AI Translation** (`F3`) produces at least two translation candidates with explanations (DeepSeek supports configurable thinking effort: `Off`, `Low`, `High`, `Max`, default `High`). Select cross-page reference sentences (`C`) to attach as context, with full conversation history persisted in the project.
-- **Pi Agent**: Bundled with a self-contained Node.js runtime. Supports streaming/tool-calling models (following provider priority or manual selection), three permission tiers (**Chat only**, **Read-only project**, **Review before edit**), multimodal attachments (images, PDF first page, UTF-8 text), and staged batch edits reviewed before applying.
+- **Prioritized AI Providers**: Configure and reorder **DeepSeek**, **Alibaba Cloud Bailian**, and custom **OpenAI-compatible** or **Anthropic** services in **Tools -> Settings -> AI providers**. Automatically loads available models into an editable dropdown, supports **Test connection**, falls back down the priority chain on failure, and skips image tasks for providers without **Allow sending images**. Remote endpoints require HTTPS; local loopback addresses allow HTTP.
+- **Secure Credentials & Balance Check**: Stores API keys and provider ordering in your OS user credential store (DeepSeek also supports the `DEEPSEEK_API_KEY` environment variable). Check DeepSeek balance directly, or query Bailian account balance with dedicated Alibaba Cloud RAM AccessKeys ([QueryAccountBalance](https://help.aliyun.com/zh/user-center/developer-reference/api-bssopenapi-2017-12-14-queryaccountbalance)).
+- **AI Review, AI Translation & Reference Context**: **AI Review** (`F2`) sends cropped page images and both OCR outputs to verify source text; **AI Translation** (`F3`) provides at least two translation candidates with explanations (DeepSeek supports configurable thinking effort: `Off`, `Low`, `High`, `Max`, default `High`). Pick cross-page reference sentences (`C`) as context, with full conversation history saved in the project.
+- **Pi Agent**: Ready out of the box with no extra runtime installation required. Supports streaming/tool-calling models (by provider priority or manual choice), three permission levels (**Chat only**, **Read-only project**, **Review before edit**), multimodal attachments (images, PDF first page, UTF-8 text), and staged batch proposals reviewed before applying.
 
 ### Offline Dictionary, Linguistic Analysis & Terminology Workbench
-- **Floating Lookup (`D`)**: Box-select words or phrases on the PDF using the text layer, existing OCR, or on-demand region OCR. Downloads and builds local SQLite indexes on first use for offline lookup (`zh -> en`, `en -> zh`, `ja -> en`, `ko -> zh`).
-- **Six-View Language Analysis (`F6`)**: Inspect Morphology (with Chinese meaning pinned to the top row), Constituency Syntax, Dependency, Semantics, Rhetoric, and Source-Target Alignment. Supports sense locking, alternative parse trees, and on-demand local CJK tokenizers (`jieba`, `SudachiPy`, `kiwipiepy`).
-- **Project-Wide Terminology Workbench**: Scan the entire book, current page, or custom page ranges (`F5`, e.g., `1-5, 8`), define custom concept classifications, record **Translations by language** (`Ctrl+S`), and import/export JSON glossaries shared across AI Translation, Pi Agent, Language Analysis, and Korean Kiwi tokenization.
+- **Floating Lookup (`D`)**: Box-select words or phrases on the PDF using the text layer, existing OCR, or on-demand region OCR. Dictionaries download on first use and work fully offline afterward (`zh -> en`, `en -> zh`, `ja -> en`, `ko -> zh`).
+- **Six-View Language Analysis (`F6`)**: Inspect Morphology (with Chinese meaning pinned to the top row), Constituency Syntax, Dependency, Semantics, Rhetoric, and Source-Target Alignment. Supports sense locking, alternative parse trees, and on-demand local CJK tokenization.
+- **Project-Wide Terminology Workbench**: Scan the entire book, current page, or custom page ranges (`F5`, e.g., `1-5, 8`), define custom concept classifications, record **Translations by language** (`Ctrl+S`), and import/export JSON glossaries shared across AI Translation, Pi Agent, Language Analysis, and Korean tokenization.
 
 ### Portable Projects, Annotations & Git Collaboration
-- **Portable `.taproj` Archive**: Compresses the read-only original PDF bytes, dual-engine OCR data, confirmed originals/translations, embedded Word documents, text/ink annotations, glossary, conversations, and view state into one ZIP file.
-- **Project-Wide Undo & Export**: Press `Ctrl+Z` (`Command+Z` on macOS) to undo project changes in sequence; export confirmed translations in reading order as UTF-8 text.
-- **Built-In Git Workspace (`Y`)**: Manages a companion `<name>.taproj.git` repository with diffs, multi-line commits, local/remote branches, merges, and non-destructive history restore. Splits project state into per-page/per-entry JSON and stores embedded documents as individual DOCX files for independent merging (Git sync limits: 32 MiB per file, 384 MiB worktree). Supports attaching an HTTPS PDF URL and verifying SHA-256 fingerprints and page counts on **Import Project from Git**.
+- **Portable `.taproj` Archive**: Packs the untouched original PDF (imported read-only), dual-engine OCR data, confirmed originals/translations, embedded Word documents, text/ink annotations, glossary, conversations, and view state into one portable file.
+- **Project-Wide Undo & Export**: Press `Ctrl+Z` (`Command+Z` on macOS) to undo project edits in sequence; export confirmed translations in reading order as UTF-8 text.
+- **Built-In Git Workspace (`Y`)**: Manages a companion `<name>.taproj.git` repository with diffs, multi-line commits, local/remote branches, merges, and non-destructive history restore. Splits project data into per-page/per-entry JSON and stores embedded documents as individual DOCX files for independent merging (Git sync limits: 32 MiB per file, 384 MiB worktree). Supports attaching an HTTPS PDF URL and verifying SHA-256 fingerprints and page counts on **Import Project from Git**.
 
-### Material Themes, Localization, Diagnostics & Updates
-- **Customizable Material Themes & Searchable Settings**: Search features or shortcuts in **Tools -> Settings**; switch between Default, Jade, Iris, and Terracotta palettes, customize light and dark RGB/hex swatches, and save custom theme presets (synchronized with ProEdit chrome and rulers).
+### Themes, Localization, Diagnostics & Updates
+- **Customizable Themes & Searchable Settings**: Search features or shortcuts in **Tools -> Settings**; switch between Default, Jade, Iris, and Terracotta palettes, customize light and dark RGB/hex swatches, and save custom theme presets across both Translation and Typesetting workspaces.
 - **Four Interface Languages**: Simplified Chinese, Japanese, Korean, English, or Follow System, with a built-in searchable offline **User Guide** (`F4`) and fully customizable shortcuts (`F1`).
-- **Diagnostics & Updates**: Structured **App Log** (trace IDs, local rotation, JSONL export; never logs text, prompts, API keys, or remote URLs) and **OCR Log** (TXT export). Quota-free stable release checks with parallel SHA-256 verified downloads (in-app auto-installer on Windows; direct package download on macOS and Linux).
+- **Diagnostics & Updates**: Built-in **App Log** (trace IDs, local rotation, JSONL export; never logs text, prompts, API keys, or remote URLs) and **OCR Log** (TXT export). Reliable stable release checks with parallel SHA-256 verified downloads (in-app auto-installer on Windows; direct package download on macOS and Linux).
 
 ---
 
@@ -72,12 +72,12 @@ Download the archive for your platform from [GitHub Releases](https://github.com
 | --- | --- | --- | --- | --- |
 | **Windows x64** | `TranslateAssistant.Desktop.exe` | CPU / DirectML (ONNX Runtime) | CPU | Choose a custom OCR data directory before setup; DirectML requires no separate CUDA install. |
 | **macOS Apple Silicon** (`arm64`) | `TranslateAssistant.app` | CPU | CPU / Metal | Signed and verified on Apple Silicon. If marked ad-hoc signed in release notes, verify `SHA256SUMS.txt` and follow [Apple's guide](https://support.apple.com/en-us/102445). |
-| **Linux x64** | `./TranslateAssistant.Desktop` | CPU | CPU | Verified on Ubuntu 24.04 x86_64 (glibc desktop via X11 or XWayland). Bundles .NET runtime, PDFium, and Node.js for Pi Agent. |
+| **Linux x64** | `./TranslateAssistant.Desktop` | CPU | CPU | Verified on Ubuntu 24.04 x86_64 (glibc desktop via X11 or XWayland). Bundles the desktop runtime, PDFium, and Node.js for Pi Agent. |
 
 ### First-Run OCR Environment Setup
-- On first launch, the startup screen provisions isolated Python 3.12 virtual environments via `uv`, installs dependencies, and downloads PaddleOCR and Surya models before entering the main window.
+- On first launch, the startup screen automatically provisions isolated Python 3.12 environments (via `uv`), installs dependencies, and downloads models for PaddleOCR (PP-OCRv5 server models plus a ~14 MB Korean recognition model) and Surya OCR before opening the main window.
 - Surya model weights total approximately **1.71 GB** and support parallel segmented downloads with resume from cached segments after interruption. Subsequent launches use the local cache.
-- GPU acceleration can be toggled in **Settings** (or the Windows startup screen) and falls back automatically to CPU if unavailable. Active devices are shown in **Settings -> OCR Runtime**.
+- GPU acceleration can be enabled in **Settings** (or the Windows startup screen) and falls back automatically to CPU if unavailable. Active devices are shown in **Settings -> OCR Runtime**.
 - Surya weights are governed by upstream license terms; see [Surya v0.14.7](https://github.com/datalab-to/surya/tree/v0.14.7).
 
 ---
@@ -86,7 +86,7 @@ Download the archive for your platform from [GitHub Releases](https://github.com
 
 1. **Open a Document**: Click **Open** to load a `.pdf` or `.taproj` archive. Hold `Ctrl` (`Command` on macOS) + scroll wheel to zoom at the cursor, or press `G` for thumbnail navigation.
 2. **Run OCR**: Configure OCR language, resolution (300 / 600 DPI), and Surya comparison in **Tools -> Settings -> OCR**, then click **Run OCR on PDF** or use **Region OCR** (`R`) for missed regions.
-3. **Proofread & Restructure**: Click highlighted sentences on the PDF or **Sentence Outline**, compare PaddleOCR/Surya candidates, split (`S`) or merge (`Shift+S`) as needed, and confirm source text (`Ctrl+Enter` / `Command+Enter`).
+3. **Proofread & Restructure**: Click highlighted sentences on the PDF or **Sentence Outline**, compare both OCR candidates, split (`S`) or merge (`Shift+S`) as needed, and confirm source text (`Ctrl+Enter` / `Command+Enter`).
 4. **Translate & Analyze**: Use **Look up** (`D`), **Language analysis** (`F6`), **Terminology Workbench**, **AI Review** (`F2`), **AI Translation** (`F3`), or **Pi Agent** (`A`) to draft and confirm translations.
 5. **Typeset & Publish**: Switch to **Typesetting**, insert confirmed text (`F2`) and figures (`F3`) from the side-by-side PDF, save into **Project documents** or `.docx`, and export EPUB 3, paginated PDF, or UTF-8 text.
 6. **Sync via Git**: Open **Tools -> Git Workspace** (`Y`) to commit, branch, and synchronize with a remote repository, or load a collaborator's work via **File -> Import Project from Git**.
@@ -126,11 +126,13 @@ All shortcuts can be inspected, customized, cleared, or reset in **Help -> Short
 | **Offline Dictionary** | `zh -> en`, `en -> zh`, `ja -> en`, `ko -> zh` | CC-CEDICT, ECDICT, JMdict (EDRDG), KRDICT | [docs/dictionary-data.md](docs/dictionary-data.md) |
 | **Local CJK NLP** | Chinese, Japanese, Korean | `jieba`, `SudachiPy` + `SudachiDict core`, `kiwipiepy` | [docs/CJK-NLP.md](docs/CJK-NLP.md) |
 
-Both dictionary packs and local CJK tokenizers are downloaded on demand on first use rather than bundled in the installer, and work offline once initialized.
+Both dictionary packs (indexed locally in SQLite) and local CJK tokenizers are downloaded on demand on first use rather than bundled in the installer, and work offline once initialized.
 
 ---
 
 ## Build from Source
+
+Built with .NET 10, Avalonia 12, PDFium, and ProEdit (`ProEdit.Word.Avalonia` / `ProEdit.OpenXml`), with Python OCR/NLP workers and a Node.js Pi Agent sidecar.
 
 ### Prerequisites
 - [.NET 10 SDK](https://dotnet.microsoft.com/download)

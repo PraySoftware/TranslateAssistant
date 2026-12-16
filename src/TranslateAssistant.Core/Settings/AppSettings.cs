@@ -21,6 +21,7 @@ public sealed record AppSettings
     public bool UseDefaultOcrStorage { get; init; }
     public DictionaryLanguage DictionaryLanguage { get; init; } = DictionaryLanguage.Auto;
     public AppAppearance Appearance { get; init; }
+    public bool ReduceMotion { get; init; }
     public PaperAppearance PaperAppearance { get; init; }
     public bool PreservePdfImagesInNightPaper { get; init; } = true;
     public double InspectorWidth { get; init; } = 356;

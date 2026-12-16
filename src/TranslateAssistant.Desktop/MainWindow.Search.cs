@@ -20,7 +20,11 @@ public sealed partial class MainWindow
 
     private void OpenFindReplace()
     {
-        FindReplaceBar.IsVisible = true;
+        if (!FindReplaceBar.IsVisible)
+        {
+            FindReplaceBar.IsVisible = true;
+            MaterialMotion.SlideReveal(FindReplaceBar, dx: 0, dy: -10, durationMs: 155);
+        }
         RefreshSearch();
         FindInput.Focus();
         FindInput.SelectAll();

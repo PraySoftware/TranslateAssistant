@@ -6,6 +6,7 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -34,6 +35,154 @@ public sealed class DesktopProductivityTests(WordUiFixture ui) : IClassFixture<W
         foreach (string path in new[] { "pdf", "book.pdf.zip", "note.txt", "image.png" })
             Assert.Equal(MainWindow.DropTarget.None, MainWindow.GetDropTarget(path));
     }
+
+    [Fact]
+    public Task MaterialMotionInterruptsAndResetsOnTheRenderClock() => ui.Session.Dispatch(async () =>
+    {
+        bool previous = MaterialMotion.Reduced;
+        var target = new Border();
+        var window = new Window { Content = target };
+        try
+        {
+            MaterialMotion.Reduced = false;
+            window.Show();
+            MaterialMotion.Reveal(target);
+            await WaitFor(() => target.Opacity is >= 0.35 and < 1);
+            MaterialMotion.SlideReveal(target, dx: -16, dy: 8);
+            await WaitFor(() => target.RenderTransform?.Value is { M31: < 0, M32: > 0 });
+            MaterialMotion.PopIn(target);
+            await WaitFor(() => target.RenderTransform?.Value is { M11: < 1, M22: < 1, M32: > 0 });
+            Assert.Equal(RelativePoint.Center, target.RenderTransformOrigin);
+
+            MaterialMotion.PageTurn(target, -1);
+            await WaitFor(() => target.RenderTransform?.Value.M31 < 0);
+            MaterialMotion.PageTurn(target, 0);
+            await WaitFor(() => target.Opacity is >= 0.78 and < 1);
+            Assert.Null(target.RenderTransform);
+            for (int i = 0; i < 20; i++)
+            {
+                MaterialMotion.Reveal(target);
+                MaterialMotion.SlideReveal(target);
+                MaterialMotion.PopIn(target);
+                MaterialMotion.PageTurn(target, 1);
+            }
+            await WaitFor(() => target.RenderTransform?.Value.M31 > 0 && target.Opacity is >= 0.72 and < 1);
+            await WaitFor(() => target.RenderTransform is null && target.Opacity == 1);
+
+            MaterialMotion.PopIn(target);
+            await WaitFor(() => target.RenderTransform is not null);
+            MaterialMotion.Reduced = true;
+            AssertSettled();
+            MaterialMotion.Reveal(target);
+            AssertSettled();
+            MaterialMotion.SlideReveal(target);
+            AssertSettled();
+            MaterialMotion.PopIn(target);
+            AssertSettled();
+            MaterialMotion.PageTurn(target, -1);
+            AssertSettled();
+            return true;
+
+            void AssertSettled()
+            {
+                Assert.Equal(1, target.Opacity);
+                Assert.Null(target.RenderTransform);
+                Assert.False(target.IsAnimating(Visual.OpacityProperty));
+                Assert.False(target.IsAnimating(Visual.RenderTransformProperty));
+            }
+        }
+        finally
+        {
+            window.Close();
+            MaterialMotion.Reduced = previous;
+        }
+    }, CancellationToken.None);
+
+    [Fact]
+    public Task SettingsLoadAndSaveReduceMotionAndUpdateReaderTransitions() => WithReader(async (window, _, store) =>
+    {
+        var button = window.FindControl<Button>("TranslationTab")!;
+        var bar = window.FindControl<ProgressBar>("TranslationProgressBar")!;
+        Assert.True(MaterialMotion.Reduced);
+        Assert.Contains("reduced-motion", window.Classes);
+        Assert.Null(button.Transitions);
+        Assert.Null(bar.Transitions);
+        bar.IsVisible = true;
+        bar.Value = 0.5;
+        Assert.Equal(0.5, bar.Value);
+        window.UpdateLayout();
+        var borders = bar.GetVisualDescendants().OfType<Border>().ToList();
+        var indicator = borders.Single(b => b.Name == "PART_Indicator");
+        var fill = Assert.Single(borders.Select(b => b.RenderTransform).OfType<ScaleTransform>());
+        Assert.Equal(0.5, fill.ScaleX);
+        await ChangePreference(false);
+        Assert.NotNull(button.Transitions);
+        Assert.NotNull(bar.Transitions);
+        int widthChanges = 0;
+        indicator.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == Control.WidthProperty) widthChanges++;
+        };
+        bar.Value = 1;
+        await WaitFor(() => fill.ScaleX is > 0.5 and < 1);
+        bar.Value = 0.25;
+        await WaitFor(() => fill.ScaleX == 0.25);
+        Assert.Equal(0, widthChanges);
+        await ChangePreference(true);
+        Assert.Null(button.Transitions);
+        Assert.Null(bar.Transitions);
+        bar.Value = 1;
+        Assert.Equal(1, fill.ScaleX);
+
+        async Task ChangePreference(bool enabled)
+        {
+            window.FindControl<MenuItem>("SettingsButton")!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            var dialog = Assert.IsType<SettingsWindow>(Assert.Single(window.OwnedWindows));
+            await WaitFor(() => dialog.IsLoaded);
+            Assert.Equal(!enabled, dialog.Classes.Contains("reduced-motion"));
+            var reduceMotion = dialog.FindControl<CheckBox>("ReduceMotion")!;
+            Assert.Equal(!enabled, reduceMotion.IsChecked);
+            reduceMotion.IsChecked = enabled;
+            Click(dialog.GetLogicalDescendants().OfType<Button>().Single(button => Equals(button.Content, Ui.Text("保存"))));
+            await WaitFor(() => MaterialMotion.Reduced == enabled);
+            Assert.Equal(enabled, window.Classes.Contains("reduced-motion"));
+            Assert.Equal(enabled, store.Load().ReduceMotion);
+        }
+    }, new AppSettings { ReduceMotion = true });
+
+    [Fact]
+    public Task PageMotionFollowsTheLastNavigationAndSettles() => WithReader(async (window, session) =>
+    {
+        await window.OpenDocument(() => Task.FromResult(session));
+        var canvas = window.FindControl<PageSurface>("PageCanvas")!;
+        var next = window.FindControl<Button>("NextButton")!;
+        var previous = window.FindControl<Button>("PreviousButton")!;
+        Click(next);
+        Click(previous);
+        Click(next);
+        await WaitFor(() => canvas.RawRaster != null && canvas.RenderTransform?.Value.M31 > 0);
+        Click(previous);
+        await WaitFor(() => canvas.RawRaster != null && canvas.RenderTransform?.Value.M31 < 0);
+        await WaitFor(() => canvas.RenderTransform is null && canvas.Opacity == 1);
+        Assert.Equal(0, session.State.CurrentPage);
+    });
+
+    [Fact]
+    public Task OutlineMotionOnlyRunsWhenOpeningAnEditor() => WithReader(async (window, session) =>
+    {
+        SeedPage(session, 0, "First.");
+        await window.OpenDocument(() => Task.FromResult(session));
+        var outline = window.FindControl<StackPanel>("OutlineList")!;
+        Button Locate() => outline.GetLogicalDescendants().OfType<Button>().Single(b => b.Classes.Contains("outlineLocate"));
+        Border Editor() => outline.GetLogicalDescendants().OfType<Border>().Single(b => b.Classes.Contains("outlineEditor"));
+        Click(Locate());
+        await WaitFor(() => Editor().RenderTransform?.Value.M32 > 0);
+        Click(Locate());
+        Assert.False(Editor().IsAnimating(Visual.RenderTransformProperty));
+        TranslationEditor(outline)!.Text = "第一句";
+        Assert.Equal(1, Editor().Opacity);
+        Assert.Null(Editor().RenderTransform);
+    });
 
     [Fact]
     public Task ReaderShowsOnboardingUntilDocumentOpens() => WithReader(async (window, session) =>
@@ -384,6 +533,8 @@ public sealed class DesktopProductivityTests(WordUiFixture ui) : IClassFixture<W
         await window.OpenDocument(() => Task.FromResult(session));
         var reader = window.FindControl<PageSurface>("PageCanvas")!;
         var source = window.FindControl<PageSurface>("SourcePage")!;
+        var deck = window.FindControl<Border>("SourceDeck")!;
+        var offset = Assert.IsType<TranslateTransform>(deck.RenderTransform);
 
         Click(window.FindControl<Button>("NextButton")!);
         Click(window.FindControl<Button>("PreviousButton")!);
@@ -391,6 +542,7 @@ public sealed class DesktopProductivityTests(WordUiFixture ui) : IClassFixture<W
         await WaitFor(() => source.RawRaster != null);
         Assert.Equal(0, session.State.CurrentPage);
         Assert.Null(reader.RawRaster);
+        Assert.Same(offset, deck.RenderTransform);
 
         Click(window.FindControl<Button>("SourceNext")!);
         Click(window.FindControl<Button>("SourcePrevious")!);
@@ -399,6 +551,7 @@ public sealed class DesktopProductivityTests(WordUiFixture ui) : IClassFixture<W
         await WaitFor(() => reader.RawRaster != null);
         Assert.Equal(1, session.State.CurrentPage);
         Assert.Null(source.RawRaster);
+        Assert.Same(offset, deck.RenderTransform);
     }, new AppSettings { PaperAppearance = PaperAppearance.Night });
 
     [Fact]
@@ -756,6 +909,7 @@ public sealed class DesktopProductivityTests(WordUiFixture ui) : IClassFixture<W
         await ui.Session.Dispatch(async () =>
         {
             var previous = Ui.LanguageTag;
+            bool previousMotion = MaterialMotion.Reduced;
             Ui.Initialize(options.UiLanguage);
             var window = new MainWindow(null, settings);
             try
@@ -769,6 +923,7 @@ public sealed class DesktopProductivityTests(WordUiFixture ui) : IClassFixture<W
                     await session.SaveAsync(files.PathFor("reader.taproj"));
                 window.Close();
                 Dispatcher.UIThread.RunJobs();
+                MaterialMotion.Reduced = previousMotion;
                 Ui.Initialize(previous switch
                 {
                     "en" => InterfaceLanguage.English, "ja" => InterfaceLanguage.Japanese,

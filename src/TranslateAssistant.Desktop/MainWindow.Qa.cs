@@ -19,6 +19,8 @@ public sealed partial class MainWindow
         // 筛选框和问题列表的 SelectionChanged 也会冒泡到页签。
         if (e.Source != InspectorTabs)
             return;
+        if (InspectorTabs.SelectedItem is TabItem { Content: Visual tabContent })
+            MaterialMotion.SlideReveal(tabContent, dx: 0, dy: 6, durationMs: 150);
         if (InspectorTabs.SelectedItem == QaTab)
             await RefreshQaTab();
         else

@@ -91,7 +91,7 @@ public sealed partial class MainWindow
         return comparison;
     }
 
-    private void RefreshSentenceOutline(string? reveal = null)
+    private void RefreshSentenceOutline(string? reveal = null, bool animateEditor = false)
     {
         refreshOutlineAfterEdit = false;
         sentenceInput = translationInput = tagInput = null;
@@ -151,7 +151,7 @@ public sealed partial class MainWindow
             bool active = entry.Id == selectedSentenceId;
             Control row = outlineFilter.Scope == OutlineScope.Deleted ? MakeDeletedOutlineRow(session!, entry) :
                 !pageScope && savedOutlineEntries.Contains(entry.Id) ? MakeSavedOutlineRow(session!, entry) :
-                MakeOutlineRow(entry, active, active && sentenceExpanded);
+                MakeOutlineRow(entry, active, animateEditor);
             OutlineList.Children.Add(row);
             if (entry.Id == reveal)
                 target = row;
@@ -163,8 +163,9 @@ public sealed partial class MainWindow
         }
     }
 
-    private Control MakeOutlineRow(SentenceOutlineEntry entry, bool active, bool expanded)
+    private Control MakeOutlineRow(SentenceOutlineEntry entry, bool active, bool animateEditor)
     {
+        bool expanded = active && sentenceExpanded;
         DocumentSession owner = session!;
         SentenceEdit? edit = owner.GetSentenceEdit(entry);
         bool confirmed = edit?.OriginalConfirmed == true;
@@ -256,7 +257,12 @@ public sealed partial class MainWindow
 
         var contents = new StackPanel { Children = { new Border { Classes = { "outlineHeading" }, Child = heading } } };
         if (expanded)
-            contents.Children.Add(MakeSentenceEditor(owner, entry, comparison!, edit, aiDraft));
+        {
+            var editor = MakeSentenceEditor(owner, entry, comparison!, edit, aiDraft);
+            contents.Children.Add(editor);
+            if (animateEditor)
+                MaterialMotion.SlideReveal(editor, dx: 0, dy: 6, durationMs: 150);
+        }
         var row = new Border { Classes = { "outlineRow" }, Child = contents, ContextMenu = CreateSentenceMenu(owner, entry) };
         row.Classes.Set("active", active);
         row.Classes.Set("assistantContext", assistantContextIds.Contains(entry.Id) || mergeSentenceIds.Contains(entry.Id));
@@ -620,13 +626,14 @@ public sealed partial class MainWindow
     {
         if (!MatchesOutlineFilter(session?.GetSentenceEdit(entry)))
             outlineFilter = PageOutlineFilter;
+        bool animateEditor = expand && (!sentenceExpanded || selectedSentenceId != entry.Id);
         selectedSentenceId = entry.Id;
         sentenceExpanded = expand;
         inspectorShown = true;
         InspectorTabs.SelectedIndex = 0;
         SetResult(null);
         SetControls();
-        RefreshSentenceOutline(entry.Id);
+        RefreshSentenceOutline(entry.Id, animateEditor);
     }
 
     private void ClearSentenceSelection()

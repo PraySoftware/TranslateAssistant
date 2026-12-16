@@ -136,8 +136,8 @@
       <Setter Property="Foreground" Value="{DynamicResource ReaderAccent}" />
     </Style>
 
-    <!-- MD3 Shared Motion & Micro-Interactions -->
-    <Style Selector="Button.primary, Button.tonal, Button.secondary, Button.quiet, Button.mdChip, ToggleButton.mdChip">
+    <!-- 按压反馈 -->
+    <Style Selector="Button.primary, Button.tonal, Button.secondary, Button.quiet, Button.mdChip, ToggleButton.mdChip, ToggleButton.readerTool, Button.piPrompt">
       <Setter Property="RenderTransform" Value="scale(1)" />
       <Setter Property="Transitions">
         <Transitions>
@@ -147,6 +147,12 @@
     </Style>
     <Style Selector="Button.primary:pressed, Button.tonal:pressed, Button.secondary:pressed, Button.quiet:pressed, Button.mdChip:pressed, ToggleButton.mdChip:pressed">
       <Setter Property="RenderTransform" Value="scale(0.97)" />
+    </Style>
+    <Style Selector="ToggleButton.readerTool:pressed">
+      <Setter Property="RenderTransform" Value="scale(0.94)" />
+    </Style>
+    <Style Selector="Button.piPrompt:pressed">
+      <Setter Property="RenderTransform" Value="scale(0.98)" />
     </Style>
     <Style Selector="Button.primary /template/ ContentPresenter, Button.tonal /template/ ContentPresenter, Button.secondary /template/ ContentPresenter, Button.quiet /template/ ContentPresenter, Button.mdChip /template/ ContentPresenter, ToggleButton.mdChip /template/ ContentPresenter">
       <Setter Property="Transitions">
@@ -172,6 +178,12 @@
           <BrushTransition Property="BorderBrush" Duration="0:0:0.12" Easing="CubicEaseOut" />
         </Transitions>
       </Setter>
+    </Style>
+    <Style Selector=":is(Window).reduced-motion Button, :is(Window).reduced-motion ToggleButton, :is(Window).reduced-motion ProgressBar, :is(Window).reduced-motion Button /template/ ContentPresenter, :is(Window).reduced-motion ToggleButton /template/ ContentPresenter">
+      <Setter Property="Transitions" Value="{x:Null}" />
+    </Style>
+    <Style Selector=":is(Window).reduced-motion Button:pressed, :is(Window).reduced-motion ToggleButton:pressed">
+      <Setter Property="RenderTransform" Value="scale(1)" />
     </Style>
 
     <!-- MD3 Filled Pill Button -->

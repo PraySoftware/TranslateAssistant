@@ -98,27 +98,15 @@ public sealed partial class MainWindow
     }
 
     private async Task LookupDictionary(Func<DictionaryLanguage, CancellationToken, Task<string>> querySource)
-    {        dictionaryRequest?.Cancel();
+    {
+        dictionaryRequest?.Cancel();
         using var request = CancellationTokenSource.CreateLinkedTokenSource(dictionaryLifetime.Token);
         dictionaryRequest = request;
         loadingDictionaryLanguages = [];
-        bool wasHidden = !DictionaryPanel.IsVisible;
-        if (wasHidden)
+        if (!DictionaryPanel.IsVisible)
         {
-            DictionaryPanel.Opacity = 0;
-            DictionaryPanel.RenderTransform = Avalonia.Media.Transformation.TransformOperations.Parse("translateY(8px) scale(0.98)");
-        }
-        DictionaryPanel.IsVisible = true;
-        if (wasHidden)
-        {
-            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-            {
-                if (DictionaryPanel.IsVisible)
-                {
-                    DictionaryPanel.Opacity = 1;
-                    DictionaryPanel.RenderTransform = Avalonia.Media.Transformation.TransformOperations.Parse("translateY(0px) scale(1)");
-                }
-            }, Avalonia.Threading.DispatcherPriority.Render);
+            DictionaryPanel.IsVisible = true;
+            MaterialMotion.PopIn(DictionaryPanel, startScale: 0.98, dy: 8, durationMs: 180);
         }
         QueueShortcutHints();
         PositionDictionaryPanel();

@@ -23,6 +23,7 @@ public class AppSettingsTests
         Assert.Null(settings.OcrDataDirectory);
         Assert.False(settings.UseDefaultOcrStorage);
         Assert.Equal(DictionaryLanguage.Auto, settings.DictionaryLanguage);
+        Assert.False(settings.ReduceMotion);
         Assert.Equal(PaperAppearance.Original, settings.PaperAppearance);
         Assert.True(settings.PreservePdfImagesInNightPaper);
         Assert.Equal(356, settings.InspectorWidth);
@@ -53,6 +54,7 @@ public class AppSettingsTests
             OcrDataDirectory = files.PathFor("ocr-data"),
             DictionaryLanguage = DictionaryLanguage.Japanese,
             Appearance = AppAppearance.Dark,
+            ReduceMotion = true,
             PaperAppearance = PaperAppearance.Night,
             PreservePdfImagesInNightPaper = false,
             InspectorWidth = 427.5,
@@ -67,6 +69,8 @@ public class AppSettingsTests
 
         await new AppSettingsStore(path).SaveAsync(settings);
 
+        using var json = JsonDocument.Parse(File.ReadAllText(path));
+        Assert.True(json.RootElement.GetProperty("reduceMotion").GetBoolean());
         Assert.Equal(settings, new AppSettingsStore(path).Load());
         AppSettings changed = settings with { PageOcrDpi = 300, DictionaryLanguage = DictionaryLanguage.Korean, UiLanguage = InterfaceLanguage.Korean };
         await new AppSettingsStore(path).SaveAsync(changed);
@@ -149,6 +153,7 @@ public class AppSettingsTests
         Assert.Equal(600, settings.PageOcrDpi);
         Assert.Equal(600, settings.SelectionOcrDpi);
         Assert.True(settings.CompareWithSurya);
+        Assert.False(settings.ReduceMotion);
         Assert.Equal(PaperAppearance.Original, settings.PaperAppearance);
         Assert.True(settings.PreservePdfImagesInNightPaper);
         Assert.False(settings.AutoAdvanceAfterConfirmTranslation);

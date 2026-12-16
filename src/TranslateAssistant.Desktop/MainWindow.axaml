@@ -38,15 +38,6 @@
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="FontSize" Value="11" />
-      <Setter Property="RenderTransform" Value="scale(1)" />
-      <Setter Property="Transitions">
-        <Transitions>
-          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.10" Easing="CubicEaseOut" />
-        </Transitions>
-      </Setter>
-    </Style>
-    <Style Selector="ToggleButton.readerTool:pressed">
-      <Setter Property="RenderTransform" Value="scale(0.94)" />
     </Style>
     <Style Selector="ToggleButton.readerTool /template/ ContentPresenter">
       <Setter Property="Transitions">
@@ -217,6 +208,13 @@
       <Setter Property="CornerRadius" Value="12" />
       <Setter Property="Padding" Value="3" />
     </Style>
+    <Style Selector="ProgressBar#TranslationProgressBar">
+      <Setter Property="Transitions">
+        <Transitions>
+          <DoubleTransition Property="Value" Duration="0:0:0.24" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
     <Style Selector="ProgressBar.startupProgress">
       <Setter Property="Foreground" Value="{DynamicResource ReaderAccent}" />
       <Setter Property="Height" Value="3" />
@@ -270,7 +268,21 @@
             </Grid>
             <ProgressBar Grid.Row="2" Name="TranslationProgressBar" Height="3" Maximum="1" IsVisible="False"
                          Foreground="{DynamicResource ReaderAccent}" Background="{DynamicResource ReaderInset}"
-                         AutomationProperties.Name="{Binding Text, ElementName=TranslationProgressText}" />
+                         AutomationProperties.Name="{Binding Text, ElementName=TranslationProgressText}">
+              <ProgressBar.Template>
+                <ControlTemplate>
+                  <Panel Background="{TemplateBinding Background}">
+                    <!-- Avalonia 按父宽度更新必需的 PART_Indicator。让它保持零宽，实际进度仅改变缩放。 -->
+                    <Border Width="0"><Border Name="PART_Indicator" /></Border>
+                    <Border Background="{TemplateBinding Foreground}" CornerRadius="2" RenderTransformOrigin="0%,50%">
+                      <Border.RenderTransform>
+                        <ScaleTransform ScaleX="{Binding #TranslationProgressBar.Value}" />
+                      </Border.RenderTransform>
+                    </Border>
+                  </Panel>
+                </ControlTemplate>
+              </ProgressBar.Template>
+            </ProgressBar>
           </Grid>
         </Grid>
         <Grid Name="WordHeading" Grid.Column="1" Grid.ColumnSpan="2" IsVisible="False" ColumnDefinitions="Auto,*"
@@ -605,13 +617,7 @@
                       SizeChanged="PageScrollResized">
           <Border Padding="22">
             <Border Background="{DynamicResource PaperBackground}" BoxShadow="0 5 24 0 #240B1220" HorizontalAlignment="Center" VerticalAlignment="Center">
-              <local:PageSurface Name="PageCanvas" Focusable="True">
-                <local:PageSurface.Transitions>
-                  <Transitions>
-                    <DoubleTransition Property="Opacity" Duration="0:0:0.15" Easing="CubicEaseOut" />
-                  </Transitions>
-                </local:PageSurface.Transitions>
-              </local:PageSurface>
+              <local:PageSurface Name="PageCanvas" Focusable="True" />
             </Border>
           </Border>
         </ScrollViewer>
@@ -623,7 +629,7 @@
                        Foreground="{DynamicResource ReaderInk}" />
           </Border>
         </Canvas>
-        <Border Name="EmptyReaderCard" Classes="mdCard" Width="480" Padding="32" CornerRadius="24"
+        <Border Name="EmptyReaderCard" Classes="mdCard" IsVisible="False" Width="480" Padding="32" CornerRadius="24"
                 HorizontalAlignment="Center" VerticalAlignment="Center">
           <StackPanel Spacing="12">
             <Border Width="52" Height="52" Background="{DynamicResource MdTonalContainer}" CornerRadius="16" HorizontalAlignment="Center">
@@ -841,12 +847,6 @@
         <Border Name="DictionaryPanel" IsVisible="False" Width="364" MaxHeight="400" SizeChanged="DictionaryBoundsChanged"
                 Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1"
                 CornerRadius="18" BoxShadow="0 10 32 0 #300B1220">
-          <Border.Transitions>
-            <Transitions>
-              <DoubleTransition Property="Opacity" Duration="0:0:0.18" Easing="CubicEaseOut" />
-              <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18" Easing="CubicEaseOut" />
-            </Transitions>
-          </Border.Transitions>
           <Grid RowDefinitions="Auto,Auto,Auto,*">
             <Border Background="{DynamicResource ReaderInset}" BorderBrush="{DynamicResource ReaderDivider}"
                     BorderThickness="0,0,0,1" CornerRadius="17,17,0,0">

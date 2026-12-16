@@ -319,12 +319,11 @@ public sealed partial class MainWindow : Window
     {
         if (session is not { } owner || index < 0 || index >= owner.Document.PageCount || index == CurrentPage)
             return;
+        int direction = Math.Sign(index - CurrentPage);
         owner.SetView(index, owner.State.Zoom, owner.State.FitToWindow, owner.State.Dpi);
         SetControls();
         UpdatePageNavigatorSelection(reveal: true);
-        PageCanvas.Opacity = 0.72;
-        await RenderPage(resetPage: true);
-        PageCanvas.Opacity = 1;
+        await RenderPage(resetPage: true, pageDirection: direction);
     }
 
     private async void ZoomInClicked(object? sender, RoutedEventArgs e) => await ZoomBy(1.25);
@@ -417,7 +416,7 @@ public sealed partial class MainWindow : Window
             await RenderPage();
     }
 
-    private async Task RenderPage(bool resetPage = false, bool refreshPaper = false)
+    private async Task RenderPage(bool resetPage = false, bool refreshPaper = false, int pageDirection = 0)
     {
         if (session is not { } owner)
             return;
@@ -473,6 +472,8 @@ public sealed partial class MainWindow : Window
             }, request.Token);
             request.Token.ThrowIfCancellationRequested();
             PageCanvas.ShowImage(CreateBitmap(display), raster);
+            if (pageDirection != 0)
+                MaterialMotion.PageTurn(PageCanvas, pageDirection);
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         catch (ObjectDisposedException) when (owner.Lifetime.IsCancellationRequested) { }
@@ -650,6 +651,8 @@ public sealed partial class MainWindow : Window
         InspectorColumn.Width = new GridLength(visible
             ? Math.Clamp(settings.InspectorWidth, AppSettingsStore.MinInspectorWidth, AppSettingsStore.MaxInspectorWidth)
             : 0);
+        if (visible)
+            MaterialMotion.SlideReveal(Inspector, dx: 16, dy: 0, durationMs: 185);
     }
 
     private async void InspectorDragCompleted(object? sender, VectorEventArgs e)
@@ -1158,7 +1161,10 @@ public sealed partial class MainWindow : Window
         ToolTip.SetTip(InspectorButton, Chord(ShortcutAction.ToggleInspector).IsBound
             ? $"{inspectorTip} · {Chord(ShortcutAction.ToggleInspector).Label}" : inspectorTip);
         PageCanvas.IsEnabled = editable;
+        bool showEmptyCard = !hasDocument && !EmptyReaderCard.IsVisible;
         EmptyReaderCard.IsVisible = !hasDocument;
+        if (showEmptyCard)
+            MaterialMotion.PopIn(EmptyReaderCard, startScale: 0.97, dy: 10, durationMs: 200);
         EmptyReaderCard.IsEnabled = OpenFileButton.IsEnabled = ImportGitMenu.IsEnabled = !busyWithFile && !closing && !IsSaving;
         SettingsButton.IsEnabled = !busyWithFile && !closing && !IsSaving;
         GitSyncButton.IsEnabled = CanSyncGit;

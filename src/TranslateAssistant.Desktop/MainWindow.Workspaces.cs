@@ -108,7 +108,6 @@ public sealed partial class MainWindow
         WordWorkspace.IsVisible = WordHeading.IsVisible = SourceHint.IsVisible = typeset;
         StatusText.IsVisible = !typeset;
         QueueShortcutHints();
-        MaterialMotion.Reveal(!typeset ? ReaderWorkspace : SourcePane.IsVisible ? SourcePane : WordSurface);
         if (OperatingSystem.IsMacOS())
             NativeMenu.SetMenu(this, typeset ? typesetting!.FileMenu : readerNativeMenu);
         TranslationTab.Classes.Set("tonal", !typeset);
@@ -117,6 +116,7 @@ public sealed partial class MainWindow
         TypesettingTab.Classes.Set("quiet", !typeset);
         if (typeset)
         {
+            MaterialMotion.SlideReveal(WordWorkspace, dx: 16, dy: 0, durationMs: 185);
             HideHoverTranslation();
             DismissDictionary();
             RefreshWordHeading();
@@ -126,6 +126,7 @@ public sealed partial class MainWindow
         }
         else
         {
+            MaterialMotion.SlideReveal(ReaderWorkspace, dx: -16, dy: 0, durationMs: 185);
             overSource = overOutline = false;
             ClearSource();
             Title = "TranslateAssistant";
@@ -148,7 +149,10 @@ public sealed partial class MainWindow
     {
         QueueShortcutHints();
         WordProgress.Text = message;
+        bool wasVisible = WordBusy.IsVisible;
         WordBusy.IsVisible = message is not null;
+        if (!wasVisible && WordBusy.IsVisible)
+            MaterialMotion.Reveal(WordBusy, 140);
         WordHost.IsEnabled = message is null;
         BatchImportButton.IsEnabled = message is null && !busyWithFile && !closing && session?.HasConfirmedTranslations == true;
     }

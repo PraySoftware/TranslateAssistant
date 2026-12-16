@@ -55,9 +55,12 @@ public sealed partial class MainWindow
         {
             hoveredSentenceId = entry.Id;
             HoverTranslationText.Text = owner.GetSentenceEdit(entry)?.Translation;
+            bool wasVisible = HoverTranslationCard.IsVisible;
             HoverTranslationCard.IsVisible = !string.IsNullOrWhiteSpace(HoverTranslationText.Text);
             if (HoverTranslationCard.IsVisible)
                 HoverTranslationCard.Measure(new Size(Math.Max(1, HoverTranslationCanvas.Bounds.Width - 16), double.PositiveInfinity));
+            if (!wasVisible && HoverTranslationCard.IsVisible)
+                MaterialMotion.PopIn(HoverTranslationCard, startScale: 0.96, dy: 4, durationMs: 130);
         }
         if (!HoverTranslationCard.IsVisible)
             return;

@@ -60,7 +60,8 @@ public sealed partial class SettingsWindow
         }
         SettingsScroll.Offset = default;
         PageTitle.Text = index < 0 ? Ui.Text("未找到匹配的设置") : (string)SettingsPages.Children[index].Tag!;
-        if (index >= 0 && selectedCategory != index) MaterialMotion.Reveal(SettingsPages.Children[index]);
+        if (index >= 0 && selectedCategory != index)
+            MaterialMotion.SlideReveal(SettingsPages.Children[index], dx: 0, dy: 8, durationMs: 165);
         selectedCategory = index;
     }
 

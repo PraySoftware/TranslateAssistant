@@ -65,6 +65,7 @@
             <TextBlock Text="{l:Tr '应用主题'}" VerticalAlignment="Center" />
             <ComboBox Grid.Column="1" Name="Appearance" MinWidth="138" AutomationProperties.Name="{l:Tr '应用主题'}" />
           </Grid>
+          <CheckBox Name="ReduceMotion" Content="{l:Tr '减少界面动画'}" />
           <TextBlock Text="{l:Tr '阅读'}" Classes="section" Margin="0,12,0,4"/>
           <Grid ColumnDefinitions="*,Auto" Margin="0,3,0,5">
             <TextBlock Text="{l:Tr '纸张护眼'}" VerticalAlignment="Center" />

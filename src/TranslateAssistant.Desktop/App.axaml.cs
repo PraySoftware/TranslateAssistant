@@ -43,6 +43,7 @@ public sealed partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             AppSettings preferences = new AppSettingsStore().Load();
+            MaterialMotion.Reduced = preferences.ReduceMotion;
             Ui.Initialize(preferences.UiLanguage);
             SetAppearance(preferences.Appearance);
             ApplyPalette(preferences.PaletteColors);

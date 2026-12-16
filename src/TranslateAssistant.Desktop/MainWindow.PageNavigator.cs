@@ -31,6 +31,7 @@ public sealed partial class MainWindow
         SetControls();
         if (navigatorShown)
         {
+            MaterialMotion.SlideReveal(PageNavigatorPanel, dx: -16, dy: 0, durationMs: 185);
             foreach (Image image in PageNavigatorList.GetVisualDescendants().OfType<Image>())
                 QueueThumbnail(image);
             UpdatePageNavigatorSelection(reveal: true);

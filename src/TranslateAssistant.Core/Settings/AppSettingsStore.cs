@@ -52,6 +52,7 @@ public sealed class AppSettingsStore(string? path = null)
                 DictionaryLanguage = ReadLanguage(values.GetValueOrDefault(nameof(AppSettings.DictionaryLanguage))),
                 Appearance = Enum.TryParse(ReadText(nameof(AppSettings.Appearance), ""), true, out AppAppearance appearance)
                     ? appearance : Defaults.Appearance,
+                ReduceMotion = Boolean(nameof(AppSettings.ReduceMotion), Defaults.ReduceMotion),
                 PaperAppearance = Enum.TryParse(paperName, true, out PaperAppearance paper) &&
                     paperName.Equals(Enum.GetName(paper), StringComparison.OrdinalIgnoreCase) ? paper : Defaults.PaperAppearance,
                 PreservePdfImagesInNightPaper = Boolean(nameof(AppSettings.PreservePdfImagesInNightPaper), Defaults.PreservePdfImagesInNightPaper),

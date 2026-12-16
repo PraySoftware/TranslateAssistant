@@ -81,6 +81,7 @@ public sealed partial class SettingsWindow : Window
         SetOcrStorage(settings.OcrDataDirectory);
         Language.SelectedIndex = Math.Max(0, Array.FindIndex(Languages, choice => choice.Language == settings.DictionaryLanguage));
         Appearance.SelectedIndex = (int)settings.Appearance;
+        ReduceMotion.IsChecked = settings.ReduceMotion;
         PaperTone.SelectedIndex = (int)settings.PaperAppearance;
         PreservePdfImagesInNightPaper.IsChecked = settings.PreservePdfImagesInNightPaper;
         AutoAdvanceAfterConfirmTranslation.IsChecked = settings.AutoAdvanceAfterConfirmTranslation;
@@ -170,6 +171,7 @@ public sealed partial class SettingsWindow : Window
             UseDefaultOcrStorage = ocrDataDirectory is null && current.UseDefaultOcrStorage,
             DictionaryLanguage = Languages[Language.SelectedIndex].Language,
             Appearance = (AppAppearance)Appearance.SelectedIndex,
+            ReduceMotion = ReduceMotion.IsChecked == true,
             PaperAppearance = (PaperAppearance)PaperTone.SelectedIndex,
             PreservePdfImagesInNightPaper = PreservePdfImagesInNightPaper.IsChecked == true,
             AutoAdvanceAfterConfirmTranslation = AutoAdvanceAfterConfirmTranslation.IsChecked == true,

@@ -134,6 +134,8 @@ public sealed partial class MainWindow
 
     private void ApplyAppearance()
     {
+        MaterialMotion.Reduced = settings.ReduceMotion;
+        MaterialMotion.ApplyReducedMotionClass(this);
         App.SetAppearance(settings.Appearance);
         App.ApplyPalette(settings.PaletteColors);
         SystemAppearanceMenu.IsChecked = settings.Appearance == AppAppearance.System;

@@ -17,6 +17,7 @@ using TranslateAssistant.Core.Ocr;
 using TranslateAssistant.Core.Pdf;
 using TranslateAssistant.Core.Projects;
 using TranslateAssistant.Core.Platform;
+using TranslateAssistant.Core.Settings;
 
 namespace TranslateAssistant.Desktop;
 
@@ -44,9 +45,15 @@ public sealed partial class MainWindow : Window
 
     public MainWindow() : this(null) { }
 
-    public MainWindow(string? initialPath)
+    public MainWindow(string? initialPath) : this(initialPath, new AppSettingsStore()) => LoadAssistantKey();
+
+    internal MainWindow(string? initialPath, AppSettingsStore settingsStore)
     {
+        this.settingsStore = settingsStore;
         InitializeComponent();
+        WorkspaceShell.AddHandler(DragDrop.DragEnterEvent, WorkspaceFileDrag, handledEventsToo: true);
+        WorkspaceShell.AddHandler(DragDrop.DragOverEvent, WorkspaceFileDrag, handledEventsToo: true);
+        WorkspaceShell.AddHandler(DragDrop.DropEvent, WorkspaceFileDrag, handledEventsToo: true);
         AddHandler(KeyDownEvent, FindReplaceShortcut, RoutingStrategies.Tunnel);
         settings = settingsStore.Load();
         ApplyAppearance();
@@ -60,7 +67,6 @@ public sealed partial class MainWindow : Window
         ConnectSource();
         BindReaderContextMenu();
         ConfigureNativeReaderMenu();
-        LoadAssistantKey();
         LoadLayerDefaults();
         ocrDiagnostics = OpenOcrDiagnostics(settings);
         initialProjectPath = initialPath;
@@ -143,7 +149,7 @@ public sealed partial class MainWindow : Window
         return await DocumentSession.ImportAsync(input, Path.GetFileName(path));
     }
 
-    private async Task OpenDocument(Func<Task<DocumentSession>> load)
+    internal async Task OpenDocument(Func<Task<DocumentSession>> load)
     {
         if (busyWithFile)
             return;
@@ -1046,10 +1052,10 @@ public sealed partial class MainWindow : Window
         ToolTip.SetTip(InspectorButton, Chord(ShortcutAction.ToggleInspector).IsBound
             ? $"{inspectorTip} · {Chord(ShortcutAction.ToggleInspector).Label}" : inspectorTip);
         PageCanvas.IsEnabled = editable;
-        EmptyState.IsVisible = !hasDocument;
-        OpenFileButton.IsEnabled = ImportGitMenu.IsEnabled = !busyWithFile && !closing && !IsSaving;
+        EmptyReaderCard.IsVisible = !hasDocument;
+        EmptyReaderCard.IsEnabled = OpenFileButton.IsEnabled = ImportGitMenu.IsEnabled = !busyWithFile && !closing && !IsSaving;
         SettingsButton.IsEnabled = !busyWithFile && !closing && !IsSaving;
-        GitSyncButton.IsEnabled = editable && !hasJob && !IsSaving;
+        GitSyncButton.IsEnabled = CanSyncGit;
         AssistantHubButton.IsEnabled = PiAgentMenu.IsEnabled = TerminologyMenu.IsEnabled = editable;
         ReaderLayersButton.IsEnabled = !busyWithFile && !closing;
         OcrLayerMenu.IsEnabled = TranslationLayerMenu.IsEnabled = editable;

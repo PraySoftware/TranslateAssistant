@@ -100,6 +100,13 @@ public sealed partial class DocumentSession
 
     private void PushUndo(UndoEntry entry)
     {
+        // Keep a batch together without moving its changes across an intervening user edit.
+        if (entry.Kind == ProjectUndoKind.Sentence && entry.Operation is { } operation &&
+            undoHistory.Count > 0 && undoHistory[^1].Kind == entry.Kind && undoHistory[^1].Operation == operation)
+        {
+            undoHistory[^1].Restore.AddRange(entry.Restore);
+            return;
+        }
         undoHistory.Add(entry);
         if (undoHistory.Count > UndoLimit)
             undoHistory.RemoveAt(0);

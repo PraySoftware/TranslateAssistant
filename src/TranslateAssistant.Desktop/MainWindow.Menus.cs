@@ -14,6 +14,13 @@ public sealed partial class MainWindow
     private QaWindow? qaWindow;
     private DocumentSession? qaOwner;
 
+    private async void BatchTranslateClicked(object? sender, RoutedEventArgs e)
+    {
+        if (session is not { } owner || !BatchTranslateMenu.IsEnabled)
+            return;
+        await ShowBatchTranslation(owner);
+    }
+
     private void QaClicked(object? sender, RoutedEventArgs e)
     {
         if (session is not { } owner || busyWithFile || closing) return;

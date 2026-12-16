@@ -12,6 +12,9 @@ public sealed partial class MainWindow
         ExportTranslationButton.IsEnabled = !busyWithFile && !closing && session?.HasConfirmedTranslations == true;
         BatchImportButton.IsEnabled = ExportTranslationButton.IsEnabled && !wordCommandRunning;
         QaMenu.IsEnabled = session is not null && !busyWithFile && !closing;
+        BatchTranslateMenu.IsEnabled = QaMenu.IsEnabled && runningBatchTranslation is null;
+        BatchTranslationStatus.IsVisible = runningBatchTranslation is not null;
+        ShortcutStrip.IsVisible = runningBatchTranslation is null;
     }
 
     private async void ExportTranslationClicked(object? sender, RoutedEventArgs e) => await ExportTranslation();

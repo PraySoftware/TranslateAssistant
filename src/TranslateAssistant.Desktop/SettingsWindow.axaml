@@ -124,7 +124,7 @@
           <CheckBox Name="UseGlossaryInAnalysis" Content="{l:Tr '语言分析默认使用项目术语表与 Kiwi 用户词典'}" />
         </StackPanel>
         </StackPanel>
-        <StackPanel Tag="{l:Tr 'AI 服务'}" Spacing="6">
+        <StackPanel Name="ProviderPage" Tag="{l:Tr 'AI 服务'}" Spacing="6">
         <StackPanel Spacing="6">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Classes="section" VerticalAlignment="Center" Text="{l:Tr '服务优先级'}"/>

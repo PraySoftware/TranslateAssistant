@@ -10,6 +10,8 @@ public sealed partial class SettingsWindow
 {
     private readonly List<AiProvider> providers = [];
 
+    internal void FocusProviderSettings() => SelectCategory(SettingsPages.Children.IndexOf(ProviderPage));
+
     private async void AddProvider(object? sender, RoutedEventArgs args) => await EditProvider(-1);
 
     private async Task EditProvider(int index)

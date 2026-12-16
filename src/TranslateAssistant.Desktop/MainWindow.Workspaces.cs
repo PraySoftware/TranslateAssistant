@@ -19,11 +19,63 @@ public sealed partial class MainWindow
         new("OpenDocument (.odt)") { Patterns = ["*.odt"], AppleUniformTypeIdentifiers = ["org.oasis-open.opendocument.text"] }
     ];
 
+    internal enum DropTarget { None, Reader, Typesetting }
+
+    internal static DropTarget GetDropTarget(string path)
+    {
+        if (IsProject(path) || Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
+            return DropTarget.Reader;
+        return WordFiles.Supports(path) ? DropTarget.Typesetting : DropTarget.None;
+    }
+
+    private async void WorkspaceFileDrag(object? sender, DragEventArgs e)
+    {
+        if (!e.DataTransfer.Contains(DataFormat.File)) return;
+        e.Handled = true;
+        e.DragEffects = DragDropEffects.None;
+        if (closing || busyWithFile || IsSaving || wordCommandRunning ||
+            e.DataTransfer.TryGetFiles() is not { } items) return;
+
+        foreach (var item in items)
+        {
+            if (item is not IStorageFile file || file.TryGetLocalPath() is not { } path) continue;
+            var target = GetDropTarget(path);
+            if (target == DropTarget.None) continue;
+            e.DragEffects = DragDropEffects.Copy;
+            if (e.RoutedEvent != DragDrop.DropEvent) return;
+
+            if (target == DropTarget.Typesetting)
+                await OpenTypesetting(path);
+            else
+            {
+                var previous = session;
+                string? message = StatusText.Text;
+                await OpenDocument(() => OpenPath(path));
+                if (!ReferenceEquals(session, previous))
+                    SwitchWorkspace(false);
+                else if (WordWorkspace.IsVisible && message != StatusText.Text)
+                    SourceHint.Text = StatusText.Text;
+            }
+            return;
+        }
+    }
+
     private async void ShowTranslation(object? sender, RoutedEventArgs e)
     {
         if (WordWorkspace.IsVisible && await StageEmbedded()) SwitchWorkspace(false);
     }
     private async void ShowTypesetting(object? sender, RoutedEventArgs e) => await OpenTypesetting();
+
+    private async void NewTypesettingClicked(object? sender, RoutedEventArgs e)
+    {
+        if (typesetting is null)
+        {
+            await OpenTypesetting();
+            return;
+        }
+        SwitchWorkspace(true);
+        await typesetting.Run(WordAction.New);
+    }
 
     private async Task OpenTypesetting(string? path = null)
     {

@@ -238,7 +238,7 @@
   </Window.Styles>
 
   <Grid>
-  <Grid Name="WorkspaceShell" RowDefinitions="Auto,*,36" IsVisible="False">
+  <Grid Name="WorkspaceShell" RowDefinitions="Auto,*,36" IsVisible="False" DragDrop.AllowDrop="True">
     <Border Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1" Padding="18,0">
       <Grid Classes="material" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16" MinHeight="60">
         <Border Background="{DynamicResource ReaderInset}" CornerRadius="18" Padding="3" VerticalAlignment="Center">
@@ -296,6 +296,7 @@
             <MenuItem Header="{l:Tr '工具'}">
               <MenuItem Name="PiAgentMenu" Header="Pi Agent" Click="OpenPiAgentClicked" />
               <MenuItem Name="AssistantHubButton" Header="{l:Tr 'AI 对话与历史'}" Click="AssistantHubClicked" />
+              <MenuItem Name="BatchTranslateMenu" Header="{l:Tr '批量预翻译（草稿）…'}" Click="BatchTranslateClicked" />
               <MenuItem Name="QaMenu" Header="{l:Tr '译文体检（QA）…'}" Click="QaClicked" />
               <MenuItem Name="TerminologyMenu" Header="{l:Tr '术语工作台'}" Click="TerminologyClicked" />
               <MenuItem Name="GitSyncButton" Header="{l:Tr 'Git 工作区'}" Click="GitSyncClicked" />
@@ -573,14 +574,27 @@
                        Foreground="{DynamicResource ReaderInk}" />
           </Border>
         </Canvas>
-        <StackPanel Name="EmptyState" Width="300" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
-          <Border Width="55" Height="55" Background="{DynamicResource ReaderSelected}" CornerRadius="16" HorizontalAlignment="Center">
-            <PathIcon Data="{StaticResource DocumentIcon}" Foreground="{DynamicResource ReaderAccent}" Width="25" Height="25"
-                      HorizontalAlignment="Center" VerticalAlignment="Center" />
-          </Border>
-          <TextBlock Text="{l:Tr '打开 PDF 或工程'}" FontSize="23" FontWeight="SemiBold" Foreground="{DynamicResource ReaderInk}" TextAlignment="Center" />
-          <Button Classes="primary" Content="{l:Tr '选择文件'}" HorizontalAlignment="Center" Click="OpenFileClicked" />
-        </StackPanel>
+        <Border Name="EmptyReaderCard" Classes="mdCard" Width="480" Padding="32" CornerRadius="24"
+                HorizontalAlignment="Center" VerticalAlignment="Center">
+          <StackPanel Spacing="12">
+            <Border Width="52" Height="52" Background="{DynamicResource MdTonalContainer}" CornerRadius="16" HorizontalAlignment="Center">
+              <PathIcon Data="{StaticResource DocumentIcon}" Foreground="{DynamicResource MdOnTonalContainer}"
+                        Width="24" Height="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <TextBlock Text="TranslateAssistant" FontSize="24" FontWeight="SemiBold"
+                       Foreground="{DynamicResource ReaderInk}" TextAlignment="Center" />
+            <TextBlock Text="{l:Tr '拖入 PDF、工程或文档文件，或从下方开始'}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource ReaderMuted}" TextAlignment="Center" />
+            <StackPanel MinWidth="220" HorizontalAlignment="Center" Margin="0,10,0,0" Spacing="8">
+              <Button Classes="primary" Content="{l:Tr '打开 PDF 或工程'}" Click="OpenFileClicked"
+                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+              <Button Classes="tonal" Content="{l:Tr '新建排版文档'}" Click="NewTypesettingClicked"
+                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+              <Button Classes="quiet" Content="{l:Tr '配置 AI 服务'}" Click="ProviderSettingsClicked"
+                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
       </Grid>
 
         <Border Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Name="ReaderBar" Background="{DynamicResource ReaderSurface}"
@@ -801,6 +815,13 @@
                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
         <TextBlock Grid.Column="1" Name="SourceHint" IsVisible="False" Foreground="{DynamicResource ReaderMuted}"
                    FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <StackPanel Grid.Column="2" Name="BatchTranslationStatus" IsVisible="False" Orientation="Horizontal"
+                    VerticalAlignment="Center" Spacing="10">
+          <ProgressBar Name="BatchTranslationProgressBar" Width="150" Height="5" VerticalAlignment="Center"
+                       Foreground="{DynamicResource ReaderAccent}" AutomationProperties.Name="{l:Tr '批量预翻译（草稿）'}" />
+          <Button Name="CancelBatchTranslationButton" Classes="tonal" Padding="10,3" FontSize="12"
+                  Content="{l:Tr '停止生成'}" Click="CancelBatchTranslationClicked" />
+        </StackPanel>
         <ScrollViewer Grid.Column="2" Name="ShortcutStrip" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
                       MaxWidth="780" VerticalAlignment="Center">
           <StackPanel Name="ShortcutHints" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="False" />

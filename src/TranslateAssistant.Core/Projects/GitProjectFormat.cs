@@ -226,13 +226,14 @@ internal static class GitProjectFormat
             ? Decode<Edit>(baseBytes).Value
             : local.Value with
             {
-                OriginalText = null, OriginalConfirmed = false, Translation = null,
+                OriginalText = null, OriginalConfirmed = false, Translation = null, TranslationDraft = null,
                 IsDeleted = false, Tags = null, ReviewOnly = false
             };
 
         if (!TryMergeScalar(prior.OriginalText, local.Value.OriginalText, remote.Value.OriginalText, out string? origText) ||
             !TryMergeScalar(prior.OriginalConfirmed, local.Value.OriginalConfirmed, remote.Value.OriginalConfirmed, out bool origConfirmed) ||
             !TryMergeScalar(prior.Translation, local.Value.Translation, remote.Value.Translation, out string? translation) ||
+            !TryMergeScalar(prior.TranslationDraft, local.Value.TranslationDraft, remote.Value.TranslationDraft, out string? draft) ||
             !TryMergeScalar(prior.IsDeleted, local.Value.IsDeleted, remote.Value.IsDeleted, out bool isDeleted) ||
             !TryMergeScalar(prior.ReviewOnly, local.Value.ReviewOnly, remote.Value.ReviewOnly, out bool reviewOnly))
             return false;
@@ -244,6 +245,7 @@ internal static class GitProjectFormat
             OriginalText = origText,
             OriginalConfirmed = origConfirmed,
             Translation = translation,
+            TranslationDraft = draft,
             IsDeleted = isDeleted,
             ReviewOnly = reviewOnly,
             Tags = mergedTags
@@ -488,7 +490,7 @@ internal static class GitProjectFormat
         Edit current = Decode<Edit>(local);
         return JsonSerializer.SerializeToNode(current with
         {
-            Value = current.Value with { OriginalText = null, OriginalConfirmed = false, Translation = null,
+            Value = current.Value with { OriginalText = null, OriginalConfirmed = false, Translation = null, TranslationDraft = null,
                 IsDeleted = false, Tags = null, ReviewOnly = false }
         }, Json);
     }

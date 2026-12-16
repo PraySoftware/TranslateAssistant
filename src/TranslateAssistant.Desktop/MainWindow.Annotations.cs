@@ -148,7 +148,10 @@ public sealed partial class MainWindow
     private async Task<bool> ConfirmLeave(Window? dialogOwner = null)
     {
         if (session?.IsDirty != true)
+        {
+            runningBatchTranslation?.Cancel();
             return true;
+        }
         var cancel = new Button { Content = Ui.Text("取消") };
         var discard = new Button { Content = Ui.Text("放弃更改") };
         var save = new Button { Content = Ui.Text("保存工程"), Classes = { "primary" } };
@@ -161,6 +164,7 @@ public sealed partial class MainWindow
         if (choice == LeaveChoice.Cancel)
             return false;
         runningOcr?.Cancel();
+        runningBatchTranslation?.Cancel();
         return choice == LeaveChoice.Discard || (choice == LeaveChoice.Save && await SaveProject(saveAs: false, dialogOwner));
     }
 

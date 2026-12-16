@@ -5,11 +5,14 @@ namespace TranslateAssistant.Desktop;
 
 public sealed partial class MainWindow
 {
+    private bool CanSyncGit => session is not null && !busyWithFile && !closing && !IsSaving &&
+        runningOcr is null && runningBatchTranslation is null;
+
     private async void GitSyncClicked(object? sender, RoutedEventArgs e) => await ShowGitSync();
 
     private async Task ShowGitSync()
     {
-        if (session is not { } owner || busyWithFile || closing || runningOcr is not null || IsSaving)
+        if (session is not { } owner || !CanSyncGit)
             return;
         var window = new GitWorkspaceWindow(owner, SynchronizeAsync, EditLocalAsync);
         ConnectProjectUndo(window);
@@ -42,7 +45,7 @@ public sealed partial class MainWindow
 
         async Task<string> ApplyOperation(Func<Task<GitLocalResult>> apply)
         {
-            if (busyWithFile || closing || runningOcr is not null || !ReferenceEquals(session, owner))
+            if (!CanSyncGit || !ReferenceEquals(session, owner))
                 throw new InvalidOperationException(Ui.Text("请在工程空闲后再操作 Git。"));
             busyWithFile = true;
             SetControls();
@@ -62,8 +65,7 @@ public sealed partial class MainWindow
                     return result.Message + Ui.Text("。保存工程后可保留同步结果和仓库连接。");
                 if (owner.IsDirty)
                     await owner.SaveAsync(path);
-                // Git only sees confirmed text. Keep unconfirmed drafts in the editors and say so,
-                // instead of refusing to commit until every sentence is confirmed.
+                // Git includes saved AI drafts. Manual edits stay in the editor until confirmed.
                 string message = sentenceDrafts.Count > 0 ? result.Message + Ui.Text("。还有原文或译文待确认。") : result.Message;
                 StatusText.Text = message;
                 return message;

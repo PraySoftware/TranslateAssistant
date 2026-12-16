@@ -157,8 +157,25 @@ public sealed partial class MainWindow
             metadata.Add(Ui.Text("AI 上下文"));
         if (mergeSentenceIds.Contains(entry.Id))
             metadata.Add(Ui.Text("已多选"));
-        if (metadata.Count != 0)
-            description.Children.Add(new TextBlock { Text = string.Join(" · ", metadata), Classes = { "outlineMeta" } });
+        string? aiDraft = string.IsNullOrWhiteSpace(edit?.Translation) && !string.IsNullOrWhiteSpace(edit?.TranslationDraft)
+            ? edit.TranslationDraft : null;
+        if (metadata.Count != 0 || aiDraft is not null)
+        {
+            var details = new DockPanel();
+            if (aiDraft is not null)
+                details.Children.Add(new Border
+                {
+                    Background = App.Brush("MdTonalContainer"), CornerRadius = new CornerRadius(5),
+                    Padding = new Thickness(6, 2), Margin = new Thickness(0, 0, 6, 0),
+                    Child = new TextBlock { Text = Ui.Text("AI 草稿"), FontSize = 11, Foreground = App.Brush("MdOnTonalContainer") }
+                });
+            details.Children.Add(new TextBlock
+            {
+                Text = string.Join(" · ", metadata), Classes = { "outlineMeta" },
+                VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            description.Children.Add(details);
+        }
         if (!expanded && edit?.Tags is { Count: > 0 } tags)
             description.Children.Add(ShowOutlineTags(tags));
         var locate = new Button
@@ -205,7 +222,7 @@ public sealed partial class MainWindow
 
         var contents = new StackPanel { Children = { new Border { Classes = { "outlineHeading" }, Child = heading } } };
         if (expanded)
-            contents.Children.Add(MakeSentenceEditor(owner, entry, comparison!, edit));
+            contents.Children.Add(MakeSentenceEditor(owner, entry, comparison!, edit, aiDraft));
         var row = new Border { Classes = { "outlineRow" }, Child = contents, ContextMenu = CreateSentenceMenu(owner, entry) };
         row.Classes.Set("active", active);
         row.Classes.Set("assistantContext", assistantContextIds.Contains(entry.Id) || mergeSentenceIds.Contains(entry.Id));
@@ -213,15 +230,16 @@ public sealed partial class MainWindow
     }
 
     private Control MakeSentenceEditor(DocumentSession owner, SentenceOutlineEntry entry, OcrComparison comparison,
-        SentenceEdit? edit)
+        SentenceEdit? edit, string? aiDraft)
     {
         var key = (entry.Id, entry.Locations[0].Regions[0]);
         SentenceDraft? draft = sentenceDrafts.GetValueOrDefault(key);
         string confirmedOriginal = edit?.OriginalText ?? entry.Text;
         string confirmedTranslation = edit?.Translation ?? string.Empty;
+        string savedTranslation = aiDraft ?? confirmedTranslation;
         bool originalConfirmed = edit?.OriginalConfirmed == true;
         var original = MakeEditor(draft?.Original ?? confirmedOriginal, Ui.Text("输入校订后的原文"));
-        var translation = MakeEditor(draft?.Translation ?? confirmedTranslation, Ui.Text("输入翻译文本"));
+        var translation = MakeEditor(draft?.Translation ?? savedTranslation, Ui.Text("输入翻译文本"));
         ResetTextUndo(original);
         ResetTextUndo(translation);
         sentenceInput = original;
@@ -278,8 +296,25 @@ public sealed partial class MainWindow
         }
         editor.Children.Add(EditorField(Ui.Text("原文"), original,
             MakeAssistantAction(owner, entry, comparison, original, translation, AssistantTask.OcrReview), copy, confirmOriginal));
-        editor.Children.Add(EditorField(Ui.Text("译文"), translation,
-            MakeAssistantAction(owner, entry, comparison, original, translation, AssistantTask.Translation), confirmTranslation));
+        var assist = MakeAssistantAction(owner, entry, comparison, original, translation, AssistantTask.Translation);
+        if (aiDraft is not null)
+        {
+            var discard = new Button
+            {
+                Content = Ui.Text("丢弃草稿"), Classes = { "quiet" }, FontSize = 11, Padding = new Thickness(6, 4)
+            };
+            discard.Click += (_, _) =>
+            {
+                if (!ReferenceEquals(session, owner))
+                    return;
+                owner.SetTranslationDraft(entry, null);
+                SetControls();
+                RefreshSentenceOutline(entry.Id);
+            };
+            editor.Children.Add(EditorField(Ui.Text("译文"), translation, discard, assist, confirmTranslation));
+        }
+        else
+            editor.Children.Add(EditorField(Ui.Text("译文"), translation, assist, confirmTranslation));
         editor.Children.Add(MakeOutlineReviewActions(owner, entry, edit));
 
         original.TextChanging += (_, _) => UpdateDraft();
@@ -304,14 +339,20 @@ public sealed partial class MainWindow
         {
             if (!ReferenceEquals(session, owner))
                 return;
-            confirmedTranslation = translation.Text ?? string.Empty;
-            owner.ConfirmSentenceTranslation(entry, confirmedTranslation);
+            savedTranslation = confirmedTranslation = translation.Text ?? string.Empty;
+            owner.GroupSentenceConfirmations(() =>
+            {
+                owner.ConfirmSentenceTranslation(entry, confirmedTranslation);
+                owner.SetTranslationDraft(entry, null);
+            });
             ResetTextUndo(translation);
             App.Log.Write("校对", "确认译文", "完成", $"工程 {owner.DiagnosticId} · 第 {entry.Page + 1} 页");
             InvalidatePageNavigator();
             StatusText.Text = Ui.Text("译文已确认");
             UpdateDraft();
             SetControls();
+            if (aiDraft is not null)
+                RefreshSentenceOutline(entry.Id);
         };
         UpdateDraft();
         return new Border { Classes = { "outlineEditor" }, Child = editor };
@@ -333,9 +374,10 @@ public sealed partial class MainWindow
             string originalText = original.Text ?? string.Empty;
             string translationText = translation.Text ?? string.Empty;
             string? pendingOriginal = originalText == confirmedOriginal ? null : originalText;
-            string? pendingTranslation = translationText == confirmedTranslation ? null : translationText;
+            // A saved AI draft needs confirmation, but isn't an unsaved local edit.
+            string? pendingTranslation = translationText == savedTranslation ? null : translationText;
             confirmOriginal.IsEnabled = pendingOriginal is not null || !originalConfirmed;
-            confirmTranslation.IsEnabled = pendingTranslation is not null;
+            confirmTranslation.IsEnabled = translationText != confirmedTranslation;
             if (pendingOriginal is null && pendingTranslation is null)
                 sentenceDrafts.Remove(key);
             else
@@ -353,11 +395,11 @@ public sealed partial class MainWindow
 
     private static StackPanel EditorField(string label, TextBox input, params Button[] buttons)
     {
-        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
         header.Children.Add(new TextBlock { Text = label, Classes = { "outlineField" }, FontWeight = FontWeight.SemiBold,
             FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
         AutomationProperties.SetName(input, label);
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, ItemSpacing = 4 };
         foreach (Button button in buttons)
             actions.Children.Add(button);
         Grid.SetColumn(actions, 1);
@@ -366,6 +408,9 @@ public sealed partial class MainWindow
     }
 
     private sealed record SentenceDraft(string? Original, string? Translation);
+
+    private bool HasPendingOriginal(SentenceOutlineEntry entry) =>
+        sentenceDrafts.GetValueOrDefault((entry.Id, entry.Locations[0].Regions[0]))?.Original is not null;
 
     private void RefreshOutlineDuringRecognition()
     {

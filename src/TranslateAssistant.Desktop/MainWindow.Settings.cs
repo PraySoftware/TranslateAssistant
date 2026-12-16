@@ -9,7 +9,7 @@ namespace TranslateAssistant.Desktop;
 
 public sealed partial class MainWindow
 {
-    private readonly AppSettingsStore settingsStore = new();
+    private readonly AppSettingsStore settingsStore;
     private readonly AssistantCredentialStore credentialStore = new();
     private AppSettings settings = new();
     private AiProvider[] configured = [];
@@ -29,7 +29,10 @@ public sealed partial class MainWindow
 
     private async void SettingsClicked(object? sender, RoutedEventArgs e) => await ShowSettings();
 
-    private async Task ShowSettings(bool focusShortcuts = false)
+    private async void ProviderSettingsClicked(object? sender, RoutedEventArgs e) =>
+        await ShowSettings(window => window.FocusProviderSettings());
+
+    private async Task ShowSettings(Action<SettingsWindow>? focus = null)
     {
         if (busyWithFile || closing)
             return;
@@ -39,8 +42,8 @@ public sealed partial class MainWindow
         string paddleDevice = $"PaddleOCR {RuntimeDeviceStatus(paddleRuntime, worker)}";
         var dialog = new SettingsWindow(settings, projectDpi,
             Ui.Format($"当前设备 · {paddleDevice} · Surya {RuntimeDeviceStatus(suryaRuntime, suryaWorker)}"), configured, credentialError);
-        if (focusShortcuts)
-            dialog.Opened += (_, _) => dialog.FocusShortcutSettings();
+        if (focus is not null)
+            dialog.Opened += (_, _) => focus(dialog);
         if (await dialog.ShowDialog<SettingsResult?>(this) is not { } result)
             return;
 

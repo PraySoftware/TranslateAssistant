@@ -9,6 +9,31 @@ namespace TranslateAssistant.Tests;
 public sealed class ProjectWorkflowTests
 {
     [Fact]
+    public async Task GitMergesDraftWithTagsButDetectsCompetingDrafts()
+    {
+        using var files = new TestFiles();
+        using var session = await Open(files.WritePdf());
+        session.TryApplyOcr(0, [Line("An example.", .20)], false, default);
+        var entry = Assert.Single(session.CreateSentenceOutline().Entries);
+        session.ConfirmSentenceOriginal(entry, entry.Text);
+        var header = new GitProjectHeader(1, new string('A', 64), session.Document.PageCount);
+        Dictionary<string, byte[]> Tree() => GitProjectFormat.Write(session.State, header);
+        var baseline = Tree();
+        session.SetSentenceTags(entry, ["复查"]);
+        var local = Tree();
+        Assert.Equal(ProjectUndoKind.Tags, session.UndoLastChange());
+        session.SetTranslationDraft(entry, "译文草稿");
+        var remote = Tree();
+        var merged = GitProjectFormat.Read(GitProjectFormat.Merge(baseline, local, remote), session.State, header);
+        var edit = Assert.Single(merged.SentenceEdits!).Value;
+        Assert.Equal("译文草稿", edit.TranslationDraft);
+        Assert.Null(edit.Translation);
+        Assert.Contains("复查", edit.Tags!);
+        session.SetTranslationDraft(entry, "另一份草稿");
+        Assert.Throws<GitProjectConflictException>(() => GitProjectFormat.Merge(baseline, Tree(), remote));
+    }
+
+    [Fact]
     public async Task SplittingAndMergingKeepLocationsAndDoNotReplaceAnAdjacentSentence()
     {
         using var files = new TestFiles();

@@ -452,7 +452,7 @@ public sealed partial class MainWindow
         };
         Window dialog = MakeDialog(Ui.Text("快捷键参考"), scroll, settingsButton, done);
         dialog.Width = 510;
-        settingsButton.Click += async (_, _) => { dialog.Close(); await ShowSettings(focusShortcuts: true); };
+        settingsButton.Click += async (_, _) => { dialog.Close(); await ShowSettings(window => window.FocusShortcutSettings()); };
         done.Click += (_, _) => dialog.Close();
         await dialog.ShowDialog(this);
     }

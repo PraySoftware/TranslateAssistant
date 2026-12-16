@@ -22,6 +22,9 @@ public sealed record SentenceEdit(int Page, PageQuad Anchor, string? OriginalTex
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? SelectionId { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TranslationDraft { get; init; }
+
     [JsonConverter(typeof(SentenceTagsConverter))]
     public IReadOnlyList<string>? Tags
     {

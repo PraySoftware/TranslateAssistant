@@ -466,6 +466,7 @@ public sealed partial class DocumentSession : IDisposable
             SentenceEdit changed = EmptySentenceEdit(sentence) with
             {
                 OriginalText = originalText, Translation = translation, OriginalConfirmed = originalConfirmed,
+                TranslationDraft = translation == prior?.Translation ? prior?.TranslationDraft : null,
                 IsDeleted = exact?.Edit.IsDeleted == true, Tags = exact?.Edit.Tags
             };
             bool keep = originalText is not null || translation is not null || HasReview(changed) ||

@@ -264,14 +264,26 @@ public sealed partial class MainWindow
                     UpdateBadgeButton.Content = Ui.Format($"↑ 新版本 {activeInfo.TagName}");
                     UpdateBadgeButton.IsVisible = true;
                     latestText.Text = Ui.Format($"最新版本 {activeInfo.TagName}");
-                    string sizeText = activeInfo.AssetSizeBytes is { } bytes ? $"（{bytes / (1024.0 * 1024.0):F1} MB）" : "";
-                    statusLabel.Text = Ui.Format($"发现新版本 {activeInfo.ReleaseName}{sizeText}。");
+                    if (activeInfo.AssetDownloadUrl is not null)
+                    {
+                        downloadButton.IsVisible = true;
+                        string variantText = activeInfo.IsFrameworkDependent ? Ui.Text("依赖框架版") : Ui.Text("自包含版");
+                        if (activeInfo.AssetSizeBytes is { } bytes)
+                        {
+                            double sizeMb = bytes / (1024.0 * 1024.0);
+                            statusLabel.Text = Ui.Format($"发现新版本 {activeInfo.ReleaseName}（{variantText}，{sizeMb:F1} MB）。");
+                        }
+                        else
+                            statusLabel.Text = Ui.Format($"发现新版本 {activeInfo.ReleaseName}（{variantText}）。");
+                    }
+                    else
+                        statusLabel.Text = Ui.Format($"发现新版本 {activeInfo.ReleaseName}。");
+
                     if (!string.IsNullOrWhiteSpace(activeInfo.ReleaseNotes))
                     {
                         notesText.Text = activeInfo.ReleaseNotes;
                         notesCard.IsVisible = true;
                     }
-                    downloadButton.IsVisible = activeInfo.AssetDownloadUrl is not null;
                 }
                 else
                 {

@@ -51,6 +51,125 @@ public sealed class UpdateDownloadTests
         Assert.Empty(Directory.GetFiles(directory));
     }
 
+
+    [Fact]
+    public async Task DownloadsFrameworkDependentPackageAndVerifiesChecksum()
+    {
+        using var files = new TestFiles();
+        byte[] payload = MakeSmallPayload();
+        const string baseUrl = "https://example.test/download";
+        string frameworkName = "TranslateAssistant-v0.6.8-win-x64-framework-dependent.zip";
+        string selfContainedName = "TranslateAssistant-v0.6.8-win-x64.zip";
+        string frameworkUrl = $"{baseUrl}/{frameworkName}";
+        string selfContainedUrl = $"{baseUrl}/{selfContainedName}";
+        string checksumsUrl = $"{baseUrl}/SHA256SUMS.txt";
+        string checksums = $"{Hash(payload)}  {frameworkName}\n{Hash(payload)}  {selfContainedName}\n";
+        using var handler = new PackageHandler(checksumsUrl, checksums, new() { [frameworkUrl] = payload });
+        using var http = new HttpClient(handler);
+        var update = PackageUpdate(frameworkName, frameworkUrl, payload.Length, checksumsUrl, frameworkDependent: true);
+
+        var result = await new AppUpdateService(http).DownloadAndVerifyAsync(
+            update, files.PathFor("updates"), null, default);
+
+        Assert.True(result.ChecksumVerified);
+        Assert.Equal(frameworkName, Path.GetFileName(result.ZipPath));
+        byte[] actual = await File.ReadAllBytesAsync(result.ZipPath);
+        Assert.True(payload.AsSpan().SequenceEqual(actual));
+        Assert.Contains(frameworkUrl, handler.Requests);
+        Assert.DoesNotContain(selfContainedUrl, handler.Requests);
+    }
+
+    [Fact]
+    public async Task MissingFrameworkChecksumFallsBackToSelfContainedPackage()
+    {
+        using var files = new TestFiles();
+        byte[] payload = MakeSmallPayload();
+        const string baseUrl = "https://example.test/download";
+        string frameworkName = "TranslateAssistant-v0.6.8-win-x64-framework-dependent.zip";
+        string selfContainedName = "TranslateAssistant-v0.6.8-win-x64.zip";
+        string frameworkUrl = $"{baseUrl}/{frameworkName}";
+        string selfContainedUrl = $"{baseUrl}/{selfContainedName}";
+        string checksumsUrl = $"{baseUrl}/SHA256SUMS.txt";
+        string checksums = $"{Hash(payload)}  {selfContainedName}\n";
+        using var handler = new PackageHandler(checksumsUrl, checksums, new() { [selfContainedUrl] = payload });
+        using var http = new HttpClient(handler);
+        var update = PackageUpdate(frameworkName, frameworkUrl, payload.Length, checksumsUrl, frameworkDependent: true);
+
+        var result = await new AppUpdateService(http).DownloadAndVerifyAsync(
+            update, files.PathFor("updates"), null, default);
+
+        Assert.True(result.ChecksumVerified);
+        Assert.Equal(selfContainedName, Path.GetFileName(result.ZipPath));
+        byte[] actual = await File.ReadAllBytesAsync(result.ZipPath);
+        Assert.True(payload.AsSpan().SequenceEqual(actual));
+        Assert.DoesNotContain(frameworkUrl, handler.Requests);
+        Assert.Contains(selfContainedUrl, handler.Requests);
+    }
+
+    [Fact]
+    public async Task NotFoundFrameworkDownloadFallsBackToSelfContainedPackage()
+    {
+        using var files = new TestFiles();
+        byte[] payload = MakeSmallPayload();
+        const string baseUrl = "https://example.test/download";
+        string frameworkName = "TranslateAssistant-v0.6.8-win-x64-framework-dependent.zip";
+        string selfContainedName = "TranslateAssistant-v0.6.8-win-x64.zip";
+        string frameworkUrl = $"{baseUrl}/{frameworkName}";
+        string selfContainedUrl = $"{baseUrl}/{selfContainedName}";
+        string checksumsUrl = $"{baseUrl}/SHA256SUMS.txt";
+        string checksums = $"{Hash(payload)}  {frameworkName}\n{Hash(payload)}  {selfContainedName}\n";
+        using var handler = new PackageHandler(checksumsUrl, checksums, new() { [selfContainedUrl] = payload });
+        using var http = new HttpClient(handler);
+        var update = PackageUpdate(frameworkName, frameworkUrl, payload.Length, checksumsUrl, frameworkDependent: true);
+
+        var result = await new AppUpdateService(http).DownloadAndVerifyAsync(
+            update, files.PathFor("updates"), null, default);
+
+        Assert.True(result.ChecksumVerified);
+        Assert.Equal(selfContainedName, Path.GetFileName(result.ZipPath));
+        byte[] actual = await File.ReadAllBytesAsync(result.ZipPath);
+        Assert.True(payload.AsSpan().SequenceEqual(actual));
+        Assert.Contains(frameworkUrl, handler.Requests);
+        Assert.Contains(selfContainedUrl, handler.Requests);
+    }
+
+    private static byte[] MakeSmallPayload()
+    {
+        var payload = new byte[4096];
+        new Random(7).NextBytes(payload);
+        return payload;
+    }
+
+    private static string Hash(byte[] payload) => Convert.ToHexStringLower(SHA256.HashData(payload));
+
+    private static AppUpdateInfo PackageUpdate(string assetName, string assetUrl, long? size, string checksumsUrl,
+        bool frameworkDependent) =>
+        new(new(0, 6, 7), new(0, 6, 8), "v0.6.8", "", "", Url, assetName, assetUrl, size, checksumsUrl, null, true,
+            frameworkDependent);
+
+    private sealed class PackageHandler(string checksumsUrl, string checksums, Dictionary<string, byte[]> packages)
+        : HttpMessageHandler
+    {
+        public List<string> Requests { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            string url = request.RequestUri!.AbsoluteUri;
+            Requests.Add(url);
+            if (url == checksumsUrl)
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(checksums)
+                });
+            if (packages.TryGetValue(url, out byte[]? payload))
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new ByteArrayContent(payload)
+                });
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+        }
+    }
+
     private static byte[] MakePayload()
     {
         var payload = new byte[8 * 1024 * 1024 + 15];

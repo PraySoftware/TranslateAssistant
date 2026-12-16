@@ -12,6 +12,8 @@ on:
         default: false
 permissions:
   contents: read
+env:
+  AVALONIA_TELEMETRY_OPTOUT: '1'
 jobs:
   verify-windows-updater:
     name: Verify updater, Git and OCR on Windows
@@ -25,7 +27,7 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
-      - run: dotnet test TranslateAssistant.slnx -c Release --nologo --filter 'FullyQualifiedName~WindowsUpdateInstallerTests|FullyQualifiedName~UpdateDownloadTests|FullyQualifiedName~GitReadsAProjectBranchWithReadme|FullyQualifiedName~BoxedOcrTests|FullyQualifiedName~PeriodSplit|FullyQualifiedName~RegexSplit'
+      - run: dotnet test TranslateAssistant.slnx -c Release --nologo --filter 'FullyQualifiedName~WindowsUpdateInstallerTests|FullyQualifiedName~DotNetRuntimeDetectorTests|FullyQualifiedName~UpdateDownloadTests|FullyQualifiedName~GitReadsAProjectBranchWithReadme|FullyQualifiedName~BoxedOcrTests|FullyQualifiedName~PeriodSplit|FullyQualifiedName~RegexSplit'
   package:
     name: Package ${{ matrix.rid }}
     strategy:
@@ -39,7 +41,7 @@ jobs:
           - rid: osx-arm64
             runner: macos-15
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       TAG: ${{ inputs.tag }}
@@ -60,7 +62,7 @@ jobs:
       - name: Install Linux desktop smoke test dependencies
         if: matrix.rid == 'linux-x64'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb xauth libx11-6 libx11-xcb1 libice6 libsm6 libfontconfig1 libgl1
-      - name: Build and verify the package
+      - name: Build and verify both packages
         env:
           GH_TOKEN: ${{ github.token }}
           MACOS_CERTIFICATE: ${{ !inputs.verify_only && matrix.rid == 'osx-arm64' && secrets.MACOS_CERTIFICATE || '' }}
@@ -94,7 +96,14 @@ jobs:
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           grep -Ex 'notarized|adhoc' mac-signing-mode.txt
           printf 'macOS signing mode: %s\n' "$(cat mac-signing-mode.txt)" >> "$GITHUB_STEP_SUMMARY"
-          packages=("TranslateAssistant-$TAG-win-x64.zip" "TranslateAssistant-$TAG-osx-arm64.zip" "TranslateAssistant-$TAG-linux-x64.zip")
+          packages=(
+            "TranslateAssistant-$TAG-win-x64.zip"
+            "TranslateAssistant-$TAG-win-x64-framework-dependent.zip"
+            "TranslateAssistant-$TAG-osx-arm64.zip"
+            "TranslateAssistant-$TAG-osx-arm64-framework-dependent.zip"
+            "TranslateAssistant-$TAG-linux-x64.zip"
+            "TranslateAssistant-$TAG-linux-x64-framework-dependent.zip"
+          )
           sha256sum "${packages[@]}" > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "${packages[@]}" SHA256SUMS.txt

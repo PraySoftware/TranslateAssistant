@@ -69,13 +69,18 @@ TranslateAssistant는 스캔 PDF와 텍스트 기반 PDF의 열람, OCR 교정, 
 
 ## 다운로드 및 첫 실행
 
-[GitHub Releases](https://github.com/PraySoftware/TranslateAssistant/releases)에서 플랫폼에 맞는 압축 파일을 내려받고 `SHA256SUMS.txt`로 무결성을 확인하세요.
+[GitHub Releases](https://github.com/PraySoftware/TranslateAssistant/releases)에서는 플랫폼마다 두 가지 압축 파일을 제공합니다. 릴리스 태그(`<tag>`)와 아래 표의 플랫폼 식별자(`<rid>`)에 맞는 파일을 내려받고 `SHA256SUMS.txt`로 무결성을 확인하세요.
+
+- **자체 포함 버전**(`TranslateAssistant-<tag>-<rid>.zip`)에는 .NET 런타임이 포함되어 있어 압축을 풀고 바로 실행할 수 있습니다.
+- **프레임워크 종속 버전**(`TranslateAssistant-<tag>-<rid>-framework-dependent.zip`)은 파일 크기가 더 작으며, 앱 아키텍처에 맞는 .NET 10 Runtime이 컴퓨터에 미리 설치되어 있어야 합니다.
+
+앱 내 자동 업데이트 기능은 컴퓨터에 호환되는 런타임이 설치되어 있는지 확인합니다. 호환되는 런타임이 있으면 프레임워크 종속 버전을 우선 다운로드하고, 없으면 자체 포함 버전을 자동으로 다운로드합니다.
 
 | 플랫폼 | 실행 파일 | PaddleOCR 장치 | Surya OCR 장치 | 비고 |
 | --- | --- | --- | --- | --- |
-| **Windows x64** | `TranslateAssistant.Desktop.exe` | CPU / DirectML (ONNX Runtime) | CPU | 첫 준비 전 OCR 데이터 디렉터리를 직접 지정할 수 있으며, DirectML 사용 시 별도 CUDA 설치가 필요 없습니다. |
-| **macOS Apple Silicon** (`arm64`) | `TranslateAssistant.app` | CPU | CPU / Metal | Apple Silicon에서 서명 및 검증되었습니다. 릴리스 노트에 임시 서명(ad-hoc)으로 표기된 경우 `SHA256SUMS.txt` 확인 후 [Apple 공식 안내](https://support.apple.com/ko-kr/102445)를 따르세요. |
-| **Linux x64** | `./TranslateAssistant.Desktop` | CPU | CPU | Ubuntu 24.04 x86_64(glibc, X11 / XWayland)에서 검증되었습니다. 데스크톱 런타임, PDFium, Pi Agent용 Node.js가 포함되어 있습니다. |
+| **Windows x64** (`win-x64`) | `TranslateAssistant.Desktop.exe` | CPU / DirectML (ONNX Runtime) | CPU | 첫 준비 전 OCR 데이터 디렉터리를 직접 지정할 수 있으며, DirectML 사용 시 별도 CUDA 설치가 필요 없습니다. |
+| **macOS Apple Silicon** (`osx-arm64`) | `TranslateAssistant.app` | CPU | CPU / Metal | Apple Silicon에서 서명 및 검증되었습니다. 릴리스 노트에 임시 서명(ad-hoc)으로 표기된 경우 `SHA256SUMS.txt` 확인 후 [Apple 공식 안내](https://support.apple.com/ko-kr/102445)를 따르세요. |
+| **Linux x64** (`linux-x64`) | `./TranslateAssistant.Desktop` | CPU | CPU | Ubuntu 24.04 x86_64(glibc, X11 / XWayland)에서 검증되었습니다. 두 버전 모두 PDFium과 Pi Agent용 Node.js를 포함합니다. |
 
 ### 즉시 실행 및 온디맨드 OCR 환경 준비
 - 실행 시 OCR 다운로드를 기다리지 않고 바로 메인 작업 공간으로 진입합니다. 빈 화면에서는 시작 안내 카드를 제공하며 `.pdf`, `.taproj`, `.docx`, `.doc`, `.odt` 파일의 드래그 앤 드롭 열기를 지원합니다.
@@ -156,12 +161,20 @@ Pi Agent Node 의존성 로컬 설치:
 npm ci --prefix agent --omit=dev
 ```
 
-### 자체 포함(Self-Contained) 배포 빌드
+### 배포 빌드
+
+대상 플랫폼에 맞는 명령을 선택하세요. `--self-contained`는 앱에 .NET 런타임을 포함하고, `--no-self-contained`는 대상 컴퓨터에 설치된 런타임을 사용합니다.
 
 ```sh
+# 자체 포함 버전
 dotnet publish src/TranslateAssistant.Desktop -c Release -r win-x64 --self-contained -o artifacts/win-x64
 dotnet publish src/TranslateAssistant.Desktop -c Release -r osx-arm64 --self-contained -o artifacts/osx-arm64
 dotnet publish src/TranslateAssistant.Desktop -c Release -r linux-x64 --self-contained -o artifacts/linux-x64
+
+# 프레임워크 종속 버전
+dotnet publish src/TranslateAssistant.Desktop -c Release -r win-x64 --no-self-contained -o artifacts/win-x64-framework-dependent
+dotnet publish src/TranslateAssistant.Desktop -c Release -r osx-arm64 --no-self-contained -o artifacts/osx-arm64-framework-dependent
+dotnet publish src/TranslateAssistant.Desktop -c Release -r linux-x64 --no-self-contained -o artifacts/linux-x64-framework-dependent
 ```
 
 <details>

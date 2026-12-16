@@ -140,6 +140,30 @@ public static class WindowsUpdateInstaller
         string backupRoot = Path.Combine(plan.Root, "backup");
         try
         {
+            bool newIsFrameworkDependent = !File.Exists(Path.Combine(plan.PackageDirectory, "hostfxr.dll")) &&
+                !File.Exists(Path.Combine(plan.PackageDirectory, "coreclr.dll"));
+            bool targetWasSelfContained = File.Exists(Path.Combine(plan.Target, "hostfxr.dll")) ||
+                File.Exists(Path.Combine(plan.Target, "coreclr.dll"));
+            if (newIsFrameworkDependent && targetWasSelfContained)
+            {
+                // Remove stale self-contained runtime DLLs from the old installation root.
+                var packageRootFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (string packageFile in Directory.GetFiles(plan.PackageDirectory, "*", SearchOption.TopDirectoryOnly))
+                    packageRootFiles.Add(Path.GetFileName(packageFile));
+                foreach (string stale in Directory.GetFiles(plan.Target, "*.dll", SearchOption.TopDirectoryOnly))
+                {
+                    if (packageRootFiles.Contains(Path.GetFileName(stale)))
+                        continue;
+                    RejectReparsePoints(plan.Target, stale);
+                    string relative = Path.GetRelativePath(plan.Target, stale);
+                    string backup = ChildPath(backupRoot, relative);
+                    Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
+                    File.Copy(stale, backup);
+                    replaced.Add((stale, backup));
+                    File.Delete(stale);
+                }
+            }
+
             for (int index = 0; index < files.Length; index++)
             {
                 string relative = Path.GetRelativePath(plan.PackageDirectory, files[index]);

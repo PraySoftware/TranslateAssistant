@@ -69,13 +69,18 @@ TranslateAssistant is a cross-platform desktop application for reading, proofrea
 
 ## Download and First Launch
 
-Download the archive for your platform from [GitHub Releases](https://github.com/PraySoftware/TranslateAssistant/releases) and verify it against `SHA256SUMS.txt`.
+[GitHub Releases](https://github.com/PraySoftware/TranslateAssistant/releases) offers two archives for each platform. Match the release tag (`<tag>`) and platform identifier (`<rid>`, listed below) in the filename, then verify the download against `SHA256SUMS.txt`.
+
+- The **self-contained** archive (`TranslateAssistant-<tag>-<rid>.zip`) includes the .NET runtime. Extract it and launch the app.
+- The **framework-dependent** archive (`TranslateAssistant-<tag>-<rid>-framework-dependent.zip`) is smaller. It requires a local installation of the .NET 10 Runtime that matches the app's architecture.
+
+The in-app updater checks for a compatible runtime on your machine. If it finds one, it prefers the framework-dependent archive. Otherwise, it automatically downloads the self-contained archive.
 
 | Platform | Entry Point | PaddleOCR Device | Surya OCR Device | Notes |
 | --- | --- | --- | --- | --- |
-| **Windows x64** | `TranslateAssistant.Desktop.exe` | CPU / DirectML (ONNX Runtime) | CPU | Choose a custom OCR data directory before setup; DirectML requires no separate CUDA install. |
-| **macOS Apple Silicon** (`arm64`) | `TranslateAssistant.app` | CPU | CPU / Metal | Signed and verified on Apple Silicon. If marked ad-hoc signed in release notes, verify `SHA256SUMS.txt` and follow [Apple's guide](https://support.apple.com/en-us/102445). |
-| **Linux x64** | `./TranslateAssistant.Desktop` | CPU | CPU | Verified on Ubuntu 24.04 x86_64 (glibc desktop via X11 or XWayland). Bundles the desktop runtime, PDFium, and Node.js for Pi Agent. |
+| **Windows x64** (`win-x64`) | `TranslateAssistant.Desktop.exe` | CPU / DirectML (ONNX Runtime) | CPU | Choose a custom OCR data directory before setup; DirectML requires no separate CUDA install. |
+| **macOS Apple Silicon** (`osx-arm64`) | `TranslateAssistant.app` | CPU | CPU / Metal | Signed and verified on Apple Silicon. If marked ad-hoc signed in release notes, verify `SHA256SUMS.txt` and follow [Apple's guide](https://support.apple.com/en-us/102445). |
+| **Linux x64** (`linux-x64`) | `./TranslateAssistant.Desktop` | CPU | CPU | Verified on Ubuntu 24.04 x86_64 (glibc desktop via X11 or XWayland). Both archives include PDFium and Node.js for Pi Agent. |
 
 ### Instant Launch & On-Demand OCR Setup
 - The application opens straight into the main workspace with an onboarding card and drag-and-drop support (`.pdf`, `.taproj`, `.docx`, `.doc`, `.odt`)—no upfront wait for OCR downloads.
@@ -156,12 +161,20 @@ To install Pi Agent Node dependencies locally:
 npm ci --prefix agent --omit=dev
 ```
 
-### Self-Contained Publish
+### Publish
+
+Choose the command for your target platform. `--self-contained` bundles the .NET runtime with the app. `--no-self-contained` uses the runtime installed on the target machine.
 
 ```sh
+# Self-contained
 dotnet publish src/TranslateAssistant.Desktop -c Release -r win-x64 --self-contained -o artifacts/win-x64
 dotnet publish src/TranslateAssistant.Desktop -c Release -r osx-arm64 --self-contained -o artifacts/osx-arm64
 dotnet publish src/TranslateAssistant.Desktop -c Release -r linux-x64 --self-contained -o artifacts/linux-x64
+
+# Framework-dependent
+dotnet publish src/TranslateAssistant.Desktop -c Release -r win-x64 --no-self-contained -o artifacts/win-x64-framework-dependent
+dotnet publish src/TranslateAssistant.Desktop -c Release -r osx-arm64 --no-self-contained -o artifacts/osx-arm64-framework-dependent
+dotnet publish src/TranslateAssistant.Desktop -c Release -r linux-x64 --no-self-contained -o artifacts/linux-x64-framework-dependent
 ```
 
 <details>

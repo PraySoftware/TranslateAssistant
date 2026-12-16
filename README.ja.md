@@ -69,13 +69,18 @@ TranslateAssistant は、スキャン PDF やテキスト付き PDF の閲覧・
 
 ## ダウンロードと初回起動
 
-[GitHub Releases](https://github.com/PraySoftware/TranslateAssistant/releases) からお使いのプラットフォーム向けパッケージをダウンロードし、`SHA256SUMS.txt` で整合性を確認してください。
+[GitHub Releases](https://github.com/PraySoftware/TranslateAssistant/releases) では、各プラットフォーム向けに 2 種類のパッケージを提供しています。リリースタグ（`<tag>`）と下表のプラットフォーム識別子（`<rid>`）に合うファイルをダウンロードし、`SHA256SUMS.txt` で整合性を確認してください。
+
+- **自己完結型**（`TranslateAssistant-<tag>-<rid>.zip`）は .NET ランタイムを同梱しているため、展開後すぐに起動できます。
+- **フレームワーク依存型**（`TranslateAssistant-<tag>-<rid>-framework-dependent.zip`）はファイルサイズが小さく、アプリのアーキテクチャに対応する .NET 10 Runtime をあらかじめインストールしておく必要があります。
+
+アプリ内の自動更新機能は、端末に互換性のあるランタイムがインストールされているか確認します。見つかった場合はフレームワーク依存型を優先してダウンロードし、見つからない場合は自己完結型を自動でダウンロードします。
 
 | プラットフォーム | 起動ファイル | PaddleOCR デバイス | Surya OCR デバイス | 備考 |
 | --- | --- | --- | --- | --- |
-| **Windows x64** | `TranslateAssistant.Desktop.exe` | CPU / DirectML（ONNX Runtime） | CPU | 初回セットアップ前に OCR データ保存先を選択可能。DirectML に別途 CUDA 導入は不要です。 |
-| **macOS Apple Silicon**（`arm64`） | `TranslateAssistant.app` | CPU | CPU / Metal | Apple Silicon で署名・検証済み。リリースノートにアドホック署名とある場合は、`SHA256SUMS.txt` 確認後に [Apple の公式手順](https://support.apple.com/ja-jp/102445) を参照してください。 |
-| **Linux x64** | `./TranslateAssistant.Desktop` | CPU | CPU | Ubuntu 24.04 x86_64（glibc、X11 / XWayland）で検証済み。デスクトップランタイム、PDFium、Pi Agent 用 Node.js を同梱しています。 |
+| **Windows x64**（`win-x64`） | `TranslateAssistant.Desktop.exe` | CPU / DirectML（ONNX Runtime） | CPU | 初回セットアップ前に OCR データ保存先を選択可能。DirectML に別途 CUDA 導入は不要です。 |
+| **macOS Apple Silicon**（`osx-arm64`） | `TranslateAssistant.app` | CPU | CPU / Metal | Apple Silicon で署名・検証済み。リリースノートにアドホック署名とある場合は、`SHA256SUMS.txt` 確認後に [Apple の公式手順](https://support.apple.com/ja-jp/102445) を参照してください。 |
+| **Linux x64**（`linux-x64`） | `./TranslateAssistant.Desktop` | CPU | CPU | Ubuntu 24.04 x86_64（glibc、X11 / XWayland）で検証済み。どちらのパッケージにも PDFium と Pi Agent 用の Node.js を同梱しています。 |
 
 ### 即時起動とオンデマンド OCR セットアップ
 - 起動後は OCR のダウンロードを待たずにメインワークスペースへ即座に入れます。空の状態ではクイックガイドカードを表示し、`.pdf`・`.taproj`・`.docx`・`.doc`・`.odt` のドラッグ＆ドロップにも対応しています。
@@ -156,12 +161,20 @@ Pi Agent の Node 依存関係をローカルに導入する場合：
 npm ci --prefix agent --omit=dev
 ```
 
-### 自己完結型パッケージの発行
+### パッケージの発行
+
+対象のプラットフォームに合うコマンドを選択してください。`--self-contained` は .NET ランタイムをアプリに同梱し、`--no-self-contained` は実行環境にインストール済みのランタイムを使用します。
 
 ```sh
+# 自己完結型
 dotnet publish src/TranslateAssistant.Desktop -c Release -r win-x64 --self-contained -o artifacts/win-x64
 dotnet publish src/TranslateAssistant.Desktop -c Release -r osx-arm64 --self-contained -o artifacts/osx-arm64
 dotnet publish src/TranslateAssistant.Desktop -c Release -r linux-x64 --self-contained -o artifacts/linux-x64
+
+# フレームワーク依存型
+dotnet publish src/TranslateAssistant.Desktop -c Release -r win-x64 --no-self-contained -o artifacts/win-x64-framework-dependent
+dotnet publish src/TranslateAssistant.Desktop -c Release -r osx-arm64 --no-self-contained -o artifacts/osx-arm64-framework-dependent
+dotnet publish src/TranslateAssistant.Desktop -c Release -r linux-x64 --no-self-contained -o artifacts/linux-x64-framework-dependent
 ```
 
 <details>

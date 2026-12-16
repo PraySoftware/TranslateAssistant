@@ -22,7 +22,8 @@ public sealed record AppUpdateInfo(
     long? AssetSizeBytes,
     string? ChecksumsDownloadUrl,
     DateTimeOffset? PublishedAt,
-    bool IsUpdateAvailable);
+    bool IsUpdateAvailable,
+    bool IsFrameworkDependent = false);
 
 public sealed record DownloadedUpdate(string ZipPath, bool ChecksumVerified);
 
@@ -44,14 +45,19 @@ public sealed partial class AppUpdateService
 
     private readonly HttpClient http;
     private readonly HttpClient noRedirectHttp;
+    private readonly Func<string, bool> hasCompatibleRuntime;
+    private readonly string runtimeIdentifier;
 
     public AppUpdateService() : this(DefaultHttp, NoRedirectHttp) { }
 
-    internal AppUpdateService(HttpClient http, HttpClient? noRedirectHttp = null, TimeProvider? clock = null)
+    internal AppUpdateService(HttpClient http, HttpClient? noRedirectHttp = null, TimeProvider? clock = null,
+        Func<string, bool>? hasCompatibleRuntime = null, string? ridOverride = null)
     {
         this.clock = clock ?? TimeProvider.System;
         this.http = http;
         this.noRedirectHttp = noRedirectHttp ?? http;
+        this.hasCompatibleRuntime = hasCompatibleRuntime ?? (rid => DotNetRuntimeDetector.HasCompatibleRuntime(rid));
+        runtimeIdentifier = ridOverride ?? CurrentRuntimeIdentifier;
     }
 
     public static Version GetCurrentVersion(Assembly? assembly = null)
@@ -128,6 +134,14 @@ public sealed partial class AppUpdateService
             using var request = new HttpRequestMessage(HttpMethod.Head, url);
             using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token)
                 .ConfigureAwait(false);
+            if (release.IsFrameworkDependent && response.StatusCode == HttpStatusCode.NotFound)
+            {
+                AppUpdateInfo fallback = ToSelfContained(release);
+                long? size = string.IsNullOrWhiteSpace(fallback.AssetDownloadUrl)
+                    ? null
+                    : await TryHeadSizeAsync(fallback.AssetDownloadUrl, token).ConfigureAwait(false);
+                return fallback with { AssetSizeBytes = size };
+            }
             if (response.StatusCode == HttpStatusCode.OK && response.Content.Headers.ContentLength is > 0)
                 return release with { AssetSizeBytes = response.Content.Headers.ContentLength };
         }
@@ -137,6 +151,61 @@ public sealed partial class AppUpdateService
             // The range probe can determine the size when HEAD is unsupported.
         }
         return release;
+    }
+
+    private async Task<long?> TryHeadSizeAsync(string url, CancellationToken token)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(3));
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Head, url);
+            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token)
+                .ConfigureAwait(false);
+            if (response.StatusCode == HttpStatusCode.OK && response.Content.Headers.ContentLength is > 0)
+                return response.Content.Headers.ContentLength;
+        }
+        catch (Exception error) when (!token.IsCancellationRequested &&
+            error is HttpRequestException or IOException or OperationCanceledException)
+        {
+            // The fallback asset remains usable even when its size cannot be probed.
+        }
+        return null;
+    }
+
+    private AppUpdateInfo ToSelfContained(AppUpdateInfo release)
+    {
+        string assetName = SelfContainedAssetName(release);
+        string? downloadUrl = release.AssetDownloadUrl is { Length: > 0 } url
+            ? ReplaceFileName(url, assetName)
+            : release.AssetDownloadUrl;
+        return release with
+        {
+            AssetName = assetName,
+            AssetDownloadUrl = downloadUrl,
+            AssetSizeBytes = null,
+            IsFrameworkDependent = false
+        };
+    }
+
+    private string SelfContainedAssetName(AppUpdateInfo release)
+    {
+        const string FrameworkSuffix = "-framework-dependent.zip";
+        if (release.AssetName is { Length: > 0 } name && name.EndsWith(FrameworkSuffix, StringComparison.OrdinalIgnoreCase))
+            return name[..^FrameworkSuffix.Length] + ".zip";
+        if (release.AssetName is { Length: > 0 } existing && existing.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            return existing;
+        return $"TranslateAssistant-{release.TagName}-{runtimeIdentifier}.zip";
+    }
+
+    private static string ReplaceFileName(string url, string fileName)
+    {
+        int slash = url.LastIndexOf('/');
+        if (slash < 0)
+            return fileName;
+        int query = url.IndexOf('?', slash);
+        string suffix = query >= 0 ? url[query..] : "";
+        return url[..(slash + 1)] + fileName + suffix;
     }
 
     private async Task<AppUpdateInfo> FindReleaseAsync(Version current, CancellationToken token)
@@ -212,15 +281,18 @@ public sealed partial class AppUpdateService
             PublishedAt: null,
             IsUpdateAvailable: latest > current);
 
-        if (CurrentRuntimeIdentifier is "win-x64" or "linux-x64" or "osx-arm64")
+        if (runtimeIdentifier is "win-x64" or "linux-x64" or "osx-arm64")
         {
-            string assetName = $"TranslateAssistant-{tag}-{CurrentRuntimeIdentifier}.zip";
+            bool frameworkDependent = hasCompatibleRuntime(runtimeIdentifier);
+            string suffix = frameworkDependent ? "-framework-dependent.zip" : ".zip";
+            string assetName = $"TranslateAssistant-{tag}-{runtimeIdentifier}{suffix}";
             string baseDownload = $"https://github.com/{RepositoryOwner}/{RepositoryName}/releases/download/{tag}";
             release = release with
             {
                 AssetName = assetName,
                 AssetDownloadUrl = $"{baseDownload}/{assetName}",
-                ChecksumsDownloadUrl = $"{baseDownload}/SHA256SUMS.txt"
+                ChecksumsDownloadUrl = $"{baseDownload}/SHA256SUMS.txt",
+                IsFrameworkDependent = frameworkDependent
             };
         }
         return release;
@@ -279,7 +351,8 @@ public sealed partial class AppUpdateService
         };
     }
 
-    internal static AppUpdateInfo ParseApiRelease(JsonElement root, Version current, string? ridOverride = null)
+    internal static AppUpdateInfo ParseApiRelease(JsonElement root, Version current, string? ridOverride = null,
+        bool? preferFrameworkDependent = null)
     {
         string tag = root.TryGetProperty("tag_name", out JsonElement tagEl) && tagEl.ValueKind == JsonValueKind.String
             ? tagEl.GetString()?.Trim() ?? "" : "";
@@ -298,9 +371,12 @@ public sealed partial class AppUpdateService
             ? dt : null;
 
         string rid = ridOverride ?? CurrentRuntimeIdentifier;
-        string? assetName = null;
-        string? assetUrl = null;
-        long? assetSize = null;
+        string? selfContainedName = null;
+        string? selfContainedUrl = null;
+        long? selfContainedSize = null;
+        string? frameworkDependentName = null;
+        string? frameworkDependentUrl = null;
+        long? frameworkDependentSize = null;
         string? checksumsUrl = null;
 
         if (root.TryGetProperty("assets", out JsonElement assetsEl) && assetsEl.ValueKind == JsonValueKind.Array)
@@ -311,16 +387,32 @@ public sealed partial class AppUpdateService
                 string? aUrl = asset.TryGetProperty("browser_download_url", out JsonElement au) ? au.GetString() : null;
                 if (string.IsNullOrWhiteSpace(aName) || string.IsNullOrWhiteSpace(aUrl))
                     continue;
+                long? aSize = asset.TryGetProperty("size", out JsonElement sz) && sz.TryGetInt64(out long bytes) ? bytes : null;
                 if (aName.Equals("SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase))
-                    checksumsUrl = aUrl;
-                else if (aName.EndsWith($"-{rid}.zip", StringComparison.OrdinalIgnoreCase))
                 {
-                    assetName = aName;
-                    assetUrl = aUrl;
-                    assetSize = asset.TryGetProperty("size", out JsonElement sz) && sz.TryGetInt64(out long bytes) ? bytes : null;
+                    checksumsUrl = aUrl;
+                }
+                else if (aName.EndsWith($"-{rid}-framework-dependent.zip", StringComparison.OrdinalIgnoreCase))
+                {
+                    frameworkDependentName = aName;
+                    frameworkDependentUrl = aUrl;
+                    frameworkDependentSize = aSize;
+                }
+                else if (aName.EndsWith($"-{rid}.zip", StringComparison.OrdinalIgnoreCase) &&
+                    !aName.EndsWith("-framework-dependent.zip", StringComparison.OrdinalIgnoreCase))
+                {
+                    selfContainedName = aName;
+                    selfContainedUrl = aUrl;
+                    selfContainedSize = aSize;
                 }
             }
         }
+
+        bool preferFd = preferFrameworkDependent ?? DotNetRuntimeDetector.HasCompatibleRuntime(rid);
+        bool useFrameworkDependent = preferFd && frameworkDependentName is not null;
+        string? assetName = useFrameworkDependent ? frameworkDependentName : selfContainedName;
+        string? assetUrl = useFrameworkDependent ? frameworkDependentUrl : selfContainedUrl;
+        long? assetSize = useFrameworkDependent ? frameworkDependentSize : selfContainedSize;
 
         return new AppUpdateInfo(
             CurrentVersion: current,
@@ -334,7 +426,8 @@ public sealed partial class AppUpdateService
             AssetSizeBytes: assetSize,
             ChecksumsDownloadUrl: checksumsUrl,
             PublishedAt: published,
-            IsUpdateAvailable: latest > current);
+            IsUpdateAvailable: latest > current,
+            IsFrameworkDependent: useFrameworkDependent);
     }
 
     public Task<DownloadedUpdate> DownloadAndVerifyAsync(AppUpdateInfo update, IProgress<double>? progress,
@@ -348,14 +441,40 @@ public sealed partial class AppUpdateService
         if (string.IsNullOrWhiteSpace(update.AssetDownloadUrl) || string.IsNullOrWhiteSpace(update.AssetName))
             throw new InvalidOperationException("该版本暂未上传当前系统的压缩包，请稍后重试或前往 GitHub 查看构建进度。");
         Directory.CreateDirectory(root);
-        string targetPath = Path.Combine(root, Path.GetFileName(update.AssetName));
+        string? sumsText = string.IsNullOrWhiteSpace(update.ChecksumsDownloadUrl)
+            ? null
+            : await TryFetchChecksumsTextAsync(update.ChecksumsDownloadUrl, token).ConfigureAwait(false);
+        string? expectedHash = sumsText is null ? null : ParseChecksum(sumsText, update.AssetName);
+
+        if (update.IsFrameworkDependent)
+        {
+            string selfContainedName = SelfContainedAssetName(update);
+            string? fallbackHash = sumsText is null ? null : ParseChecksum(sumsText, selfContainedName);
+            if (expectedHash is null && fallbackHash is not null)
+                return await DownloadAttemptAsync(ToSelfContained(update), root, fallbackHash, progress, token)
+                    .ConfigureAwait(false);
+            try
+            {
+                return await DownloadAttemptAsync(update, root, expectedHash, progress, token).ConfigureAwait(false);
+            }
+            catch (AssetNotFoundException)
+            {
+                return await DownloadAttemptAsync(ToSelfContained(update), root, fallbackHash, progress, token)
+                    .ConfigureAwait(false);
+            }
+        }
+
+        return await DownloadAttemptAsync(update, root, expectedHash, progress, token).ConfigureAwait(false);
+    }
+
+    private async Task<DownloadedUpdate> DownloadAttemptAsync(AppUpdateInfo update, string root, string? expectedHash,
+        IProgress<double>? progress, CancellationToken token)
+    {
+        string targetPath = Path.Combine(root, Path.GetFileName(update.AssetName!));
         string tempPath = targetPath + "." + Guid.NewGuid().ToString("N")[..8] + ".part";
 
         try
         {
-            string? expectedHash = string.IsNullOrWhiteSpace(update.ChecksumsDownloadUrl) ? null :
-                await TryFetchExpectedSha256Async(update.ChecksumsDownloadUrl, update.AssetName, token).ConfigureAwait(false);
-
             var progressLock = new object();
             double lastProgress = 0;
             void ReportBytes(long read, long? total)
@@ -373,13 +492,15 @@ public sealed partial class AppUpdateService
             }
 
             bool downloaded = expectedHash is not null && update.AssetSizeBytes is null or >= 8 * 1024 * 1024 &&
-                await TryDownloadRangesAsync(update.AssetDownloadUrl, tempPath, update.AssetSizeBytes, ReportBytes, token)
+                await TryDownloadRangesAsync(update.AssetDownloadUrl!, tempPath, update.AssetSizeBytes, ReportBytes, token)
                     .ConfigureAwait(false);
             if (!downloaded)
             {
                 File.Delete(tempPath);
                 using var response = await http.GetAsync(update.AssetDownloadUrl, HttpCompletionOption.ResponseHeadersRead, token)
                     .ConfigureAwait(false);
+                if (response.StatusCode == HttpStatusCode.NotFound && update.IsFrameworkDependent)
+                    throw new AssetNotFoundException();
                 if (response.StatusCode != HttpStatusCode.OK)
                     throw new IOException($"下载安装包失败（HTTP {(int)response.StatusCode}）。");
                 long? total = response.Content.Headers.ContentLength ?? update.AssetSizeBytes;
@@ -415,6 +536,10 @@ public sealed partial class AppUpdateService
             try { if (File.Exists(tempPath)) File.Delete(tempPath); }
             catch (IOException) { }
         }
+    }
+
+    private sealed class AssetNotFoundException : Exception
+    {
     }
 
     private async Task<bool> TryDownloadRangesAsync(string url, string path, long? expectedSize,
@@ -512,7 +637,7 @@ public sealed partial class AppUpdateService
         return true;
     }
 
-    private async Task<string?> TryFetchExpectedSha256Async(string url, string assetName, CancellationToken token)
+    private async Task<string?> TryFetchChecksumsTextAsync(string url, CancellationToken token)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(12));
@@ -521,8 +646,7 @@ public sealed partial class AppUpdateService
             using HttpResponseMessage response = await http.GetAsync(url, timeout.Token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
                 return null;
-            string text = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
-            return ParseChecksum(text, assetName);
+            return await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
         }
         catch (Exception error) when (!token.IsCancellationRequested && error is HttpRequestException or IOException or OperationCanceledException)
         {

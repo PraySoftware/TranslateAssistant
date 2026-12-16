@@ -69,13 +69,18 @@ TranslateAssistant 是一款跨平台 PDF 翻译与文档排版桌面工具，�
 
 ## 下载与首次启动
 
-从 [GitHub Releases](https://github.com/PraySoftware/TranslateAssistant/releases) 下载对应平台的压缩包，并核对 `SHA256SUMS.txt`。
+[GitHub Releases](https://github.com/PraySoftware/TranslateAssistant/releases) 为每个平台提供两种压缩包。请根据版本标签（`<tag>`）和下表中的平台标识（`<rid>`）选择对应的文件，下载后对照 `SHA256SUMS.txt` 校验。
+
+- **自包含版**（`TranslateAssistant-<tag>-<rid>.zip`）内置 .NET 运行时，解压即可运行。
+- **依赖框架版**（`TranslateAssistant-<tag>-<rid>-framework-dependent.zip`）体积更小，需在本机预先安装与应用架构匹配的 .NET 10 Runtime。
+
+应用内自动更新会检测本机运行环境。若检测到兼容的运行时，应用会优先下载依赖框架版，否则自动下载自包含版。
 
 | 平台 | 启动入口 | PaddleOCR 设备 | Surya OCR 设备 | 说明 |
 | --- | --- | --- | --- | --- |
-| **Windows x64** | `TranslateAssistant.Desktop.exe` | CPU / DirectML（ONNX Runtime） | CPU | 首次准备前可自选 OCR 数据目录；启用 DirectML 无需单独安装 CUDA。 |
-| **macOS Apple Silicon**（`arm64`） | `TranslateAssistant.app` | CPU | CPU / Metal | 在 Apple Silicon 上打包签名并验证；若发布说明标为「临时签名」，核对 `SHA256SUMS.txt` 后按 [Apple 官方说明](https://support.apple.com/zh-cn/102445) 处理提示。 |
-| **Linux x64** | `./TranslateAssistant.Desktop` | CPU | CPU | 在 Ubuntu 24.04 x86_64（glibc、X11 / XWayland）上验证；内置桌面运行时、PDFium 与 Pi Agent 所需的 Node.js。 |
+| **Windows x64**（`win-x64`） | `TranslateAssistant.Desktop.exe` | CPU / DirectML（ONNX Runtime） | CPU | 首次准备前可自选 OCR 数据目录；启用 DirectML 无需单独安装 CUDA。 |
+| **macOS Apple Silicon**（`osx-arm64`） | `TranslateAssistant.app` | CPU | CPU / Metal | 在 Apple Silicon 上打包签名并验证；若发布说明标为「临时签名」，核对 `SHA256SUMS.txt` 后按 [Apple 官方说明](https://support.apple.com/zh-cn/102445) 处理提示。 |
+| **Linux x64**（`linux-x64`） | `./TranslateAssistant.Desktop` | CPU | CPU | 在 Ubuntu 24.04 x86_64（glibc、X11 / XWayland）上验证。两种版本均内置 PDFium 与 Pi Agent 所需的 Node.js。 |
 
 ### 秒进主界面与按需 OCR 环境准备
 - 应用启动后直接进入主工作区，空白状态提供快捷引导卡片并支持直接拖入 `.pdf`、`.taproj`、`.docx`、`.doc`、`.odt` 文件打开，无需在启动页等待 OCR 下载。
@@ -156,12 +161,20 @@ dotnet run --project src/TranslateAssistant.Desktop
 npm ci --prefix agent --omit=dev
 ```
 
-### 发布自包含应用
+### 发布
+
+按目标平台选择发布命令。`--self-contained` 将 .NET 运行时打包到应用中，`--no-self-contained` 使用目标机器上已安装的运行时。
 
 ```sh
+# 自包含版
 dotnet publish src/TranslateAssistant.Desktop -c Release -r win-x64 --self-contained -o artifacts/win-x64
 dotnet publish src/TranslateAssistant.Desktop -c Release -r osx-arm64 --self-contained -o artifacts/osx-arm64
 dotnet publish src/TranslateAssistant.Desktop -c Release -r linux-x64 --self-contained -o artifacts/linux-x64
+
+# 依赖框架版
+dotnet publish src/TranslateAssistant.Desktop -c Release -r win-x64 --no-self-contained -o artifacts/win-x64-framework-dependent
+dotnet publish src/TranslateAssistant.Desktop -c Release -r osx-arm64 --no-self-contained -o artifacts/osx-arm64-framework-dependent
+dotnet publish src/TranslateAssistant.Desktop -c Release -r linux-x64 --no-self-contained -o artifacts/linux-x64-framework-dependent
 ```
 
 <details>

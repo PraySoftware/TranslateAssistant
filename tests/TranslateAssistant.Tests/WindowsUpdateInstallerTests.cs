@@ -76,6 +76,56 @@ public sealed class WindowsUpdateInstallerTests
         Assert.Empty(progress.Values);
     }
 
+
+    [Fact]
+    public async Task FrameworkDependentUpdateRemovesStaleSelfContainedRuntimeDllsOnlyAtRoot()
+    {
+        using var files = new TestFiles();
+        WindowsUpdatePlan plan = MakeSelfContainedToFrameworkPlan(files);
+
+        await WindowsUpdateInstaller.ApplyAsync(plan, new ProgressCapture(), () => Task.CompletedTask);
+
+        Assert.Equal("updated", File.ReadAllText(Path.Combine(plan.Target, "TranslateAssistant.Desktop.exe")));
+        Assert.Equal("updated dll", File.ReadAllText(Path.Combine(plan.Target, "TranslateAssistant.Desktop.dll")));
+        Assert.False(File.Exists(Path.Combine(plan.Target, "hostfxr.dll")));
+        Assert.False(File.Exists(Path.Combine(plan.Target, "coreclr.dll")));
+        Assert.False(File.Exists(Path.Combine(plan.Target, "System.Private.CoreLib.dll")));
+        Assert.Equal("keep", File.ReadAllText(Path.Combine(plan.Target, "ocr", "keep.txt")));
+    }
+
+    [Fact]
+    public async Task FailedRestartRestoresRemovedSelfContainedRuntimeDlls()
+    {
+        using var files = new TestFiles();
+        WindowsUpdatePlan plan = MakeSelfContainedToFrameworkPlan(files);
+
+        await Assert.ThrowsAsync<IOException>(() => WindowsUpdateInstaller.ApplyAsync(plan, new ProgressCapture(),
+            () => throw new IOException("Test launch failure")));
+
+        Assert.Equal("old version", File.ReadAllText(Path.Combine(plan.Target, "TranslateAssistant.Desktop.exe")));
+        Assert.Equal("old hostfxr", File.ReadAllText(Path.Combine(plan.Target, "hostfxr.dll")));
+        Assert.Equal("old coreclr", File.ReadAllText(Path.Combine(plan.Target, "coreclr.dll")));
+        Assert.Equal("old corelib", File.ReadAllText(Path.Combine(plan.Target, "System.Private.CoreLib.dll")));
+        Assert.False(File.Exists(Path.Combine(plan.Target, "TranslateAssistant.Desktop.dll")));
+        Assert.Equal("keep", File.ReadAllText(Path.Combine(plan.Target, "ocr", "keep.txt")));
+    }
+
+    private static WindowsUpdatePlan MakeSelfContainedToFrameworkPlan(TestFiles files)
+    {
+        var plan = new WindowsUpdatePlan(files.PathFor("staging"), files.PathFor("installed"), 0, 0, null);
+        Directory.CreateDirectory(plan.PackageDirectory);
+        Directory.CreateDirectory(plan.Target);
+        File.WriteAllText(Path.Combine(plan.Target, "TranslateAssistant.Desktop.exe"), "old version");
+        File.WriteAllText(Path.Combine(plan.Target, "hostfxr.dll"), "old hostfxr");
+        File.WriteAllText(Path.Combine(plan.Target, "coreclr.dll"), "old coreclr");
+        File.WriteAllText(Path.Combine(plan.Target, "System.Private.CoreLib.dll"), "old corelib");
+        Directory.CreateDirectory(Path.Combine(plan.Target, "ocr"));
+        File.WriteAllText(Path.Combine(plan.Target, "ocr", "keep.txt"), "keep");
+        File.WriteAllText(Path.Combine(plan.PackageDirectory, "TranslateAssistant.Desktop.exe"), "updated");
+        File.WriteAllText(Path.Combine(plan.PackageDirectory, "TranslateAssistant.Desktop.dll"), "updated dll");
+        return plan;
+    }
+
     private static WindowsUpdatePlan MakePlan(TestFiles files)
     {
         var plan = new WindowsUpdatePlan(files.PathFor("staging"), files.PathFor("installed"), 0, 0, null);

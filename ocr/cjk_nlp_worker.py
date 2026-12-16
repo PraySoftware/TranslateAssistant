@@ -208,7 +208,7 @@ class Worker:
         else:
             raw = self.ko.tokenize(text)
 
-        punct_tags = {"SF", "SP", "SS", "SE", "SO", "SW"}
+        punct_tags = {"SF", "SP", "SS", "SSO", "SSC", "SE", "SO", "SW"}
         groups: list[list] = []
         for item in raw:
             base = item.tag.split("-", 1)[0]
@@ -233,10 +233,12 @@ class Worker:
                 continue
             surface = text[start:end]
             lemma = None
+            predicate = None
             for idx in range(len(group) - 1):
                 left_base = group[idx].tag.split("-", 1)[0]
                 right_base = group[idx + 1].tag.split("-", 1)[0]
                 if left_base in ("NNG", "NNP", "XR") and right_base in ("XSV", "XSA"):
+                    predicate = right_base
                     combined = group[idx].form + group[idx + 1].form
                     lemma = combined if combined.endswith("다") else combined + "다"
                     break
@@ -261,6 +263,8 @@ class Worker:
                 morphemes.append({
                     "form": item.form,
                     "kind": item.tag,
+                    "oov": bool(getattr(item, "oov", False)),
+                    "score": float(item.score),
                     "mapping": mapping,
                     "start": _utf16(text, m_start),
                     "end": _utf16(text, m_end),
@@ -268,7 +272,7 @@ class Worker:
             tokens.append({
                 "surface": surface,
                 "lemma": lemma,
-                "upos": ko_upos(content.tag),
+                "upos": ko_upos(predicate or content.tag),
                 "xpos": "+".join(item.tag for item in group),
                 "start": _utf16(text, start),
                 "end": _utf16(text, end),

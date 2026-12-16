@@ -10,7 +10,7 @@ namespace TranslateAssistant.Desktop;
 public sealed class CjkNlpSegmenter : ICjkNlpSegmenter, IDisposable
 {
     private const string ExpectedVersion = "jieba-0.42.1/sudachi-0.6.10/kiwi-0.25.1";
-    private readonly Func<CancellationToken, Task<OcrRuntimeInstaller>> getInstaller;
+    private readonly Func<IProgress<string>?, CancellationToken, Task<string>> getPython;
     private readonly string scriptPath;
     private readonly OcrDiagnosticLog? diagnostics;
     private readonly SemaphoreSlim gate = new(1, 1);
@@ -23,9 +23,19 @@ public sealed class CjkNlpSegmenter : ICjkNlpSegmenter, IDisposable
 
     public CjkNlpSegmenter(Func<CancellationToken, Task<OcrRuntimeInstaller>> getInstaller, string scriptPath, OcrDiagnosticLog? diagnostics = null)
     {
-        this.getInstaller = getInstaller;
+        getPython = async (progress, token) =>
+        {
+            var installer = await getInstaller(token).ConfigureAwait(false);
+            return await installer.EnsureCjkNlpAsync(progress, token).ConfigureAwait(false);
+        };
         this.scriptPath = Path.GetFullPath(scriptPath);
         this.diagnostics = diagnostics;
+    }
+
+    internal CjkNlpSegmenter(string python, string scriptPath)
+    {
+        getPython = (_, _) => Task.FromResult(python);
+        this.scriptPath = scriptPath;
     }
 
     public IReadOnlyList<string> UserWords { get; set; } = [];
@@ -114,7 +124,11 @@ public sealed class CjkNlpSegmenter : ICjkNlpSegmenter, IDisposable
                             continue;
                         morphemes.Add(new AnalysisMorpheme("m" + morphemeId++, tokenId, form,
                             String(morpheme, "kind"), String(morpheme, "mapping"),
-                            new AnalysisSpan(mStart, mEnd), ""));
+                            new AnalysisSpan(mStart, mEnd), "")
+                        {
+                            RawScore = morpheme.TryGetProperty("score", out var weight) && weight.TryGetDouble(out var value) ? value : null,
+                            IsOov = morpheme.TryGetProperty("oov", out var oov) && oov.ValueKind == JsonValueKind.True
+                        });
                     }
                 }
             }
@@ -159,8 +173,7 @@ public sealed class CjkNlpSegmenter : ICjkNlpSegmenter, IDisposable
         }
         try
         {
-            var installer = await getInstaller(token).ConfigureAwait(false);
-            string python = await installer.EnsureCjkNlpAsync(progress, token).ConfigureAwait(false);
+            string python = await getPython(progress, token).ConfigureAwait(false);
             var start = new ProcessStartInfo(python)
             {
                 UseShellExecute = false,

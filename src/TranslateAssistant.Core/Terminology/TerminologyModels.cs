@@ -55,7 +55,14 @@ public sealed record TermOccurrence(
     int Page,
     string SentenceId,
     string Excerpt,
-    string? TranslationExcerpt = null);
+    string? TranslationExcerpt = null)
+{
+    // UTF-16 offsets into the original sentence. Older, sentence-only evidence has no offset.
+    public int? Start { get; init; }
+    public string? Surface { get; init; }
+    public string? NativePos { get; init; }
+    public string? Basis { get; init; }
+}
 
 public sealed record TermEvidence(
     string Source,
@@ -86,6 +93,10 @@ public sealed record TermConcept(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt)
 {
+    public double? Confidence { get; init; }
+    public int Frequency => Occurrences.Length;
+    public int ContextSampleCount => Occurrences.Count(o => o.Excerpt.Length != 0);
+
     public bool IsConfirmed => Status is TermStatus.Accepted or TermStatus.Locked;
 
     // Older readers still see Other when the project uses a custom category.

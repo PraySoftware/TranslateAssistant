@@ -23,6 +23,7 @@ public sealed partial class TerminologyWindow : Window
     private string[] customKinds = [];
     private AnalysisLanguage SourceLanguage => Languages[SourcePicker.SelectedIndex];
     private string TargetCode => Languages[TargetPicker.SelectedIndex].Code();
+    private readonly Func<CjkNlpSegmenter> createSegmenter = null!;
     private readonly Action<int>? navigateToPage;
     private readonly Action? onChanged;
 
@@ -41,10 +42,12 @@ public sealed partial class TerminologyWindow : Window
         DocumentSession owner,
         AnalysisLanguage sourceLanguage,
         string targetLanguageCode,
+        Func<CjkNlpSegmenter> createSegmenter,
         Action<int>? navigateToPage = null,
         Action? onChanged = null) : this()
     {
         this.owner = owner;
+        this.createSegmenter = createSegmenter;
         this.navigateToPage = navigateToPage;
         this.onChanged = onChanged;
 
@@ -348,8 +351,11 @@ public sealed partial class TerminologyWindow : Window
         try
         {
             var existing = owner.GetTerms();
-            var discovered = await Task.Run(() => TerminologyScanner.ScanSentences(
-                owner.CreateAgentSnapshot(owner.Lifetime, pageNumbers: pages).Sentences, pages, language, existing));
+            using var segmenter = createSegmenter();
+            segmenter.UserWords = owner.GetKiwiUserWords();
+            var progress = new Progress<string>(message => ScanMessage.Text = message);
+            var discovered = await Task.Run(() => TerminologyScanner.ScanSentencesAsync(
+                owner.CreateAgentSnapshot(owner.Lifetime, pageNumbers: pages).Sentences, pages, language, existing, segmenter, owner.Lifetime, progress));
             int added = owner.ApplyTermScan(existing, discovered);
             RefreshList(preserveEdits: true);
             ScanMessage.Text = Ui.Format($"已扫描 {pages.Count} 页，新增或更新 {added} 条。");
@@ -502,7 +508,7 @@ public sealed partial class TerminologyWindow : Window
 
     private IEnumerable<TermConcept> SortTerms(IEnumerable<TermConcept> source) => SortPicker.SelectedIndex switch
     {
-        1 => source.OrderByDescending(t => t.Occurrences.Length)
+        1 => source.OrderByDescending(t => t.Frequency)
             .ThenBy(t => t.PrimaryForm.Surface, StringComparer.OrdinalIgnoreCase),
         2 => source.OrderBy(t => t.Occurrences.FirstOrDefault()?.Page ?? int.MaxValue)
             .ThenBy(t => t.PrimaryForm.Surface, StringComparer.OrdinalIgnoreCase),
@@ -548,7 +554,7 @@ public sealed partial class TerminologyWindow : Window
     {
         TermOccurrence[] occs = term.Occurrences;
         string lemma = term.PrimaryForm.Lemma ?? term.PrimaryForm.Surface;
-        string pageInfo = occs.Length > 0 ? Ui.Format($"第 {occs[0].Page + 1} 页 · {occs.Length} 处") : Ui.Text("手动词条");
+        string pageInfo = occs.Length > 0 ? Ui.Format($"第 {occs[0].Page + 1} 页 · {term.Frequency} 处 · {term.ContextSampleCount} 条例句") : Ui.Text("手动词条");
         string? translation = term.PreferredTranslation(TargetCode);
         (IBrush fg, IBrush bg) = StatusColors(term.Status);
 
@@ -712,7 +718,7 @@ public sealed partial class TerminologyWindow : Window
         suppressDetailEvents = true;
         DetailTitle.Text = term.PrimaryForm.Surface;
         string posLabel = AnalysisPosTags.FormatTag(term.PrimaryForm.NativePos ?? term.PrimaryForm.Upos, PosDisplayMode.Bilingual);
-        DetailSubhead.Text = $"{term.Id}" + (string.IsNullOrEmpty(posLabel) ? "" : $" · {posLabel}");
+        DetailSubhead.Text = (term.Confidence is double confidence ? Ui.Format($"置信度 {confidence:P0} · ") : "") + $"{term.Id}" + (string.IsNullOrEmpty(posLabel) ? "" : $" · {posLabel}");
 
         (IBrush fg, IBrush bg) = StatusColors(term.Status);
         DetailStatusPill.IsVisible = true;
@@ -734,14 +740,14 @@ public sealed partial class TerminologyWindow : Window
         DetailKiwiSync.IsChecked = term.Rule.SyncToKiwiUserDict;
 
         DetailOccurrences.Children.Clear();
-        TermOccurrence[] visibleOccs = term.Occurrences;
+        TermOccurrence[] visibleOccs = [.. term.Occurrences.Where(o => o.Excerpt.Length != 0)];
         if (visibleOccs.Length == 0)
         {
             DetailOccurrences.Children.Add(new TextBlock { Text = Ui.Text("暂无已定位例句。"), Classes = { "termMeta" } });
         }
         else
         {
-            foreach (TermOccurrence occ in visibleOccs.Take(8))
+            foreach (TermOccurrence occ in visibleOccs)
             {
                 var stack = new StackPanel { Spacing = 4 };
                 var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };

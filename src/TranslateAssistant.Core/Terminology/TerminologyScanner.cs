@@ -1,115 +1,42 @@
-using System.Text.RegularExpressions;
 using TranslateAssistant.Core.Analysis;
 using TranslateAssistant.Core.Assistant;
 
 namespace TranslateAssistant.Core.Terminology;
 
 /// <summary>Evidence-driven terminology candidate discovery.</summary>
-public static partial class TerminologyScanner
+public static class TerminologyScanner
 {
-    private static readonly string[] KoreanParticles =
-    [
-        "에서는", "에게는", "한테는", "까지는", "부터는", "으로", "에서", "에게", "한테", "까지", "부터", "처럼", "보다",
-        "이라", "라고", "하고", "은", "는", "이", "가", "을", "를", "의", "에", "로", "와", "과", "도", "만"
-    ];
-
-    private static readonly HashSet<string> CommonKoreanStopwords = new(StringComparer.Ordinal)
-    {
-        "것", "수", "때", "말", "곳", "사람", "일", "날", "눈", "손", "마음", "생각", "소리", "모습", "시간",
-        "지금", "여기", "거기", "저기", "오늘", "내일", "어제", "그때", "우리", "자신", "모두", "하나", "둘"
-    };
-
-    public static string NormalizeKoreanSurface(string surface)
-    {
-        string trimmed = surface.Trim().Trim('.', ',', '!', '?', '…', '·', '"', '\'', '“', '”', '‘', '’', '(', ')', '「', '」', '『', '』');
-        if (trimmed.Length <= 1)
-            return trimmed;
-        foreach (string particle in KoreanParticles)
-        {
-            if (trimmed.Length > particle.Length + 1 && trimmed.EndsWith(particle, StringComparison.Ordinal))
-                return trimmed[..^particle.Length];
-        }
-        return trimmed;
-    }
+    public static string NormalizeKoreanSurface(string surface) => KoreanTerms.NormalizeKoreanSurface(surface);
 
     /// <summary>Extracts non-authoritative term candidates from a single completed AnalysisDocument.</summary>
     public static IReadOnlyList<TermConcept> ExtractFromAnalysis(AnalysisDocument document, int page, string sentenceId,
         string targetLanguageCode)
     {
-        var results = new List<TermConcept>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        string sourceLang = document.Language.Code();
-        var candidatesByToken = document.DictionaryCandidates
-            .SelectMany(c => c.TokenIds.Select(tid => (TokenId: tid, Candidate: c)))
-            .ToLookup(item => item.TokenId, item => item.Candidate, StringComparer.Ordinal);
-        var alignmentsBySource = document.TranslationAlignments
-            .SelectMany(a => a.SourceTokenIds.Select(tid => (TokenId: tid, Alignment: a)))
-            .ToLookup(item => item.TokenId, item => item.Alignment, StringComparer.Ordinal);
-        var targetById = document.TargetTokens.ToDictionary(t => t.Id, StringComparer.Ordinal);
-
-        foreach (AnalysisToken token in document.Tokens)
+        var sentence = new AgentSentence(sentenceId, page + 1, document.SourceText, document.SourceText,
+            document.TargetText, [], true, false);
+        var hits = document.Language == AnalysisLanguage.Korean
+            ? KoreanTerms.Analyze(sentence, document.Morphemes.Where(m => m.Span is { Start: >= 0 } span &&
+                span.End <= sentence.Original.Length).ToArray())
+            : document.Tokens.Where(t => t.Upos is "NOUN" or "PROPN" && t.Lemma.Length >= 2)
+                .Select(t => new TermHit(sentence, t.Span.Start, t.Surface, t.Lemma, t.Xpos, t.Upos,
+                    TermKind.WorldConcept, t.Upos == "PROPN" ? .7 : .5, "NLP · " + (t.Xpos ?? t.Upos)));
+        var terms = Aggregate(document.Language.Code(), new HashSet<int> { page + 1 }, [.. hits], []);
+        var targets = document.TargetTokens.ToDictionary(t => t.Id);
+        return terms.Select(term =>
         {
-            if (token.Upos is "PUNCT" or "SYM" or "ADP" or "PART" or "AUX" or "CCONJ" or "SCONJ" or "DET" or "ADV" or "PRON" or "NUM")
-                continue;
-
-            bool isPropn = token.Upos == "PROPN" || (token.Xpos?.Contains("NNP", StringComparison.OrdinalIgnoreCase) == true);
-            bool isNoun = token.Upos == "NOUN" || (token.Xpos?.Contains("NNG", StringComparison.OrdinalIgnoreCase) == true);
-            bool dictMissing = !candidatesByToken[token.Id].Any();
-
-            if (!isPropn && !(isNoun && (dictMissing || token.Lemma.Length >= 2)))
-                continue;
-
-            string lemma = string.IsNullOrWhiteSpace(token.Lemma) ? token.Surface : token.Lemma.Trim();
-            if (document.Language == AnalysisLanguage.Korean)
-                lemma = NormalizeKoreanSurface(lemma);
-            if (lemma.Length == 0 || CommonKoreanStopwords.Contains(lemma) || !seen.Add(lemma))
-                continue;
-
-            // Only emit NNP (proper noun candidate) or dictionary-missing / domain noun candidates.
-            if (!isPropn && !dictMissing && token.Surface.Length < 2)
-                continue;
-
-            TermKind kind = isPropn ? TermKind.Person : TermKind.WorldConcept;
-            TermStatus status = isPropn ? TermStatus.Candidate : TermStatus.NeedsContext;
-
-            string? alignedTarget = alignmentsBySource[token.Id]
-                .Select(a => string.Concat(a.TargetTokenIds.Where(targetById.ContainsKey).Select(id => targetById[id].Surface)))
-                .FirstOrDefault(text => !string.IsNullOrWhiteSpace(text));
-
-            var evidence = new List<TermEvidence>
+            var ids = document.Tokens.Where(t => term.Occurrences.Any(o =>
+                t.Span.Start <= o.Start && o.Start < t.Span.End)).Select(t => t.Id).ToHashSet();
+            string? aligned = document.TranslationAlignments.Where(a => a.SourceTokenIds.Any(ids.Contains))
+                .Select(a => string.Concat(a.TargetTokenIds.Where(targets.ContainsKey).Select(id => targets[id].Surface)))
+                .FirstOrDefault(t => !string.IsNullOrWhiteSpace(t));
+            var dictionary = document.DictionaryCandidates.FirstOrDefault(c => c.TokenIds.Any(ids.Contains));
+            return term with
             {
-                new("NLP", token.Xpos ?? token.Upos)
+                Labels = aligned == null ? [] : [new TermLabel(targetLanguageCode, aligned, Notes: "来自当前句对齐候选（未锁定）")],
+                Evidence = dictionary == null ? term.Evidence : [.. term.Evidence,
+                    new("Dictionary", dictionary.Gloss, $"{dictionary.SourceName} · {dictionary.EntryId}")]
             };
-            if (dictMissing)
-                evidence.Add(new("Dictionary", "传统词典未命中该词形"));
-            else
-            {
-                AnalysisDictionaryCandidate firstHit = candidatesByToken[token.Id].First();
-                evidence.Add(new("Dictionary", $"词典命中「{firstHit.Lemma}」：{firstHit.Gloss}", $"{firstHit.SourceName} · {firstHit.EntryId}"));
-            }
-
-            TermLabel[] labels = string.IsNullOrWhiteSpace(alignedTarget)
-                ? []
-                : [new TermLabel(targetLanguageCode, alignedTarget, IsLocked: false, Notes: "来自当前句对齐候选（未锁定）")];
-
-            DateTimeOffset now = DateTimeOffset.UtcNow;
-            results.Add(new TermConcept(
-                Id: "term-" + Guid.NewGuid().ToString("N")[..8],
-                Kind: kind,
-                Status: status,
-                PrimaryForm: new TermForm(sourceLang, token.Surface, lemma, token.Xpos, token.Upos,
-                    Variants: token.Surface == lemma ? [] : [token.Surface]),
-                Labels: labels,
-                Occurrences: [new TermOccurrence(page, sentenceId, document.SourceText, document.TargetText)],
-                Evidence: [.. evidence],
-                Reviews: [],
-                Rule: new GlossaryRule(),
-                Definition: "",
-                CreatedAt: now,
-                UpdatedAt: now));
-        }
-
-        return results;
+        }).ToArray();
     }
 
     // Page numbers in the text field and AgentSentence are both one-based.
@@ -129,135 +56,119 @@ public static partial class TerminologyScanner
         return pages;
     }
 
-    public static IReadOnlyList<TermConcept> ScanSentences(
+    public static async Task<IReadOnlyList<TermConcept>> ScanSentencesAsync(
         IReadOnlyList<AgentSentence> sentences, IReadOnlySet<int> pages, AnalysisLanguage language,
-        IReadOnlyCollection<TermConcept> existing)
+        IReadOnlyCollection<TermConcept> existing, ICjkNlpSegmenter segmenter,
+        CancellationToken cancellation = default, IProgress<string>? progress = null)
     {
-        var existingByForm = new Dictionary<string, TermConcept>(StringComparer.OrdinalIgnoreCase);
-        foreach (TermConcept concept in existing)
+        ITermStrategy strategy = language switch
         {
-            if (!concept.PrimaryForm.Language.Equals(language.Code(), StringComparison.OrdinalIgnoreCase))
-                continue;
-            string key = concept.PrimaryForm.Lemma ?? concept.PrimaryForm.Surface;
-            existingByForm.TryAdd(key, concept);
-            foreach (string alias in concept.PrimaryForm.SafeAliases)
-                existingByForm.TryAdd(alias, concept);
-        }
-
-        var occurrences = new Dictionary<string, List<(AgentSentence Sentence, string Surface)>>(StringComparer.OrdinalIgnoreCase);
-        foreach (AgentSentence sentence in sentences.Where(s => pages.Contains(s.Page)))
+            AnalysisLanguage.Korean => new KoreanTerms(),
+            AnalysisLanguage.English => new EnglishTerms(),
+            _ => new CjkTerms(language)
+        };
+        var observations = new List<TermHit>();
+        int processed = 0;
+        foreach (var sentence in sentences.Where(s => pages.Contains(s.Page) && !string.IsNullOrWhiteSpace(s.Original)))
         {
-            foreach (string raw in ExtractCandidateStrings(sentence.Original, language))
-            {
-                string key = language == AnalysisLanguage.Korean ? NormalizeKoreanSurface(raw) : raw.Trim();
-                if (key.Length < 2 || CommonKoreanStopwords.Contains(key))
-                    continue;
-                if (!occurrences.TryGetValue(key, out var list))
-                    occurrences[key] = list = [];
-                if (list.All(item => item.Sentence.Id != sentence.Id))
-                    list.Add((sentence, raw));
-            }
+            cancellation.ThrowIfCancellationRequested();
+            if (++processed % 50 == 0)
+                progress?.Report($"已分析 {processed} 句");
+            observations.AddRange(await strategy.Extract(sentence, segmenter, progress, cancellation).ConfigureAwait(false));
         }
-
-        var discovered = new List<TermConcept>();
-        int newCandidates = 0;
-        DateTimeOffset now = DateTimeOffset.UtcNow;
-        foreach (var (key, list) in occurrences.OrderByDescending(pair => pair.Value.Count).ThenBy(pair => pair.Key, StringComparer.Ordinal))
-        {
-            // One occurrence is sufficient to attach evidence to an existing term.
-            existingByForm.TryGetValue(key, out TermConcept? prior);
-            bool strongSingle = language == AnalysisLanguage.English && char.IsUpper(key[0]);
-            if (prior is null && list.Count < 2 && !strongSingle)
-                continue;
-
-            TermOccurrence[] occs = [.. list.Take(12).Select(item =>
-                new TermOccurrence(item.Sentence.Page - 1, item.Sentence.Id, item.Sentence.Original, item.Sentence.Translation))];
-            string[] variants = [.. list.Select(item => item.Surface).Where(s => !string.Equals(s, key, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).Take(8)];
-
-            if (prior is not null)
-            {
-                if (prior.Status == TermStatus.Rejected)
-                    continue;
-                // Enrich existing term with new occurrences without changing review status.
-                var mergedOccs = prior.Occurrences
-                    .Concat(occs.Where(o => prior.Occurrences.All(p => p.SentenceId != o.SentenceId)))
-                    .OrderBy(o => o.Page)
-                    .Take(24)
-                    .ToArray();
-                if (mergedOccs.Length != prior.Occurrences.Length)
-                {
-                    discovered.Add(prior with
-                    {
-                        Occurrences = mergedOccs,
-                        PrimaryForm = prior.PrimaryForm with
-                        {
-                            Variants = [.. prior.PrimaryForm.SafeVariants.Union(variants, StringComparer.OrdinalIgnoreCase)]
-                        },
-                        UpdatedAt = now
-                    });
-                }
-                continue;
-            }
-
-            if (newCandidates >= 40)
-                continue;
-            newCandidates++;
-
-            discovered.Add(new TermConcept(
-                Id: "term-" + Guid.NewGuid().ToString("N")[..8],
-                Kind: TermKind.WorldConcept,
-                Status: TermStatus.Candidate,
-                PrimaryForm: new TermForm(language.Code(), key, key, null, "NOUN", Variants: variants),
-                Labels: [],
-                Occurrences: occs,
-                Evidence:
-                [
-                    new TermEvidence("Rule", $"在扫描范围内出现 {list.Count} 次")
-                ],
-                Reviews: [],
-                Rule: new GlossaryRule(),
-                Definition: "",
-                CreatedAt: now,
-                UpdatedAt: now));
-        }
-
-        return discovered;
+        cancellation.ThrowIfCancellationRequested();
+        return Aggregate(language.Code(), pages, strategy.Reconcile(observations), existing);
     }
 
-    private static IEnumerable<string> ExtractCandidateStrings(string text, AnalysisLanguage language)
+    private static IReadOnlyList<TermConcept> Aggregate(string language, IReadOnlySet<int> pages,
+        IEnumerable<TermHit> hits, IReadOnlyCollection<TermConcept> existing)
     {
-        if (string.IsNullOrWhiteSpace(text))
-            yield break;
-        switch (language)
+        var index = new Dictionary<string, TermConcept>(StringComparer.OrdinalIgnoreCase);
+        foreach (var term in existing.Where(t => t.PrimaryForm.Language.Equals(language, StringComparison.OrdinalIgnoreCase)))
         {
-            case AnalysisLanguage.Korean:
-                foreach (Match match in KoreanWordRegex().Matches(text))
-                    yield return match.Value;
-                break;
-            case AnalysisLanguage.English:
-                foreach (Match match in EnglishProperRegex().Matches(text))
-                    yield return match.Value.Trim();
-                break;
-            case AnalysisLanguage.Japanese:
-                foreach (Match match in JapaneseTermRegex().Matches(text))
-                    yield return match.Value;
-                break;
-            default:
-                foreach (Match match in QuotedTermRegex().Matches(text))
-                    yield return match.Groups[1].Value;
-                break;
+            index.TryAdd(term.PrimaryForm.Lemma ?? term.PrimaryForm.Surface, term);
+            foreach (var alias in term.PrimaryForm.SafeAliases)
+                index.TryAdd(alias, term);
         }
+
+        var result = new List<TermConcept>();
+        var now = DateTimeOffset.UtcNow;
+        var matched = new HashSet<string>();
+        foreach (var group in hits.GroupBy(h => index.TryGetValue(h.Lemma, out var t) ? t.PrimaryForm.Lemma ?? t.PrimaryForm.Surface : h.Lemma,
+                     StringComparer.OrdinalIgnoreCase))
+        {
+            index.TryGetValue(group.Key, out var prior);
+            if (prior?.Status is TermStatus.Rejected or TermStatus.Deprecated)
+                continue;
+            if (prior != null) matched.Add(prior.Id);
+            var matches = group.DistinctBy(h => (h.Sentence.Page, h.Sentence.Id, h.Start)).ToArray();
+            var best = matches.MaxBy(h => h.Weight)!;
+            int spread = matches.Select(h => h.Sentence.Page).Distinct().Count();
+            int contexts = matches.Select(h => h.Sentence.Id).Distinct().Count();
+            // Repetition strengthens independent lexical/contextual evidence, but cannot qualify a weak item alone.
+            double confidence = Math.Round(Math.Min(.99, best.Weight +
+                Math.Min(.12, .045 * Math.Log2(matches.Length)) + Math.Min(.09, .04 * (spread - 1)) +
+                (contexts > 1 ? .05 : 0)), 3);
+            if (prior is null && confidence < .50)
+                continue;
+
+            var occurrences = SampleContexts((prior?.Occurrences ?? [])
+                .Where(o => !pages.Contains(o.Page + 1) || (o.Start == null &&
+                    !matches.Any(h => h.Sentence.Page == o.Page + 1 && h.Sentence.Id == o.SentenceId)))
+                .Concat(matches.Select(h => new TermOccurrence(h.Sentence.Page - 1, h.Sentence.Id,
+                    h.Sentence.Original, h.Sentence.Translation)
+                    { Start = h.Start, Surface = h.Surface, NativePos = h.Native, Basis = h.Reason }))
+                .OrderBy(o => o.Page)).ToArray();
+            string[] variants = [.. matches.Select(h => h.Surface).Where(s => s != group.Key)
+                .Concat(prior?.PrimaryForm.SafeVariants ?? []).Distinct(StringComparer.OrdinalIgnoreCase)];
+            var form = new TermForm(language, best.Surface, group.Key, best.Native, best.Upos, Variants: variants);
+            var evidence = new TermEvidence("Scanner", best.Reason,
+                $"{best.Native ?? best.Upos} · 本次 {matches.Length} 处 · {spread} 页 · {confidence:P0}");
+            if (prior is null)
+            {
+                result.Add(new TermConcept("term-" + Guid.NewGuid().ToString("N")[..12], best.Kind,
+                    TermStatus.Candidate, form, [], occurrences, [evidence], [], new GlossaryRule(), "", now, now)
+                    { Confidence = confidence });
+                continue;
+            }
+            bool legacy = prior.Status == TermStatus.Candidate && prior.PrimaryForm.NativePos == null &&
+                prior.Reviews.Length == 0 && prior.Evidence.Any(e => e.Source == "Rule");
+            TermEvidence[] reasons = [.. prior.Evidence.Where(e => e.Source != "Scanner" &&
+                !(legacy && e.Source == "Rule")), evidence];
+            if (occurrences.SequenceEqual(prior.Occurrences) && reasons.SequenceEqual(prior.Evidence))
+                continue;
+            result.Add(prior with
+            {
+                PrimaryForm = legacy ? form with { Aliases = prior.PrimaryForm.Aliases } :
+                    prior.PrimaryForm with { Variants = variants },
+                Kind = legacy && prior.CustomKind == null ? best.Kind : prior.Kind,
+                Occurrences = occurrences, Evidence = reasons, Confidence = confidence, UpdatedAt = now
+            });
+        }
+        // An edited sentence may have lost the last match. Keep the reviewed entry itself.
+        foreach (var prior in index.Values.DistinctBy(t => t.Id).ExceptBy(matched, t => t.Id))
+        {
+            if (prior.Status is TermStatus.Rejected or TermStatus.Deprecated)
+                continue;
+            var kept = prior.Occurrences.Where(o => o.Start == null || !pages.Contains(o.Page + 1)).ToArray();
+            if (kept.Length != prior.Occurrences.Length)
+                result.Add(prior with { Occurrences = kept, UpdatedAt = now, Confidence = null,
+                    Evidence = prior.Evidence.Where(e => e.Source != "Scanner").ToArray() });
+        }
+        return result.OrderByDescending(t => t.Confidence).ToArray();
     }
 
-    [GeneratedRegex(@"[\uAC00-\uD7A3]{2,12}")]
-    private static partial Regex KoreanWordRegex();
-
-    [GeneratedRegex(@"\b[A-Z][a-z]{2,}(?:\s+[A-Z][a-z]{2,}){0,2}\b")]
-    private static partial Regex EnglishProperRegex();
-
-    [GeneratedRegex(@"[\u30A1-\u30FA\u30FC]{2,14}|[\u4E00-\u9FFF]{2,8}")]
-    private static partial Regex JapaneseTermRegex();
-
-    [GeneratedRegex(@"[「『《“""]([^「」『』《》“”""]{2,16})[」』》”""]")]
-    private static partial Regex QuotedTermRegex();
+    // Retain every position but store at most one full context per sentence and twelve per term.
+    private static IEnumerable<TermOccurrence> SampleContexts(IEnumerable<TermOccurrence> ordered)
+    {
+        var sampled = new HashSet<(int, string)>();
+        foreach (var item in ordered)
+        {
+            if (item.Start == null || item.Excerpt.Length == 0 ||
+                sampled.Count < 12 && sampled.Add((item.Page, item.SentenceId)))
+                yield return item;
+            else
+                yield return item with { Excerpt = "", TranslationExcerpt = null };
+        }
+    }
 }

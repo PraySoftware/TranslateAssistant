@@ -100,6 +100,8 @@ public sealed record AnalysisMorpheme(string Id, string ParentTokenId, string Fo
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? LexicalForm { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsOov { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? RawScore { get; init; }
 }

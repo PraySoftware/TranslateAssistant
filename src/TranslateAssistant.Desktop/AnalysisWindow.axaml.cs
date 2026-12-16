@@ -2162,9 +2162,7 @@ public sealed partial class AnalysisWindow : Window
         var addCandidate = new Button { Content = Ui.Text("＋ 加入作品术语候选队列（待审核）"), Classes = { "analysisAction" } };
         addCandidate.Click += (_, e) =>
         {
-            string lemma = SelectedLanguage == AnalysisLanguage.Korean
-                ? TerminologyScanner.NormalizeKoreanSurface(selected.Lemma)
-                : selected.Lemma;
+            string lemma = selected.Lemma;
             DateTimeOffset now = DateTimeOffset.UtcNow;
             bool isPropn = selected.Upos == "PROPN" || (selected.Xpos?.Contains("NNP", StringComparison.OrdinalIgnoreCase) == true);
             var concept = new TermConcept(

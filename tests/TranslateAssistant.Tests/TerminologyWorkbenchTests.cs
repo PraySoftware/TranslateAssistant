@@ -20,7 +20,7 @@ public sealed class TerminologyWorkbenchTests
         Assert.Null(TerminologyScanner.ParsePages(input, 10));
 
     [Fact]
-    public void ScanCountsOnlySelectedPagesAndPreservesEarlierEvidence()
+    public async Task ScanCountsOnlySelectedPagesAndPreservesEarlierEvidence()
     {
         var pages = TerminologyScanner.ParsePages(" 2 – 3，3, 5 ", 5)!;
         Assert.Equal([2, 3, 5], pages.Order());
@@ -30,20 +30,31 @@ public sealed class TerminologyWorkbenchTests
             Sentence(4, "다람쥐"), Sentence(5, "에린을")
         ];
         var existing = Term() with { Occurrences = [new TermOccurrence(0, "old", "에린")] };
-        var found = Assert.Single(TerminologyScanner.ScanSentences(sentences, pages, AnalysisLanguage.Korean, []));
+        var found = Assert.Single(await TerminologyScanner.ScanSentencesAsync(sentences, pages, AnalysisLanguage.Korean, [], new NameSegmenter()));
         Assert.Equal("에린", found.PrimaryForm.Lemma);
         Assert.Equal([1, 2, 4], found.Occurrences.Select(o => o.Page));
-        var updated = Assert.Single(TerminologyScanner.ScanSentences(sentences, pages, AnalysisLanguage.Korean, [existing]));
+        var updated = Assert.Single(await TerminologyScanner.ScanSentencesAsync(sentences, pages, AnalysisLanguage.Korean, [existing], new NameSegmenter()));
         Assert.Equal([0, 1, 2, 4], updated.Occurrences.Select(o => o.Page));
         Assert.Equal(TermStatus.Locked, updated.Status);
         Assert.Equal("精灵", updated.Category);
         Assert.Equal("Erin", updated.PreferredTranslation("en"));
-        Assert.Empty(TerminologyScanner.ScanSentences(sentences, pages, AnalysisLanguage.Korean, [updated]));
-        var one = Assert.Single(TerminologyScanner.ScanSentences(sentences,
-            TerminologyScanner.ParsePages("5", 5)!, AnalysisLanguage.Korean, [existing]));
+        Assert.Empty(await TerminologyScanner.ScanSentencesAsync(sentences, pages, AnalysisLanguage.Korean, [updated], new NameSegmenter()));
+        var one = Assert.Single(await TerminologyScanner.ScanSentencesAsync(sentences,
+            TerminologyScanner.ParsePages("5", 5)!, AnalysisLanguage.Korean, [existing], new NameSegmenter()));
         Assert.Equal([0, 4], one.Occurrences.Select(o => o.Page));
 
         static AgentSentence Sentence(int page, string text) => new($"s{page}", page, text, text, null, [], true, false);
+    }
+
+    private sealed class NameSegmenter : ICjkNlpSegmenter
+    {
+        public string Version => "fixture";
+        public Task<CjkNlpResult?> SegmentAsync(AnalysisLanguage language, string text, bool target,
+            IProgress<string>? progress, CancellationToken token) =>
+            Task.FromResult<CjkNlpResult?>(new([], [
+                new("m0", "t0", "에린", "NNP", "exact", new(0, 2), ""),
+                new("m1", "t0", text[2..3], "JX", "exact", new(2, 3), "")
+            ], Version));
     }
 
     [Fact]

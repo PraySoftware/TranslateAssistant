@@ -25,6 +25,7 @@ public sealed partial class DocumentSession
                         TermStatus.Rejected => 4,
                         _ => 5
                     })
+                    .ThenByDescending(term => term.Confidence)
                     .ThenBy(term => term.PrimaryForm.Lemma ?? term.PrimaryForm.Surface, StringComparer.OrdinalIgnoreCase)
             ];
         }
@@ -140,7 +141,7 @@ public sealed partial class DocumentSession
             TermOccurrence[] mergedOccs =
             [
                 .. keep.Occurrences
-                    .Concat(other.Occurrences.Where(o => keep.Occurrences.All(k => k.SentenceId != o.SentenceId)))
+                    .Concat(other.Occurrences.Where(o => keep.Occurrences.All(k => k.Page != o.Page || k.SentenceId != o.SentenceId || k.Start != o.Start)))
                     .OrderBy(o => o.Page)
             ];
             TermEvidence[] mergedEvidence =

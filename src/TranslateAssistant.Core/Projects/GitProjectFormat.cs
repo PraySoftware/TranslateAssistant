@@ -303,7 +303,7 @@ internal static class GitProjectFormat
         TermOccurrence[] occurrences =
         [
             .. local.Occurrences
-                .Concat(remote.Occurrences.Where(o => local.Occurrences.All(k => k.SentenceId != o.SentenceId || k.Page != o.Page)))
+                .Concat(remote.Occurrences.Where(o => local.Occurrences.All(k => k.SentenceId != o.SentenceId || k.Page != o.Page || k.Start != o.Start)))
                 .OrderBy(o => o.Page)
         ];
         TermEvidence[] evidence =

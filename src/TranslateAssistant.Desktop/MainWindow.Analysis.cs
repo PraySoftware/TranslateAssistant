@@ -28,7 +28,7 @@ public sealed partial class MainWindow
             existing.Activate();
             return;
         }
-        var window = new TerminologyWindow(owner, sourceLang, targetCode,
+        var window = new TerminologyWindow(owner, sourceLang, targetCode, CreateCjkNlpSegmenter,
             page => _ = GoTo(page),
             SetControls);
         terminologyWindow = window;
@@ -92,7 +92,7 @@ public sealed partial class MainWindow
         window.Activate();
     }
 
-    private ICjkNlpSegmenter CreateCjkNlpSegmenter()
+    private CjkNlpSegmenter CreateCjkNlpSegmenter()
     {
         string script = Path.Combine(InstalledFiles.ResourceDirectory("ocr"), "cjk_nlp_worker.py");
         return new CjkNlpSegmenter(token =>

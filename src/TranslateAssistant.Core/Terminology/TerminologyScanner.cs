@@ -59,7 +59,7 @@ public static class TerminologyScanner
     public static async Task<IReadOnlyList<TermConcept>> ScanSentencesAsync(
         IReadOnlyList<AgentSentence> sentences, IReadOnlySet<int> pages, AnalysisLanguage language,
         IReadOnlyCollection<TermConcept> existing, ICjkNlpSegmenter segmenter,
-        CancellationToken cancellation = default, IProgress<string>? progress = null)
+        CancellationToken cancellation = default, IProgress<string>? progress = null, TermReviewService? review = null)
     {
         ITermStrategy strategy = language switch
         {
@@ -77,7 +77,11 @@ public static class TerminologyScanner
             observations.AddRange(await strategy.Extract(sentence, segmenter, progress, cancellation).ConfigureAwait(false));
         }
         cancellation.ThrowIfCancellationRequested();
-        return Aggregate(language.Code(), pages, strategy.Reconcile(observations), existing);
+        var hits = strategy.Reconcile(observations).ToList();
+        if (review != null)
+            hits = await review.ReviewAsync(hits, language.Code(), progress, cancellation).ConfigureAwait(false);
+        cancellation.ThrowIfCancellationRequested();
+        return Aggregate(language.Code(), pages, hits, existing);
     }
 
     private static IReadOnlyList<TermConcept> Aggregate(string language, IReadOnlySet<int> pages,
@@ -131,7 +135,10 @@ public static class TerminologyScanner
                     { Confidence = confidence });
                 continue;
             }
-            bool legacy = prior.Status == TermStatus.Candidate && prior.PrimaryForm.NativePos == null &&
+            bool unattended = prior.Status == TermStatus.Candidate && prior.Reviews.Length == 0 &&
+                prior.Labels.Length == 0 && prior.CustomKind == null && prior.Definition.Length == 0 &&
+                prior.Evidence.All(e => e.Source is "Scanner" or "Rule");
+            bool legacy = unattended && prior.PrimaryForm.NativePos == null &&
                 prior.Reviews.Length == 0 && prior.Evidence.Any(e => e.Source == "Rule");
             TermEvidence[] reasons = [.. prior.Evidence.Where(e => e.Source != "Scanner" &&
                 !(legacy && e.Source == "Rule")), evidence];
@@ -141,7 +148,7 @@ public static class TerminologyScanner
             {
                 PrimaryForm = legacy ? form with { Aliases = prior.PrimaryForm.Aliases } :
                     prior.PrimaryForm with { Variants = variants },
-                Kind = legacy && prior.CustomKind == null ? best.Kind : prior.Kind,
+                Kind = legacy || unattended && best.Weight >= .72 ? best.Kind : prior.Kind,
                 Occurrences = occurrences, Evidence = reasons, Confidence = confidence, UpdatedAt = now
             });
         }

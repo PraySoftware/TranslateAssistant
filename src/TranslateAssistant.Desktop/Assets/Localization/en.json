@@ -1,4 +1,13 @@
 {
+  "勾选「高级判断 · AI」后，扫描会按服务优先级发送所选页的候选词和原文片段。AI 可补选低分词、调整类别并排除疑似噪声。服务失败时使用本地结果。取消会放弃本次扫描。": "Enable Advanced review · AI to send candidate terms and source excerpts from the selected pages to providers in priority order. AI can recover low-scoring terms, refine categories and filter noise. Failed requests fall back to local results. Cancel discards this scan.",
+  "高级判断 · AI": "Advanced review · AI",
+  "将所选页的候选词和原文片段发送给已配置的 AI 服务，按用量计费。": "Sends candidates and source excerpts from selected pages to configured AI services. Usage charges may apply.",
+  "取消扫描": "Cancel scan",
+  "已取消扫描": "Scan canceled",
+  "AI 判断失败，已使用本地结果。": "AI review failed. Using local results. ",
+  "请先配置可用的 AI 服务。": "Configure an AI provider first.",
+  "置信度 {0:P0} · ": "Confidence {0:P0} · ",
+  "第 {0} 页 · {1} 处 · {2} 条例句": "Page {0} · {1} hits · {2} excerpts",
   "  ·  原生标签：{0}": "  · Native tag: {0}",
   "  树较宽，可横向滚动查看完整结构。": "  The tree is wider and can be scrolled horizontally to view the complete structure.",
   " · Kiwi 原始分 {0:F2}（非校准概率）": " · Kiwi raw score {0:F2} (uncalibrated probability)",

@@ -52,6 +52,9 @@ internal sealed partial class KoreanTerms : ITermStrategy
     [GeneratedRegex("""^\s*["“「『]\s*(?<word>[가-힣]{2,12})(?:\s*[,、]\s*(?<word>[가-힣]{2,12}))+[.!?…]?\s*["”」』]?\s*$""")]
     private static partial Regex SpokenList();
 
+    [GeneratedRegex("""['‘“「『"](?<phrase>[가-힣A-Za-z0-9]{1,12}(?: [가-힣A-Za-z0-9]{1,12}){1,4})['’”」』"]""")]
+    private static partial Regex QuotedPhrase();
+
     [GeneratedRegex("""(?:이?란|이?라는)\s+이름의\s+$""")]
     private static partial Regex NamedClass();
 
@@ -113,6 +116,19 @@ internal sealed partial class KoreanTerms : ITermStrategy
     internal static IEnumerable<TermHit> Analyze(AgentSentence sentence, AnalysisMorpheme[] parts)
     {
         string text = sentence.Original;
+        foreach (Match match in QuotedPhrase().Matches(text))
+        {
+            var phrase = match.Groups["phrase"];
+            var unit = parts.Where(m => m.Span is { } span && span.Start >= phrase.Index &&
+                span.End <= phrase.Index + phrase.Length && span.End > span.Start).ToArray();
+            if (!unit.Any(m => Nominal(Tag(m))) || unit.Any(m => Tag(m) == "EF"))
+                continue;
+            string after = text[(phrase.Index + phrase.Length)..];
+            bool named = NameAfter().IsMatch(after) || NameBefore().IsMatch(text[..phrase.Index]);
+            yield return new TermHit(sentence, phrase.Index, phrase.Value, phrase.Value,
+                string.Join("+", unit.Select(m => m.Kind)), "X", TermKind.FixedExpression,
+                named ? .76 : .32, "Kiwi · 引号内多词短语", Named: named, Quoted: true);
+        }
         var listItems = SpokenList().Match(text).Groups["word"].Captures;
         TermHit? previous = null;
         for (int i = 0; i < parts.Length; i++)

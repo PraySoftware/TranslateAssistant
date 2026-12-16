@@ -166,7 +166,12 @@
                   </WrapPanel>
                   <TextBox Name="ScanPages" Classes="outlineInput" Padding="9,6" PlaceholderText="{l:Tr '页码或页码范围'}"
                            AutomationProperties.Name="{l:Tr '扫描页码'}" KeyDown="ScanPagesKeyDown" />
+                  <CheckBox Name="AdvancedReview" Content="{l:Tr '高级判断 · AI'}" />
+                  <TextBlock Classes="termMeta" TextWrapping="Wrap" IsVisible="{Binding IsChecked, ElementName=AdvancedReview}"
+                             Text="{l:Tr '将所选页的候选词和原文片段发送给已配置的 AI 服务，按用量计费。'}" />
                 </StackPanel>
+                <Button Name="CancelScan" Classes="quiet" Content="{l:Tr '取消扫描'}" Click="CancelScanClicked"
+                        IsVisible="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
                 <Button Name="ScanButton" Classes="primary" Content="{l:Tr '扫描术语'}" Click="ScanClicked"
                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
                 <TextBlock Name="ScanMessage" Classes="termMeta" IsVisible="False" TextWrapping="Wrap" />

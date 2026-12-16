@@ -28,7 +28,7 @@ public sealed partial class MainWindow
             existing.Activate();
             return;
         }
-        var window = new TerminologyWindow(owner, sourceLang, targetCode, CreateCjkNlpSegmenter,
+        var window = new TerminologyWindow(owner, sourceLang, targetCode, CreateCjkNlpSegmenter, ActiveProviders,
             page => _ = GoTo(page),
             SetControls);
         terminologyWindow = window;

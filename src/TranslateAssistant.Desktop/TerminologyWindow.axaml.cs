@@ -23,6 +23,8 @@ public sealed partial class TerminologyWindow : Window
     private string[] customKinds = [];
     private AnalysisLanguage SourceLanguage => Languages[SourcePicker.SelectedIndex];
     private string TargetCode => Languages[TargetPicker.SelectedIndex].Code();
+    private CancellationTokenSource? scan;
+    private readonly Func<AiProvider[]> getProviders = null!;
     private readonly Func<CjkNlpSegmenter> createSegmenter = null!;
     private readonly Action<int>? navigateToPage;
     private readonly Action? onChanged;
@@ -43,11 +45,14 @@ public sealed partial class TerminologyWindow : Window
         AnalysisLanguage sourceLanguage,
         string targetLanguageCode,
         Func<CjkNlpSegmenter> createSegmenter,
+        Func<AiProvider[]> getProviders,
         Action<int>? navigateToPage = null,
         Action? onChanged = null) : this()
     {
         this.owner = owner;
         this.createSegmenter = createSegmenter;
+        this.getProviders = getProviders;
+        Closed += (_, _) => scan?.Cancel();
         this.navigateToPage = navigateToPage;
         this.onChanged = onChanged;
 
@@ -331,8 +336,11 @@ public sealed partial class TerminologyWindow : Window
             : Ui.Format($"已确认「{surface} → {translation}」。");
     }
 
+    private void CancelScanClicked(object? sender, RoutedEventArgs e) => scan?.Cancel();
+
     private async void ScanClicked(object? sender, RoutedEventArgs e)
     {
+        if (scan != null) return;
         var pages = TerminologyScanner.ParsePages(ScanPages.Text, owner.Document.PageCount);
         StatusBarText.Text = "";
         ScanMessage.IsVisible = true;
@@ -344,6 +352,21 @@ public sealed partial class TerminologyWindow : Window
             return;
         }
         var language = SourceLanguage;
+        TermReviewService? review = null;
+        if (AdvancedReview.IsChecked == true)
+        {
+            var providers = getProviders();
+            if (providers.Length == 0)
+            {
+                ScanMessage.Text = Ui.Text("请先配置可用的 AI 服务。");
+                return;
+            }
+            review = new TermReviewService(providers);
+        }
+        using var operation = CancellationTokenSource.CreateLinkedTokenSource(owner.Lifetime);
+        scan = operation;
+        CancelScan.IsVisible = true;
+        ScanButton.IsVisible = false;
         using var trace = App.Log.Begin("术语", "扫描候选", $"工程 {owner.DiagnosticId} · {language.Code()} · {pages.Count} 页");
         ScanButton.IsEnabled = SourcePicker.IsEnabled = ScanRangeControls.IsEnabled = false;
         ScanMessage.Foreground = App.Brush("ReaderMuted");
@@ -353,14 +376,22 @@ public sealed partial class TerminologyWindow : Window
             var existing = owner.GetTerms();
             using var segmenter = createSegmenter();
             segmenter.UserWords = owner.GetKiwiUserWords();
-            var progress = new Progress<string>(message => ScanMessage.Text = message);
+            var progress = new Progress<string>(message => { if (scan == operation) ScanMessage.Text = message; });
             var discovered = await Task.Run(() => TerminologyScanner.ScanSentencesAsync(
-                owner.CreateAgentSnapshot(owner.Lifetime, pageNumbers: pages).Sentences, pages, language, existing, segmenter, owner.Lifetime, progress));
+                owner.CreateAgentSnapshot(operation.Token, pageNumbers: pages).Sentences, pages, language, existing, segmenter, operation.Token, progress, review));
+            operation.Token.ThrowIfCancellationRequested();
             int added = owner.ApplyTermScan(existing, discovered);
             RefreshList(preserveEdits: true);
             ScanMessage.Text = Ui.Format($"已扫描 {pages.Count} 页，新增或更新 {added} 条。");
+            if (review?.Failure is { } failure)
+                ScanMessage.Text += "\n" + Ui.Text("AI 判断失败，已使用本地结果。") + failure;
             onChanged?.Invoke();
-            trace.Complete($"新增或更新 {added} 条");
+            trace.Complete($"新增或更新 {added} 条 · AI {review != null} · 回退 {review?.Failure != null}");
+        }
+        catch (OperationCanceledException) when (operation.IsCancellationRequested)
+        {
+            ScanMessage.Text = Ui.Text("已取消扫描");
+            trace.Complete("已取消扫描");
         }
         catch (Exception error)
         {
@@ -369,6 +400,9 @@ public sealed partial class TerminologyWindow : Window
         }
         finally
         {
+            scan = null;
+            CancelScan.IsVisible = false;
+            ScanButton.IsVisible = true;
             ScanButton.IsEnabled = SourcePicker.IsEnabled = ScanRangeControls.IsEnabled = true;
         }
     }

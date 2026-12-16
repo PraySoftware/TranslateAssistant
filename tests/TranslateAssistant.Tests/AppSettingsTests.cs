@@ -27,6 +27,7 @@ public class AppSettingsTests
         Assert.True(settings.PreservePdfImagesInNightPaper);
         Assert.Equal(356, settings.InspectorWidth);
         Assert.False(settings.AutoAdvanceAfterConfirmTranslation);
+        Assert.True(settings.WheelPageTurn);
         Assert.Equal(InterfaceLanguage.Chinese, settings.UiLanguage);
         Assert.True(settings.FitPageOnOpen);
         Assert.True(settings.ShowInspectorOnOpen);
@@ -56,6 +57,7 @@ public class AppSettingsTests
             PreservePdfImagesInNightPaper = false,
             InspectorWidth = 427.5,
             AutoAdvanceAfterConfirmTranslation = true,
+            WheelPageTurn = false,
             UiLanguage = InterfaceLanguage.Japanese,
             FitPageOnOpen = false,
             ShowInspectorOnOpen = false,
@@ -150,6 +152,7 @@ public class AppSettingsTests
         Assert.Equal(PaperAppearance.Original, settings.PaperAppearance);
         Assert.True(settings.PreservePdfImagesInNightPaper);
         Assert.False(settings.AutoAdvanceAfterConfirmTranslation);
+        Assert.True(settings.WheelPageTurn);
         Assert.Equal(356, settings.InspectorWidth);
         Assert.Equal(DictionaryLanguage.Auto, settings.DictionaryLanguage);
         Assert.Equal(InterfaceLanguage.Chinese, settings.UiLanguage);

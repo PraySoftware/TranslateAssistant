@@ -72,6 +72,7 @@
           </Grid>
           <CheckBox Name="PreservePdfImagesInNightPaper" Content="{l:Tr '夜间保留 PDF 插图原色'}" />
           <CheckBox Name="FitPage" Content="{l:Tr '新打开的 PDF 自动适合窗口'}" ToolTip.Tip="{l:Tr '关闭后以 100% 显示新 PDF'}" />
+          <CheckBox Name="WheelPageTurn" Content="{l:Tr '滚轮滚动到页面边缘时自动翻页'}" />
           <CheckBox Name="ShowInspector" Content="{l:Tr '打开文档时显示右侧面板'}" />
           <CheckBox Name="ShowOcrBounds" Content="{l:Tr '默认显示 OCR 边界框'}" />
           <CheckBox Name="ShowHoverTranslation" Content="{l:Tr '默认随鼠标显示已确认译文'}" />

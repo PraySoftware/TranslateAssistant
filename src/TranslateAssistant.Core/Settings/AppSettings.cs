@@ -25,6 +25,7 @@ public sealed record AppSettings
     public bool PreservePdfImagesInNightPaper { get; init; } = true;
     public double InspectorWidth { get; init; } = 356;
     public bool AutoAdvanceAfterConfirmTranslation { get; init; }
+    public bool WheelPageTurn { get; init; } = true;
     public InterfaceLanguage UiLanguage { get; init; }
     public bool FitPageOnOpen { get; init; } = true;
     public bool ShowInspectorOnOpen { get; init; } = true;

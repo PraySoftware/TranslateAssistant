@@ -38,31 +38,34 @@ public static class TranslationQaEngine
                 CheckLockedTerms(sentence, entry, locked, options, issues);
             if (options.CheckEmptyTranslations && sentence.OriginalConfirmed && !sentence.HasTranslation)
                 issues.Add(new QaIssue(QaRuleKind.EmptyTranslation, QaSeverity.Warning, sentence.Page, sentence.SentenceId,
-                    "原文已确认但缺少译文", $"原文：{Excerpt(sentence.SourceText)}", entry));
+                    options.Format($"原文已确认但缺少译文"), options.Format($"原文：{Excerpt(sentence.SourceText)}"), entry));
             if (options.CheckOcrDiscrepancies && !sentence.OriginalConfirmed && ocrByPage.Count > 0)
             {
                 OcrComparison comparison = OcrComparison.Compare(entry, ocrByPage);
                 if (comparison.Agreement == OcrAgreement.Different)
                     issues.Add(new QaIssue(QaRuleKind.UnresolvedOcrDiscrepancy, QaSeverity.Warning, sentence.Page,
-                        sentence.SentenceId, "OCR 差异尚未确认",
-                        $"Paddle：{Excerpt(comparison.PaddleText)}\nSurya：{Excerpt(comparison.SuryaText)}", entry));
+                        sentence.SentenceId, options.Format($"OCR 差异尚未确认"),
+                        options.Format($"Paddle：{Excerpt(comparison.PaddleText)}\nSurya：{Excerpt(comparison.SuryaText)}"), entry));
             }
 
             if (options.CheckNumbers && sentence.HasTranslation)
             {
                 string[] missing = MissingNumbers(sentence.SourceText, sentence.TranslationText);
                 if (missing.Length > 0)
+                {
+                    string numbers = string.Join(options.Format($"、"), missing);
                     issues.Add(new QaIssue(QaRuleKind.MissingNumber, QaSeverity.Warning, sentence.Page, sentence.SentenceId,
-                        $"译文中缺少数字：{string.Join("、", missing)}",
-                        $"原文数字：{string.Join("、", missing)}；译文：{Excerpt(sentence.TranslationText)}", entry));
+                        options.Format($"译文中缺少数字：{numbers}"),
+                        options.Format($"原文数字：{numbers}；译文：{Excerpt(sentence.TranslationText)}"), entry));
+                }
             }
 
             if (options.CheckBrackets && sentence.HasTranslation)
             {
-                string[] unbalanced = FindUnbalancedBrackets(sentence.TranslationText);
+                string[] unbalanced = FindUnbalancedBrackets(sentence.TranslationText, options.Format);
                 if (unbalanced.Length > 0)
                     issues.Add(new QaIssue(QaRuleKind.UnbalancedBrackets, QaSeverity.Warning, sentence.Page,
-                        sentence.SentenceId, "译文中的括号不成对", string.Join("；", unbalanced), entry));
+                        sentence.SentenceId, options.Format($"译文中的括号不成对"), string.Join(options.Format($"；"), unbalanced), entry));
             }
         }
 
@@ -88,7 +91,10 @@ public static class TranslationQaEngine
         return [.. missing];
     }
 
-    public static string[] FindUnbalancedBrackets(string? text)
+    public static string[] FindUnbalancedBrackets(string? text) =>
+        FindUnbalancedBrackets(text, static message => message.ToString());
+
+    private static string[] FindUnbalancedBrackets(string? text, Func<FormattableString, string> format)
     {
         if (string.IsNullOrEmpty(text))
             return [];
@@ -113,9 +119,9 @@ public static class TranslationQaEngine
             }
 
             if (depth > 0)
-                problems.Add($"“{open}”缺少配对的“{close}”");
+                problems.Add(format($"“{open}”缺少配对的“{close}”"));
             if (extra)
-                problems.Add($"有多余的“{close}”");
+                problems.Add(format($"有多余的“{close}”"));
         }
 
         return [.. problems];
@@ -146,8 +152,8 @@ public static class TranslationQaEngine
                 continue;
 
             issues.Add(new QaIssue(QaRuleKind.MissingLockedTerm, QaSeverity.Error, sentence.Page, sentence.SentenceId,
-                $"锁定术语缺少指定译法：{matched}",
-                $"原文使用了锁定术语“{matched}”，译文中应出现“{string.Join(" / ", expected)}”。", entry));
+                options.Format($"锁定术语缺少指定译法：{matched}"),
+                options.Format($"原文使用了锁定术语“{matched}”，译文中应出现“{string.Join(" / ", expected)}”。"), entry));
         }
     }
 

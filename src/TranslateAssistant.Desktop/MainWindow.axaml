@@ -16,6 +16,8 @@
     <StreamGeometry x:Key="TextIcon">M3,4 H21 V8 H19.4 V5.7 H12.9 V19 H15.3 V20.6 H8.7 V19 H11.1 V5.7 H4.6 V8 H3 Z</StreamGeometry>
     <StreamGeometry x:Key="PenIcon">M3,16.5 L15.7,3.8 Q17.4,2.1 19.1,3.8 L20.2,4.9 Q21.9,6.6 20.2,8.3 L7.5,21 H3 Z M14.9,6.7 L6,15.6 L8.4,18 L17.3,9.1 Z</StreamGeometry>
     <StreamGeometry x:Key="PanelIcon">M2,4 H22 V20 H2 Z M3.7,5.7 V18.3 H14 V5.7 Z M15.7,5.7 V18.3 H20.3 V5.7 Z</StreamGeometry>
+    <StreamGeometry x:Key="SaveIcon">M4,2 H17 L22,7 V20 Q22,22 20,22 H4 Q2,22 2,20 V4 Q2,2 4,2 Z M4,4 V20 H6 V13 H18 V20 H20 V8 L16,4 H15 V9 H6 V4 Z M8,4 V7 H13 V4 Z M8,15 V20 H16 V15 Z</StreamGeometry>
+    <StreamGeometry x:Key="FindIcon">M10,2 A8,8 0 1 0 14.9,16.3 L20.6,22 L22,20.6 L16.3,14.9 A8,8 0 0 0 10,2 Z M10,4 A6,6 0 1 1 10,16 A6,6 0 1 1 10,4 Z</StreamGeometry>
     <StreamGeometry x:Key="PagesIcon">M3,6 H9 V20 H3 Z M4.6,7.6 V12 H7.4 V7.6 Z M4.6,13.6 V18.4 H7.4 V13.6 Z M10.7,4 H21 V20 H10.7 Z M12.4,5.7 V18.3 H19.3 V5.7 Z</StreamGeometry>
     <StreamGeometry x:Key="BackIcon">M15,4 L16.4,5.4 L9.8,12 L16.4,18.6 L15,20 L7,12 Z</StreamGeometry>
     <StreamGeometry x:Key="NextIcon">M9,4 L17,12 L9,20 L7.6,18.6 L14.2,12 L7.6,5.4 Z</StreamGeometry>
@@ -84,6 +86,13 @@
     <Style Selector="Button.readerNav.active PathIcon">
       <Setter Property="Foreground" Value="{DynamicResource ReaderAccent}" />
     </Style>
+    <Style Selector="Button#UpdateBadgeButton.compact">
+      <Setter Property="ContentTemplate">
+        <DataTemplate>
+          <TextBlock Text="↑" FontWeight="SemiBold" FontSize="15" />
+        </DataTemplate>
+      </Setter>
+    </Style>
     <Style Selector="ListBox.pageNavigator ListBoxItem">
       <Setter Property="Padding" Value="7" />
       <Setter Property="Margin" Value="0,0,0,5" />
@@ -119,7 +128,7 @@
     <Style Selector="TabItem.inspectorTab">
       <Setter Property="FontSize" Value="13" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Padding" Value="14,6" />
+      <Setter Property="Padding" Value="9,6" />
       <Setter Property="MinHeight" Value="32" />
       <Setter Property="Height" Value="32" />
       <Setter Property="Margin" Value="0,0,4,0" />
@@ -241,20 +250,27 @@
   <Grid>
   <Grid Name="WorkspaceShell" RowDefinitions="Auto,*,36" IsVisible="False" DragDrop.AllowDrop="True">
     <Border Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1" Padding="18,0">
-      <Grid Classes="material" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16" MinHeight="60">
+      <Grid Classes="material" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" MinHeight="60">
         <Border Background="{DynamicResource ReaderInset}" CornerRadius="18" Padding="3" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="2">
             <Button Name="TranslationTab" Classes="tonal" Padding="15,5" Content="{l:Tr '翻译'}" Click="ShowTranslation" />
             <Button Name="TypesettingTab" Classes="quiet" Padding="15,5" Content="{l:Tr '排版'}" Click="ShowTypesetting" />
           </StackPanel>
         </Border>
-        <Grid Grid.Column="1" Name="ReaderHeading" ColumnDefinitions="Auto,*" ColumnSpacing="11" VerticalAlignment="Center">
-          <Image Source="avares://TranslateAssistant.Desktop/Assets/AppIcon.png" Width="38" Height="38" />
-          <Grid Grid.Column="1" RowDefinitions="Auto,Auto" RowSpacing="1" VerticalAlignment="Center">
+        <Grid Grid.Column="1" Name="ReaderHeading" ColumnDefinitions="Auto,*" VerticalAlignment="Center">
+          <Image Name="ReaderIcon" Source="avares://TranslateAssistant.Desktop/Assets/AppIcon.png" Width="38" Height="38" Margin="0,0,11,0" />
+          <Grid Grid.Column="1" RowDefinitions="Auto,Auto,Auto" RowSpacing="1" VerticalAlignment="Center">
             <TextBlock Name="DocumentName" TextTrimming="CharacterEllipsis" FontSize="15"
                        FontWeight="SemiBold" Foreground="{DynamicResource ReaderInk}" />
-            <TextBlock Grid.Row="1" Name="DocumentStatus" Foreground="{DynamicResource ReaderMuted}" FontSize="11"
-                       TextTrimming="CharacterEllipsis" />
+            <Grid Grid.Row="1" ColumnDefinitions="Auto,*" ClipToBounds="True">
+              <TextBlock Name="TranslationProgressText" Foreground="{DynamicResource ReaderMuted}" FontSize="11" Margin="0,0,8,0"
+                         IsVisible="False" ToolTip.Tip="{Binding Text, ElementName=TranslationProgressText}" />
+              <TextBlock Grid.Column="1" Name="DocumentStatus" Foreground="{DynamicResource ReaderMuted}" FontSize="11"
+                         TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Text, ElementName=DocumentStatus}" />
+            </Grid>
+            <ProgressBar Grid.Row="2" Name="TranslationProgressBar" Height="3" Maximum="1" IsVisible="False"
+                         Foreground="{DynamicResource ReaderAccent}" Background="{DynamicResource ReaderInset}"
+                         AutomationProperties.Name="{Binding Text, ElementName=TranslationProgressText}" />
           </Grid>
         </Grid>
         <Grid Name="WordHeading" Grid.Column="1" Grid.ColumnSpan="2" IsVisible="False" ColumnDefinitions="Auto,*"
@@ -274,7 +290,7 @@
             <Button Name="WordSettings" Classes="quiet" Click="SettingsClicked" Content="{l:Tr '设置'}" />
           </WrapPanel>
         </Grid>
-        <StackPanel Grid.Column="2" Name="ReaderActions" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+        <StackPanel Grid.Column="2" Name="ReaderActions" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
           <Menu Name="ReaderMenu" Background="Transparent" VerticalAlignment="Center" AutomationProperties.Name="{l:Tr '主菜单'}">
             <MenuItem Header="{l:Tr '文件'}">
               <MenuItem Name="OpenFileButton" Header="{l:Tr '打开 PDF 或工程…'}" Click="OpenFileClicked" />
@@ -329,7 +345,17 @@
             </MenuItem>
           </Menu>
           <Button Name="UpdateBadgeButton" Classes="tonal" Padding="11,4" FontSize="11.5" IsVisible="False"
-                  Click="CheckUpdateClicked" VerticalAlignment="Center" />
+                  Click="CheckUpdateClicked" VerticalAlignment="Center" AutomationProperties.Name="{l:Tr '检查更新…'}" />
+          <Button Name="QuickSaveButton" Classes="quiet readerNav" Click="SaveClicked"
+                  ToolTip.Tip="{l:Tr '保存工程'}" AutomationProperties.Name="{l:Tr '保存工程'}">
+            <PathIcon Data="{StaticResource SaveIcon}" Width="16" Height="16" />
+          </Button>
+          <Button Name="QuickFindButton" Classes="quiet readerNav" Click="QuickFindClicked"
+                  AutomationProperties.Name="{l:Tr '查找与替换'}">
+            <PathIcon Data="{StaticResource FindIcon}" Width="17" Height="17" />
+          </Button>
+          <Button Name="QuickQaButton" Classes="quiet readerNav" Click="QaClicked" Content="QA" FontSize="12" FontWeight="SemiBold"
+                  ToolTip.Tip="{l:Tr '译文体检（QA）'}" AutomationProperties.Name="{l:Tr '译文体检（QA）'}" />
           <Button Name="InspectorButton" Classes="quiet readerNav" Click="ToggleInspectorClicked"
                   ToolTip.Tip="{l:Tr '隐藏右侧栏'}" AutomationProperties.Name="{l:Tr '显示或隐藏右侧栏'}">
             <PathIcon Data="{StaticResource PanelIcon}" Width="18" Height="18" />
@@ -729,7 +755,8 @@
               </StackPanel>
             </Border>
           </StackPanel>
-          <TabControl Grid.Row="1" Name="InspectorTabs" SelectedIndex="0" Margin="14,0,14,8" Padding="0">
+          <TabControl Grid.Row="1" Name="InspectorTabs" SelectedIndex="0" Margin="14,0,14,8" Padding="0"
+                      SelectionChanged="InspectorTabsSelectionChanged">
             <TabItem Classes="inspectorTab" Header="{l:Tr '句子大纲'}">
               <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="0,11,0,0" RowSpacing="3">
                 <Border Classes="inspectorHeading">
@@ -773,6 +800,38 @@
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                   <StackPanel Name="AnnotationList" Spacing="7" Margin="0,0,3,6" />
                 </ScrollViewer>
+              </Grid>
+            </TabItem>
+            <TabItem Name="QaTab" Classes="inspectorTab" Header="{l:Tr '体检'}">
+              <Grid RowDefinitions="Auto,Auto,*" Margin="0,11,0,0" RowSpacing="6">
+                <Border Classes="inspectorHeading">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" MinHeight="28">
+                    <TextBlock Text="{l:Tr '译文体检'}" Classes="readerLabel" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Name="QaTabSummary" Foreground="{DynamicResource ReaderMuted}"
+                               FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <Button Grid.Column="2" Name="QaTabRecheck" Classes="quiet" Padding="6,3" FontSize="11"
+                            Content="{l:Tr '重新检查'}" Click="QaClicked" />
+                  </Grid>
+                </Border>
+                <ComboBox Grid.Row="1" Name="QaTabFilter" SelectedIndex="0" SelectionChanged="QaTabFilterChanged"
+                          HorizontalAlignment="Stretch" MinHeight="28" Padding="7,3" FontSize="12"
+                          AutomationProperties.Name="{l:Tr '筛选问题'}">
+                  <ComboBoxItem Content="{l:Tr '全部问题'}" />
+                  <ComboBoxItem Content="{l:Tr '锁定术语漏用'}" />
+                  <ComboBoxItem Content="{l:Tr '未填写译文'}" />
+                  <ComboBoxItem Content="{l:Tr '未消解 OCR 差异'}" />
+                  <ComboBoxItem Content="{l:Tr '数字缺失'}" />
+                  <ComboBoxItem Content="{l:Tr '括号或引号不配对'}" />
+                </ComboBox>
+                <ListBox Grid.Row="2" Name="QaTabList" Background="Transparent" Padding="0" BorderThickness="0"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="QaTabIssueSelected">
+                  <ListBox.Styles>
+                    <Style Selector="ListBoxItem">
+                      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                      <Setter Property="Padding" Value="0" />
+                    </Style>
+                  </ListBox.Styles>
+                </ListBox>
               </Grid>
             </TabItem>
           </TabControl>

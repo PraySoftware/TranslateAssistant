@@ -45,10 +45,250 @@ public sealed class DesktopProductivityTests(WordUiFixture ui) : IClassFixture<W
             card.GetLogicalDescendants().OfType<Button>().Select(button => button.Content));
         var batch = window.FindControl<MenuItem>("BatchTranslateMenu")!;
         Assert.False(batch.IsEnabled);
+        Assert.False(window.FindControl<Button>("QuickSaveButton")!.IsVisible);
+        Assert.False(window.FindControl<Button>("QuickFindButton")!.IsVisible);
+        Assert.False(window.FindControl<Button>("QuickQaButton")!.IsVisible);
         await window.OpenDocument(() => Task.FromResult(session));
         Assert.False(card.IsVisible);
         Assert.True(batch.IsEnabled);
         Assert.True(window.FindControl<ScrollViewer>("PageScroll")!.IsVisible);
+        Assert.False(window.FindControl<ProgressBar>("TranslationProgressBar")!.IsVisible);
+    });
+
+    [Fact]
+    public Task ReaderHeadingTracksBookProgressDirtyEditsUndoAndQuickSave() => WithReader(async (window, session) =>
+    {
+        using var files = new TestFiles();
+        SeedPage(session, 0, "First.");
+        var second = Assert.Single(SeedPage(session, 1, "Second."));
+        session.ConfirmSentenceTranslation(second, "第二句");
+        await session.SaveAsync(files.PathFor("reader.taproj"));
+        await window.OpenDocument(() => Task.FromResult(session));
+        var title = window.FindControl<TextBlock>("DocumentName")!;
+        var bar = window.FindControl<ProgressBar>("TranslationProgressBar")!;
+        var progress = window.FindControl<TextBlock>("TranslationProgressText")!;
+        var save = window.FindControl<Button>("QuickSaveButton")!;
+        var outline = window.FindControl<StackPanel>("OutlineList")!;
+        Assert.Equal("reader.pdf", title.Text);
+        await WaitFor(() => bar.IsVisible && bar.Value == .5);
+        Assert.Equal(Ui.Format($"已译 {1}/{2} · {50}%"), progress.Text);
+        Click(outline.GetLogicalDescendants().OfType<Button>().Single(b => b.Classes.Contains("outlineToggle")));
+        TranslationEditor(outline)!.Text = "第一句";
+        Click(outline.GetLogicalDescendants().OfType<Button>().Single(b => Equals(b.Content, Ui.Text("确认译文"))));
+        Assert.Equal("• reader.pdf", title.Text);
+        await WaitFor(() => bar.Value == 1);
+        Assert.Equal(Ui.Format($"已译 {2}/{2} · {100}%"), progress.Text);
+        Click(save);
+        await WaitFor(() => save.IsEnabled && !session.IsDirty);
+        Assert.Equal("reader.pdf", title.Text);
+        window.FindControl<MenuItem>("UndoProjectMenu")!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Assert.Equal("• reader.pdf", title.Text);
+        await WaitFor(() => bar.Value == .5);
+        Assert.Equal(Ui.Format($"已译 {1}/{2} · {50}%"), progress.Text);
+        Click(window.FindControl<Button>("QuickFindButton")!);
+        Assert.True(window.FindControl<Border>("FindReplaceBar")!.IsVisible);
+    });
+
+    [Theory]
+    [InlineData(InterfaceLanguage.Chinese)]
+    [InlineData(InterfaceLanguage.English)]
+    [InlineData(InterfaceLanguage.Japanese)]
+    [InlineData(InterfaceLanguage.Korean)]
+    public Task ReaderActionsFitWithInlineMenuAtMinimumWidth(InterfaceLanguage language) =>
+        WithReader(async (window, session, _) =>
+        {
+            var entry = Assert.Single(SeedPage(session, 0, "First."));
+            session.ConfirmSentenceOriginal(entry, entry.Text);
+            await window.OpenDocument(() => Task.FromResult(session));
+            window.Width = 850;
+            // 在 macOS 无头环境中也测量内嵌菜单。
+            var menu = window.FindControl<Menu>("ReaderMenu")!;
+            menu.IsVisible = true;
+            var update = window.FindControl<Button>("UpdateBadgeButton")!;
+            const string version = "v1.0.0";
+            update.Content = Ui.Format($"↑ 新版本 {version}");
+            update.IsVisible = true;
+            var progress = window.FindControl<TextBlock>("TranslationProgressText")!;
+            await WaitFor(() => progress.IsVisible && window.ClientSize.Width == 850);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var heading = window.FindControl<Grid>("ReaderHeading")!;
+            double edge = heading.TranslatePoint(new Point(heading.Bounds.Width, 0), window)!.Value.X;
+            Assert.True(progress.TranslatePoint(new Point(progress.Bounds.Width, 0), window)!.Value.X <= edge);
+            foreach (var name in new[] { "ReaderMenu", "UpdateBadgeButton", "QuickSaveButton", "QuickFindButton",
+                "QuickQaButton", "InspectorButton" })
+            {
+                var control = window.FindControl<Control>(name)!;
+                Assert.True(control.IsEffectivelyVisible && control.Bounds.Width > 0, name);
+                var left = control.TranslatePoint(default, window)!.Value.X;
+                Assert.True(left >= edge, name);
+                edge = left + control.Bounds.Width;
+            }
+            Assert.True(edge <= window.ClientSize.Width);
+            var qa = window.FindControl<TabItem>("QaTab")!;
+            var tabs = window.FindControl<TabControl>("InspectorTabs")!;
+            Assert.True(qa.TranslatePoint(new Point(qa.Bounds.Width, 0), tabs)!.Value.X <= tabs.Bounds.Width);
+            tabs.SelectedItem = qa;
+            var issues = window.FindControl<ListBox>("QaTabList")!;
+            await WaitFor(() => issues.ItemCount == 1);
+            var issue = Assert.IsType<QaIssue>(issues.Items[0]);
+            Assert.Equal(Ui.Text("原文已确认但缺少译文"), issue.Summary);
+            Assert.Equal(Ui.Format($"原文：{entry.Text}"), issue.Detail);
+            if (language != InterfaceLanguage.Chinese)
+                Assert.NotEqual("原文已确认但缺少译文", issue.Summary);
+        }, new AppSettings { UiLanguage = language, InspectorWidth = AppSettingsStore.MinInspectorWidth });
+
+    [Fact]
+    public Task InspectorQaFiltersNavigatesAndRefreshesOnReselectAndRecheck() => WithReader(async (window, session, _) =>
+    {
+        var entry = Assert.Single(SeedPage(session, 1, "Unfinished sentence."));
+        session.ConfirmSentenceOriginal(entry, entry.Text);
+        await window.OpenDocument(() => Task.FromResult(session));
+        var inspector = window.FindControl<Border>("Inspector")!;
+        var tabs = window.FindControl<TabControl>("InspectorTabs")!;
+        var qa = window.FindControl<TabItem>("QaTab")!;
+        var filter = window.FindControl<ComboBox>("QaTabFilter")!;
+        var issues = window.FindControl<ListBox>("QaTabList")!;
+        var summary = window.FindControl<TextBlock>("QaTabSummary")!;
+        var recheck = window.FindControl<Button>("QaTabRecheck")!;
+        Assert.False(inspector.IsVisible);
+        Click(window.FindControl<Button>("QuickQaButton")!);
+        Assert.True(inspector.IsVisible);
+        Assert.Same(qa, tabs.SelectedItem);
+        Assert.Empty(window.OwnedWindows);
+        await WaitFor(() => recheck.IsEnabled && issues.ItemCount == 1);
+        Assert.Equal(Ui.Format($"{1}/{1} 项"), summary.Text);
+        Assert.Equal(entry.Id, Assert.IsType<QaIssue>(issues.Items[0]).Entry.Id);
+        filter.SelectedIndex = 1;
+        Assert.Empty(issues.Items);
+        filter.SelectedIndex = 2;
+        Assert.Single(issues.Items);
+        issues.SelectedIndex = 0;
+        var outline = window.FindControl<StackPanel>("OutlineList")!;
+        await WaitFor(() => tabs.SelectedIndex == 0 && TranslationEditor(outline) != null);
+        Assert.Equal(1, session.State.CurrentPage);
+        TranslationEditor(outline)!.Text = "已完成。";
+        Click(outline.GetLogicalDescendants().OfType<Button>().Single(b => Equals(b.Content, Ui.Text("确认译文"))));
+        tabs.SelectedItem = qa;
+        await WaitFor(() => recheck.IsEnabled && summary.Text == Ui.Format($"{0}/{0} 项"));
+        Assert.Empty(issues.Items);
+        Assert.Equal(ProjectUndoKind.Sentence, session.UndoLastChange());
+        Click(recheck);
+        await WaitFor(() => recheck.IsEnabled && issues.ItemCount == 1);
+        Click(window.FindControl<Button>("InspectorButton")!);
+        session.ConfirmSentenceTranslation(entry, "Finished.");
+        window.FindControl<MenuItem>("QaMenu")!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        await WaitFor(() => recheck.IsEnabled && issues.ItemCount == 0);
+        Assert.True(inspector.IsVisible);
+        Assert.Same(qa, tabs.SelectedItem);
+        Assert.Empty(window.OwnedWindows);
+    }, new AppSettings { ShowInspectorOnOpen = false });
+
+    [Fact]
+    public Task ReselectingQaAfterEditingUsesLatestSnapshot() => WithReader(async (window, session) =>
+    {
+        var entry = Assert.Single(SeedPage(session, 0, "Example 17."));
+        session.ConfirmSentenceOriginal(entry, entry.Text);
+        await window.OpenDocument(() => Task.FromResult(session));
+        var tabs = window.FindControl<TabControl>("InspectorTabs")!;
+        var qa = window.FindControl<TabItem>("QaTab")!;
+        tabs.SelectedItem = qa;
+        tabs.SelectedIndex = 0;
+        session.ConfirmSentenceTranslation(entry, "示例。");
+        tabs.SelectedItem = qa;
+        await WaitFor(() => window.FindControl<Button>("QaTabRecheck")!.IsEnabled);
+        var issues = window.FindControl<ListBox>("QaTabList")!;
+        Assert.Equal(QaRuleKind.MissingNumber, Assert.IsType<QaIssue>(Assert.Single(issues.Items)).Rule);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task WheelAtTopLandsAtPreviousPageBottomInBothWorkspaces(bool typesetting) =>
+        WithReader(async (window, session) =>
+        {
+            using var files = new TestFiles();
+            session.SetView(1, 4, false, 300);
+            await session.SaveAsync(files.PathFor("reader.taproj"));
+            await window.OpenDocument(() => Task.FromResult(session));
+            if (typesetting)
+                Click(window.FindControl<Button>("TypesettingTab")!);
+            var canvas = window.FindControl<PageSurface>(typesetting ? "SourcePage" : "PageCanvas")!;
+            var scroll = window.FindControl<ScrollViewer>(typesetting ? "SourceScroll" : "PageScroll")!;
+            await WaitFor(() => canvas.RawRaster != null);
+            window.UpdateLayout();
+            Assert.True(scroll.ScrollBarMaximum.Y > 0);
+            var point = scroll.TranslatePoint(new Point(20, 20), window)!.Value;
+            window.MouseWheel(point, new Vector(0, 1));
+            await WaitFor(() => session.State.CurrentPage == 0 && canvas.RawRaster != null);
+            Assert.Equal(scroll.ScrollBarMaximum.Y, scroll.Offset.Y, 1);
+            await Task.Delay(270);
+            window.MouseWheel(point, new Vector(0, -1));
+            await WaitFor(() => session.State.CurrentPage == 1 && canvas.RawRaster != null);
+            Assert.Equal(0, scroll.Offset.Y);
+        });
+
+    [Fact]
+    public Task DisabledWheelTurningStillAllowsCommandZoom() => WithReader(async (window, session, _) =>
+    {
+        await window.OpenDocument(() => Task.FromResult(session));
+        var scroll = window.FindControl<ScrollViewer>("PageScroll")!;
+        window.UpdateLayout();
+        var point = scroll.TranslatePoint(new Point(20, 20), window)!.Value;
+        window.MouseWheel(point, new Vector(0, -1));
+        Assert.Equal(0, session.State.CurrentPage);
+        window.MouseWheel(point, new Vector(0, 1), RawInputModifiers.Control);
+        Assert.False(session.State.FitToWindow);
+        Assert.Equal(0, session.State.CurrentPage);
+    }, new AppSettings { WheelPageTurn = false });
+
+    [Fact]
+    public Task PdfSelectionAndOcrBoundsFollowAccentExceptOnNightPaper() => WithReader(async (window, session) =>
+    {
+        await window.OpenDocument(() => Task.FromResult(session));
+        var page = window.FindControl<PageSurface>("PageCanvas")!;
+        window.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
+        await WaitFor(() => page.RawRaster != null);
+        window.UpdateLayout();
+        page.ShowLookupSelection(new PageRect(.2, .2, .2, .2));
+        page.ShowOcrBounds([PageQuad.FromRect(new PageRect(.6, .2, .2, .2))]);
+        try
+        {
+            foreach (var paper in new[] { PaperAppearance.Original, PaperAppearance.Sepia, PaperAppearance.Dimmed, PaperAppearance.Night })
+            {
+                page.PaperAppearance = paper;
+                App.ApplyPalette(new() { ["Light.ReaderAccent"] = "#FF0000" });
+                var before = Colors();
+                App.ApplyPalette(new() { ["Light.ReaderAccent"] = "#00FF00", ["Dark.ReaderAccent"] = "#FF0000" });
+                var after = Colors();
+                if (paper == PaperAppearance.Night)
+                    Assert.Equal(before, after);
+                else
+                {
+                    Assert.True(after.Fill.Green > before.Fill.Green);
+                    Assert.True(after.Bounds.Green > before.Bounds.Green);
+                }
+            }
+            page.PaperAppearance = PaperAppearance.Original;
+            var light = Colors().Fill;
+            window.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
+            Assert.True(Colors().Fill.Green < light.Green);
+        }
+        finally { App.ApplyPalette(null); }
+
+        (SkiaSharp.SKColor Fill, SkiaSharp.SKColor Bounds) Colors()
+        {
+            Dispatcher.UIThread.RunJobs();
+            using var bitmap = window.CaptureRenderedFrame()!;
+            using var stream = new MemoryStream();
+            bitmap.Save(stream);
+            using var pixels = SkiaSharp.SKBitmap.Decode(stream.ToArray());
+            var origin = page.TranslatePoint(default, window)!.Value;
+            int y = (int)(origin.Y + .3 * page.Bounds.Height);
+            int edge = (int)(origin.X + .6 * page.Bounds.Width);
+            return (pixels.GetPixel((int)(origin.X + .3 * page.Bounds.Width), y),
+                Enumerable.Range(edge - 1, 3).Select(x => pixels.GetPixel(x, y)).MaxBy(color => color.Green));
+        }
     });
 
     [Fact]
@@ -515,6 +755,8 @@ public sealed class DesktopProductivityTests(WordUiFixture ui) : IClassFixture<W
         });
         await ui.Session.Dispatch(async () =>
         {
+            var previous = Ui.LanguageTag;
+            Ui.Initialize(options.UiLanguage);
             var window = new MainWindow(null, settings);
             try
             {
@@ -527,6 +769,11 @@ public sealed class DesktopProductivityTests(WordUiFixture ui) : IClassFixture<W
                     await session.SaveAsync(files.PathFor("reader.taproj"));
                 window.Close();
                 Dispatcher.UIThread.RunJobs();
+                Ui.Initialize(previous switch
+                {
+                    "en" => InterfaceLanguage.English, "ja" => InterfaceLanguage.Japanese,
+                    "ko" => InterfaceLanguage.Korean, _ => InterfaceLanguage.Chinese
+                });
             }
             return true;
         }, CancellationToken.None);

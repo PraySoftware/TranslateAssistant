@@ -16,7 +16,9 @@ public sealed partial class MainWindow
         1 => SearchField.Original, 2 => SearchField.Translation, _ => SearchField.Both
     }, SearchCase.IsChecked == true, SearchRegex.IsChecked == true);
 
-    private void ShowFindReplace()
+    private void QuickFindClicked(object? sender, RoutedEventArgs e) => OpenFindReplace();
+
+    private void OpenFindReplace()
     {
         FindReplaceBar.IsVisible = true;
         RefreshSearch();

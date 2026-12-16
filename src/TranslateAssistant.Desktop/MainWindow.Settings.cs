@@ -68,6 +68,8 @@ public sealed partial class MainWindow
                 settings.ShowHoverTranslation != result.Defaults.ShowHoverTranslation;
             var previous = settings;
             settings = result.Defaults;
+            if (previous.WheelPageTurn != settings.WheelPageTurn)
+                ResetWheelGates();
             if (word is not null)
             {
                 typesetting!.ApplyPreferences(previous);
@@ -106,6 +108,29 @@ public sealed partial class MainWindow
     }
     private static string RuntimeDeviceStatus(RuntimeSetup runtime, TranslateAssistant.Core.Ocr.OcrWorker target) =>
         runtime.Ready && target.IsProcessRunning ? DeviceLabel(target.Device) : Ui.Text("未加载（按需准备）");
+
+    private void WatchPdfAccent()
+    {
+        // 设置窗口预览和取消配色时会直接更新共享笔刷，不一定会切换明暗主题。
+        foreach (var key in new[] { "Light.ReaderAccent", "Dark.ReaderAccent" })
+        {
+            var accent = App.Palette[key].Brush;
+            accent.PropertyChanged += AccentChanged;
+            Closed += (_, _) => accent.PropertyChanged -= AccentChanged;
+        }
+
+        void AccentChanged(object? sender, Avalonia.AvaloniaPropertyChangedEventArgs e)
+        {
+            if (e.Property == SolidColorBrush.ColorProperty)
+                InvalidatePdfOverlays();
+        }
+    }
+
+    private void InvalidatePdfOverlays()
+    {
+        PageCanvas.InvalidateVisual();
+        SourcePage.InvalidateVisual();
+    }
 
     private void ApplyAppearance()
     {

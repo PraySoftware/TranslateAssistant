@@ -67,8 +67,13 @@ public sealed partial class MainWindow
         };
         SourcePage.PointerExited += (_, _) => ClearSourceHover();
         SourceScroll.ScrollChanged += (_, _) => { if (hoverPoint.HasValue) ClearSourceHover(); };
-        SourceScroll.AddHandler(PointerWheelChangedEvent, (_, e) =>
+        SourceScroll.AddHandler(PointerWheelChangedEvent, async (_, e) =>
         {
+            if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) == 0)
+            {
+                await TurnPageWithWheel(SourceScroll, sourceWheelGate, e);
+                return;
+            }
             if (!HasCommandModifier(e.KeyModifiers) || e.Delta.Y == 0) return;
             e.Handled = true;
             SetSourceZoom(sourceZoom * (e.Delta.Y > 0 ? 1.25 : .8));

@@ -85,4 +85,7 @@ public sealed record QaOptions(
     bool CheckOcrDiscrepancies = true,
     bool CheckNumbers = true,
     bool CheckBrackets = true,
-    IReadOnlySet<int>? Pages = null);
+    IReadOnlySet<int>? Pages = null)
+{
+    public Func<FormattableString, string> Format { get; init; } = static message => message.ToString();
+}

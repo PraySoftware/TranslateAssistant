@@ -32,6 +32,8 @@ public sealed partial class MainWindow : Window
     private readonly OcrProcessor ocr;
     private readonly OcrProcessor surya;
     private DocumentSession? session;
+    private readonly WheelPageTurnGate readerWheelGate = new();
+    private readonly WheelPageTurnGate sourceWheelGate = new();
     private CancellationTokenSource? rendering;
     private CancellationTokenSource? runningOcr;
     private IReadOnlyList<PageQuad> highlight = [];
@@ -56,6 +58,8 @@ public sealed partial class MainWindow : Window
         WorkspaceShell.AddHandler(DragDrop.DropEvent, WorkspaceFileDrag, handledEventsToo: true);
         AddHandler(KeyDownEvent, FindReplaceShortcut, RoutingStrategies.Tunnel);
         settings = settingsStore.Load();
+        WorkspaceShell.SizeChanged += (_, e) => UpdateBadgeButton.Classes.Set("compact", e.NewSize.Width < 1000);
+        ReaderHeading.SizeChanged += (_, e) => ReaderIcon.IsVisible = e.NewSize.Width >= 240;
         ReaderLayout.SizeChanged += (_, _) => UpdateInspectorLimit();
         ReaderBar.SizeChanged += (_, e) =>
         {
@@ -64,8 +68,10 @@ public sealed partial class MainWindow : Window
         };
         ApplyAppearance();
         ApplyPaperAppearance();
+        WatchPdfAccent();
         ActualThemeVariantChanged += (_, _) =>
         {
+            InvalidatePdfOverlays();
             RefreshSentenceOutline();
             ListAnnotations(CurrentAnnotations);
             visibleShortcutMode = "";
@@ -186,6 +192,8 @@ public sealed partial class MainWindow : Window
                 next.SetView(0, 1, settings.FitPageOnOpen, settings.PageOcrDpi);
             if (word?.Embedded != null) word.Replace(null, null);
             session = next;
+            ResetWheelGates();
+            TranslationProgressBar.IsVisible = TranslationProgressText.IsVisible = false;
             ResetPageNavigator(next);
             outlineFilter = PageOutlineFilter;
             inspectorShown = settings.ShowInspectorOnOpen;
@@ -324,10 +332,43 @@ public sealed partial class MainWindow : Window
 
     private async void ZoomWithWheel(object? sender, PointerWheelEventArgs e)
     {
-        if (session is null || e.Delta.Y == 0 || (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) == 0)
+        if (session is null || e.Delta.Y == 0)
             return;
+        if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) == 0)
+        {
+            await TurnPageWithWheel(PageScroll, readerWheelGate, e);
+            return;
+        }
         e.Handled = true;
         await ZoomBy(e.Delta.Y > 0 ? 1.25 : .8, e.GetPosition(PageScroll));
+    }
+
+    private void ResetWheelGates()
+    {
+        readerWheelGate.Reset();
+        sourceWheelGate.Reset();
+    }
+
+    private async Task TurnPageWithWheel(ScrollViewer scroll, WheelPageTurnGate gate, PointerWheelEventArgs e)
+    {
+        if (session is not { } owner || busyWithFile || closing)
+            return;
+        int step = gate.Evaluate(e.Delta.Y, scroll.Offset.Y, scroll.ScrollBarMaximum.Y,
+            Environment.TickCount64, settings.WheelPageTurn);
+        int page = CurrentPage + step;
+        if (step == 0 || page < 0 || page >= owner.Document.PageCount)
+            return;
+
+        e.Handled = true;
+        await GoTo(page);
+        if (session != owner || CurrentPage != page || !scroll.IsEffectivelyVisible)
+            return;
+        // 两个视图在切页时都回到页首。向前翻时需等新页面完成布局才能得到页底。
+        if (step < 0)
+        {
+            scroll.UpdateLayout();
+            scroll.Offset = scroll.Offset.WithY(scroll.ScrollBarMaximum.Y);
+        }
     }
 
     private async Task ZoomBy(double factor, Point? position = null)
@@ -1124,7 +1165,9 @@ public sealed partial class MainWindow : Window
         AssistantHubButton.IsEnabled = PiAgentMenu.IsEnabled = TerminologyMenu.IsEnabled = editable;
         ReaderLayersButton.IsEnabled = !busyWithFile && !closing;
         OcrLayerMenu.IsEnabled = TranslationLayerMenu.IsEnabled = editable;
-        SaveButton.IsEnabled = SaveAsButton.IsEnabled = editable && !IsSaving;
+        QuickSaveButton.IsVisible = QuickFindButton.IsVisible = QuickQaButton.IsVisible = hasDocument;
+        QuickFindButton.IsEnabled = QuickQaButton.IsEnabled = editable;
+        QuickSaveButton.IsEnabled = SaveButton.IsEnabled = SaveAsButton.IsEnabled = editable && !IsSaving;
         SetTranslationControls();
         PreviousButton.IsEnabled = hasDocument && page > 0;
         NextButton.IsEnabled = hasDocument && page + 1 < pages;
@@ -1159,7 +1202,9 @@ public sealed partial class MainWindow : Window
             ResetTextUndo(PageNumber);
         }
         PageCount.Text = $"/ {pages}";
-        DocumentName.Text = session?.State.OriginalName ?? "TranslateAssistant";
+        DocumentName.Text = session is { } owner
+            ? TranslationProgressFormatter.FormatDirtyTitle(owner.State.OriginalName, owner.IsDirty)
+            : "TranslateAssistant";
         ToolTip.SetTip(DocumentName, DocumentName.Text);
         DocumentStatus.IsVisible = hasDocument;
         DocumentStatus.Text = IsSaving ? Ui.Text("正在保存工程…") : session?.IsDirty == true ? Ui.Text("有未保存的更改") :
@@ -1263,7 +1308,7 @@ public sealed partial class MainWindow : Window
             case ShortcutAction.DeleteSentence: ToggleSelectedSentenceDeletion(); break;
             case ShortcutAction.ReviewTag: ToggleSelectedReviewTag(); break;
             case ShortcutAction.CopyOriginal: await CopySelectedOriginal(); break;
-            case ShortcutAction.FindReplace: ShowFindReplace(); break;
+            case ShortcutAction.FindReplace: OpenFindReplace(); break;
             case ShortcutAction.ExportTranslation: await ExportTranslation(); break;
             case ShortcutAction.ZoomIn: await ZoomBy(1.25); break;
             case ShortcutAction.ZoomOut: await ZoomBy(.8); break;
@@ -1325,6 +1370,7 @@ public sealed partial class MainWindow : Window
             CloseAssistantWindows();
             session?.Dispose();
             session = null;
+            ResetWheelGates();
             ClearSource();
             PageCanvas.ShowImage(null);
             await worker.DisposeAsync();

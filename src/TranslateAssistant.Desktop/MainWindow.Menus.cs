@@ -11,9 +11,6 @@ namespace TranslateAssistant.Desktop;
 
 public sealed partial class MainWindow
 {
-    private QaWindow? qaWindow;
-    private DocumentSession? qaOwner;
-
     private async void BatchTranslateClicked(object? sender, RoutedEventArgs e)
     {
         if (session is not { } owner || !BatchTranslateMenu.IsEnabled)
@@ -21,30 +18,23 @@ public sealed partial class MainWindow
         await ShowBatchTranslation(owner);
     }
 
-    private void QaClicked(object? sender, RoutedEventArgs e)
+    private async void QaClicked(object? sender, RoutedEventArgs e)
     {
         if (session is not { } owner || busyWithFile || closing) return;
-        if (qaWindow is not null && ReferenceEquals(qaOwner, owner))
+        if (WordWorkspace.IsVisible)
         {
-            qaWindow.Recheck();
-            qaWindow.Activate();
-            return;
+            if (!await StageEmbedded() || !ReferenceEquals(session, owner)) return;
+            SwitchWorkspace(false);
         }
-        qaWindow?.Close();
-        qaOwner = owner;
-        qaWindow = new QaWindow(owner, async issue =>
+        if (!inspectorShown)
         {
-            if (!ReferenceEquals(session, owner) || busyWithFile || closing) return;
-            if (WordWorkspace.IsVisible)
-            {
-                if (wordCommandRunning || !await StageEmbedded()) return;
-                SwitchWorkspace(false);
-            }
-            Activate();
-            await NavigateSentence(issue.Entry, issue.Page, expand: true);
-        }, new QaOptions(TargetLanguageCode: DocumentSession.ResolveTargetLanguageCode(settings.AssistantTargetLanguage)));
-        qaWindow.Closed += (_, _) => { qaWindow = null; qaOwner = null; };
-        qaWindow.Show(this);
+            inspectorShown = true;
+            SetControls();
+        }
+        if (InspectorTabs.SelectedItem == QaTab)
+            await RefreshQaTab();
+        else
+            InspectorTabs.SelectedItem = QaTab;
     }
 
     private void OpenPiAgentClicked(object? sender, RoutedEventArgs e)

@@ -41,7 +41,7 @@ public sealed partial class MainWindow
             (e.Source is not TextBox || HasCommandModifier(e.KeyModifiers)))
         {
             e.Handled = true;
-            ShowFindReplace();
+            OpenFindReplace();
         }
     }
 
@@ -121,6 +121,7 @@ public sealed partial class MainWindow
             var chord = Chord(action);
             ToolTip.SetTip(button, chord.IsBound ? $"{name} · {chord.Label}" : name);
         }
+        Tip(QuickFindButton, Ui.Text("查找与替换"), ShortcutAction.FindReplace);
         Tip(WordExpand, Ui.Text("切换全窗排版"), ShortcutAction.WordExpand);
         Tip(WordSettings, Ui.Text("设置"), ShortcutAction.Settings);
         Tip(SourceTextTool, Ui.Text("文字工具"), ShortcutAction.WordText);

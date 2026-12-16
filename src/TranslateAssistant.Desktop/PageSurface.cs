@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Styling;
 using TranslateAssistant.Core;
 using TranslateAssistant.Core.Ocr;
 using TranslateAssistant.Core.Pdf;
@@ -16,25 +17,26 @@ public enum PageTool { Browse, Select, Lookup, Text, Ink, Picture }
 
 public sealed class PageSurface : Control
 {
-    private sealed class OverlayBrushes(bool night)
+    private sealed class OverlayBrushes(bool night, Color accent)
     {
-        public IBrush SelectionFill { get; } = Brush.Parse(night ? "#4564B5F6" : "#3A0B57D0");
-        public IBrush SelectionOutline { get; } = Brush.Parse(night ? "#64B5F6" : "#0B57D0");
+        public IBrush SelectionFill { get; } = new SolidColorBrush(
+            Color.FromArgb((byte)(night ? 0x45 : 0x3A), accent.R, accent.G, accent.B));
+        public SolidColorBrush SelectionOutline { get; } = new(accent);
         public IBrush AssistantContextFill { get; } = Brush.Parse(night ? "#314DD0E1" : "#31006A6A");
         public IBrush AssistantContextOutline { get; } = Brush.Parse(night ? "#4DD0E1" : "#006A6A");
         public IBrush DifferenceFill { get; } = Brush.Parse(night ? "#42FF8A80" : "#35B3261E");
         public IBrush DifferenceOutline { get; } = Brush.Parse(night ? "#FF8A80" : "#B3261E");
-        public IBrush OcrBoundsOutline { get; } = Brush.Parse(night ? "#8AB4F8" : "#1A73E8");
+        public IBrush OcrBoundsOutline { get; } = night ? Brush.Parse("#8AB4F8") : new SolidColorBrush(accent);
         public IBrush Ink { get; } = Brush.Parse(night ? "#FF80AB" : "#B63354");
         public IBrush Note { get; } = Brush.Parse(night ? "#3D3520" : "#EBFFF6C1");
         public IBrush NoteText { get; } = night ? Brush.Parse("#F5EED6") : Brushes.Black;
     }
 
-    private static readonly OverlayBrushes BrightOverlays = new(night: false);
-    private static readonly OverlayBrushes NightOverlays = new(night: true);
+    private static readonly OverlayBrushes NightOverlays = new(night: true, accent: Color.Parse("#64B5F6"));
     private static readonly Cursor Crosshair = new(StandardCursorType.Cross);
 
     private PaperAppearance paperAppearance = PaperAppearance.Original;
+    private OverlayBrushes? brightOverlays;
     private IBrush paperBrush = CreatePaperBrush(PaperAppearance.Original);
     private WriteableBitmap? bitmap;
     private PixelRaster? raster;
@@ -85,7 +87,20 @@ public sealed class PageSurface : Control
         return new SolidColorBrush(Color.FromRgb(r, g, b));
     }
 
-    private OverlayBrushes Overlays => PaperAppearance == PaperAppearance.Night ? NightOverlays : BrightOverlays;
+    private OverlayBrushes Overlays
+    {
+        get
+        {
+            if (PaperAppearance == PaperAppearance.Night)
+                return NightOverlays;
+
+            string key = ActualThemeVariant == ThemeVariant.Dark ? "Dark.ReaderAccent" : "Light.ReaderAccent";
+            Color accent = App.Palette[key].Brush.Color;
+            if (brightOverlays?.SelectionOutline.Color != accent)
+                brightOverlays = new(night: false, accent: accent);
+            return brightOverlays;
+        }
+    }
 
     public PageTool Tool
     {

@@ -24,6 +24,8 @@ public sealed partial class MainWindow
     private readonly Dictionary<string, OcrComparison> comparedSentences = new(StringComparer.Ordinal);
     private readonly Dictionary<(string Id, PageQuad Anchor), SentenceDraft> sentenceDrafts = [];
     private bool outlineDirty = true;
+    private bool updatingProgress;
+    private bool progressPending;
     private string? selectedSentenceId;
     private bool sentenceExpanded;
     private TextBox? sentenceInput;
@@ -46,7 +48,37 @@ public sealed partial class MainWindow
         unfilteredSentenceOutline = null;
         comparedSentences.Clear();
         outlineDirty = false;
+        RefreshTranslationProgress();
         return sentenceOutline;
+    }
+
+    private async void RefreshTranslationProgress()
+    {
+        // OCR 或连续确认可能在全书统计期间再次改动大纲。只排队一次，并丢弃过期结果。
+        progressPending = true;
+        if (updatingProgress)
+            return;
+        updatingProgress = true;
+        try
+        {
+            while (progressPending && session is { } owner && !closing)
+            {
+                progressPending = false;
+                try
+                {
+                    var (translated, total) = await Task.Run(owner.GetTranslationProgress, owner.Lifetime);
+                    if (progressPending || session != owner || closing)
+                        continue;
+                    TranslationProgressBar.IsVisible = TranslationProgressText.IsVisible = total > 0;
+                    TranslationProgressBar.Value = TranslationProgressFormatter.Ratio(translated, total);
+                    TranslationProgressText.Text = total == 0 ? null :
+                        Ui.Format($"已译 {translated}/{total} · {TranslationProgressFormatter.Percent(translated, total)}%");
+                }
+                catch (OperationCanceledException) when (owner.Lifetime.IsCancellationRequested) { }
+                catch (ObjectDisposedException) when (owner.Lifetime.IsCancellationRequested) { }
+            }
+        }
+        finally { updatingProgress = false; }
     }
 
     private OcrComparison ComparisonFor(SentenceOutlineEntry entry)
@@ -357,6 +389,7 @@ public sealed partial class MainWindow
                 ResetTextUndo(translation);
                 App.Log.Write("校对", "确认译文", "完成", $"工程 {owner.DiagnosticId} · 第 {entry.Page + 1} 页");
                 InvalidatePageNavigator();
+                RefreshTranslationProgress();
                 StatusText.Text = Ui.Text("译文已确认");
                 UpdateDraft();
                 SetControls();

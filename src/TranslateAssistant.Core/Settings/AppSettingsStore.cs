@@ -58,6 +58,7 @@ public sealed class AppSettingsStore(string? path = null)
                 InspectorWidth = values.GetValueOrDefault(nameof(AppSettings.InspectorWidth)) is { ValueKind: JsonValueKind.Number } width
                     ? width.GetDouble() : Defaults.InspectorWidth,
                 AutoAdvanceAfterConfirmTranslation = Boolean(nameof(AppSettings.AutoAdvanceAfterConfirmTranslation), Defaults.AutoAdvanceAfterConfirmTranslation),
+                WheelPageTurn = Boolean(nameof(AppSettings.WheelPageTurn), Defaults.WheelPageTurn),
                 UiLanguage = Enum.TryParse(ReadText(nameof(AppSettings.UiLanguage), ""), true, out InterfaceLanguage uiLanguage)
                     ? uiLanguage : Defaults.UiLanguage,
                 FitPageOnOpen = Boolean(nameof(AppSettings.FitPageOnOpen), Defaults.FitPageOnOpen),

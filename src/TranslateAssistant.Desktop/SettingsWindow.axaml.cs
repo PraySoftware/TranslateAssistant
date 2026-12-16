@@ -86,6 +86,7 @@ public sealed partial class SettingsWindow : Window
         AutoAdvanceAfterConfirmTranslation.IsChecked = settings.AutoAdvanceAfterConfirmTranslation;
         UiLanguage.SelectedIndex = Math.Max(0, Array.IndexOf(UiLanguages, settings.UiLanguage));
         FitPage.IsChecked = settings.FitPageOnOpen;
+        WheelPageTurn.IsChecked = settings.WheelPageTurn;
         ShowInspector.IsChecked = settings.ShowInspectorOnOpen;
         LoadWordSettings(settings.Word);
         WordOutline.IsChecked = settings.WordOutlineOnOpen;
@@ -174,6 +175,7 @@ public sealed partial class SettingsWindow : Window
             AutoAdvanceAfterConfirmTranslation = AutoAdvanceAfterConfirmTranslation.IsChecked == true,
             UiLanguage = UiLanguages[UiLanguage.SelectedIndex],
             FitPageOnOpen = FitPage.IsChecked == true,
+            WheelPageTurn = WheelPageTurn.IsChecked == true,
             ShowInspectorOnOpen = ShowInspector.IsChecked == true,
             WordOutlineOnOpen = WordOutline.IsChecked == true,
             WordRuler = WordRuler.IsChecked == true,

@@ -125,7 +125,7 @@ public sealed partial class MainWindow
 
     private void CloseAssistantWindows()
     {
-        qaWindow?.Close();
+        ClearQaTab();
         FindReplaceBar.IsVisible = false;
         searchHits = [];
         searchIndex = -1;

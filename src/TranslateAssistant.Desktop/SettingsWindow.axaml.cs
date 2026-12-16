@@ -49,7 +49,7 @@ public sealed partial class SettingsWindow : Window
         PaperTone.ItemsSource = new[] { Ui.Text("原色"), Ui.Text("暖纸"), Ui.Text("柔灰"), Ui.Text("夜间暗纸") };
         UiLanguage.ItemsSource = new[] { "简体中文", "日本語", "한국어", "English", Ui.Text("系统语言") };
         Language.ItemsSource = Languages.Select(choice => choice.Label).ToArray();
-        AssistantReviewThinking.ItemsSource = AssistantTranslationThinking.ItemsSource = ThinkingEfforts.Select(choice => choice.Label).ToArray();
+        TerminologyThinking.ItemsSource = AssistantReviewThinking.ItemsSource = AssistantTranslationThinking.ItemsSource = ThinkingEfforts.Select(choice => choice.Label).ToArray();
         OcrLanguage.ItemsSource = new[] { Ui.Text("中、日、英"), Ui.Text("韩文") };
         OcrLanguage.SelectionChanged += (_, _) =>
         {
@@ -106,6 +106,7 @@ public sealed partial class SettingsWindow : Window
         CheckUpdatesOnStartup.IsChecked = settings.CheckUpdatesOnStartup;
         ShowShortcutSettings(settings.Shortcuts);
         AssistantTarget.Text = settings.AssistantTargetLanguage;
+        TerminologyThinking.SelectedIndex = Array.FindIndex(ThinkingEfforts, choice => choice.Effort == settings.TerminologyThinkingEffort);
         AssistantReviewThinking.SelectedIndex = Array.FindIndex(ThinkingEfforts, choice => choice.Effort == settings.AssistantReviewThinkingEffort);
         AssistantTranslationThinking.SelectedIndex = Array.FindIndex(ThinkingEfforts, choice => choice.Effort == settings.AssistantTranslationThinkingEffort);
         AssistantReviewPrompt.Text = settings.AssistantReviewInstructions;
@@ -196,6 +197,7 @@ public sealed partial class SettingsWindow : Window
             CheckUpdatesOnStartup = CheckUpdatesOnStartup.IsChecked == true,
             Shortcuts = ReadShortcutSettings(),
             AssistantTargetLanguage = TextOrDefault(AssistantTarget, AssistantDefaults.TargetLanguage),
+            TerminologyThinkingEffort = ReadThinkingEffort(TerminologyThinking),
             AssistantReviewThinkingEffort = ReadThinkingEffort(AssistantReviewThinking),
             AssistantTranslationThinkingEffort = ReadThinkingEffort(AssistantTranslationThinking),
             AssistantReviewInstructions = TextOrDefault(AssistantReviewPrompt, AssistantDefaults.ReviewInstructions),

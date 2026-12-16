@@ -56,6 +56,90 @@ public sealed class TermReviewTests(Xunit.Abstractions.ITestOutputHelper output)
             service.ReviewAsync([Hit], "ko", null, new CancellationToken(true)));
     }
 
+    private sealed class RecordingHandler(params string[] replies) : HttpMessageHandler
+    {
+        public List<JsonElement> Requests { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
+            Requests.Add(body.RootElement.Clone());
+            var content = replies[(Requests.Count - 1) % replies.Length];
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(JsonSerializer.Serialize(new { choices = new[] { new { message = new { content } } } }))
+            };
+        }
+
+        public JsonElement Candidates(int index) =>
+            JsonSerializer.Deserialize<JsonElement>(Requests[index].GetProperty("messages")[1].GetProperty("content").GetString()!)
+                .GetProperty("candidates");
+    }
+
+    [Fact]
+    public async Task RechecksOnlyDisputesAndSamplesDistinctPages()
+    {
+        var handler = new RecordingHandler(
+            """{"keep":[],"drop":[0,1]}""",
+            """{"keep":[{"id":0,"kind":"Place","reason":"地名"}],"drop":[]}""");
+        using var client = new HttpClient(handler);
+        var service = new TermReviewService([AiProvider.DeepSeek("fake")]) { Client = client };
+        var hits = Enumerable.Range(0, 6).Select(i => Hit with
+            { Weight = .9, Sentence = Line with { Id = i.ToString(), Page = i < 4 ? 1 : i } }).ToList();
+        hits.Add(Hit with { Lemma = "다른" });
+        var result = await service.ReviewAsync(hits, "ko", null, default);
+        Assert.Equal(1, service.Rechecked);
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.All(handler.Requests, r => Assert.Equal("high", r.GetProperty("reasoning_effort").GetString()));
+        Assert.Equal([1, 4, 5], handler.Candidates(0)[0].GetProperty("contexts").EnumerateArray()
+            .Select(x => x.GetProperty("page").GetInt32()));
+        Assert.Equal(6, Assert.Single(handler.Candidates(1).EnumerateArray()).GetProperty("contexts").GetArrayLength());
+        Assert.Equal(TermKind.Place, result[0].Kind);
+        Assert.Equal(0, result[^1].Weight);
+    }
+
+    [Fact]
+    public async Task CacheSurvivesRestartButSeparatesEffortAndSource()
+    {
+        using var files = new TestFiles();
+        var handler = new RecordingHandler("""{"keep":[],"drop":[0]}""");
+        using var client = new HttpClient(handler);
+        async Task<int> Scan(AssistantThinkingEffort effort, TermHit hit)
+        {
+            var service = new TermReviewService([AiProvider.DeepSeek("fake")], effort,
+                new TermReviewCache(files.PathFor("reviews"))) { Client = client };
+            await service.ReviewAsync([hit], "ko", null, default);
+            return service.CacheHits;
+        }
+        Assert.Equal(0, await Scan(AssistantThinkingEffort.Max, Hit));
+        Assert.Equal(1, await Scan(AssistantThinkingEffort.Max, Hit));
+        Assert.Equal(0, await Scan(AssistantThinkingEffort.Off, Hit));
+        Assert.Equal(0, await Scan(AssistantThinkingEffort.Max, Hit with { Sentence = Line with { Original = "돌문은 닫혔다." } }));
+        Assert.Equal(3, handler.Requests.Count);
+        Assert.Equal("max", handler.Requests[0].GetProperty("reasoning_effort").GetString());
+        Assert.Equal("disabled", handler.Requests[1].GetProperty("thinking").GetProperty("type").GetString());
+    }
+
+    [Fact]
+    public async Task PartialFailureKeepsFirstDecisionAndRetriesOnlyFailedPass()
+    {
+        using var files = new TestFiles();
+        var handler = new RecordingHandler("""{"keep":[],"drop":[0]}""", "bad",
+            """{"keep":[{"id":0,"kind":"Place","reason":"地名"}],"drop":[]}""");
+        using var client = new HttpClient(handler);
+        var service = new TermReviewService([AiProvider.DeepSeek("fake")], cache: new TermReviewCache(files.PathFor("reviews")))
+            { Client = client };
+        var strong = Hit with { Named = true };
+        Assert.Equal(0, Assert.Single(await service.ReviewAsync([strong], "ko", null, default)).Weight);
+        Assert.True(service.RecheckFailed);
+        Assert.Equal(TermKind.Place, Assert.Single(await service.ReviewAsync([strong], "ko", null, default)).Kind);
+        Assert.False(service.RecheckFailed);
+        Assert.Equal(1, service.CacheHits);
+        await service.ReviewAsync([strong], "ko", null, default);
+        Assert.Equal(2, service.CacheHits);
+        Assert.Equal(3, handler.Requests.Count);
+    }
+
     private sealed class LiveFactAttribute : FactAttribute
     {
         public LiveFactAttribute()

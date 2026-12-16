@@ -145,11 +145,13 @@
           <TextBlock Classes="section" Margin="0,8,0,0" Text="{l:Tr '辅助判断与翻译'}"/>
           <TextBlock Text="{l:Tr '目标语言'}" />
           <TextBox Name="AssistantTarget" Classes="outlineInput" MaxLength="80" AutomationProperties.Name="{l:Tr '辅助翻译目标语言'}" />
-          <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+          <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
             <TextBlock Text="{l:Tr '辅助判断思考强度'}" VerticalAlignment="Center" />
             <ComboBox Grid.Column="1" Name="AssistantReviewThinking" MinWidth="138" AutomationProperties.Name="{l:Tr '辅助判断思考强度'}" />
             <TextBlock Grid.Row="1" Text="{l:Tr '辅助翻译思考强度'}" VerticalAlignment="Center" />
             <ComboBox Grid.Row="1" Grid.Column="1" Name="AssistantTranslationThinking" MinWidth="138" AutomationProperties.Name="{l:Tr '辅助翻译思考强度'}" />
+            <TextBlock Grid.Row="2" Text="{l:Tr '术语判断思考强度'}" VerticalAlignment="Center" />
+            <ComboBox Grid.Row="2" Grid.Column="1" Name="TerminologyThinking" MinWidth="138" AutomationProperties.Name="{l:Tr '术语判断思考强度'}" />
           </Grid>
           <TextBlock Text="{l:Tr '判断系统提示词'}" />
           <TextBox Name="AssistantReviewPrompt" Classes="outlineInput" PlaceholderText="{l:Tr '留空恢复默认'}"

@@ -87,6 +87,7 @@ public sealed class AppSettingsStore(string? path = null)
                 AssistantTargetLanguage = ReadText(nameof(AppSettings.AssistantTargetLanguage), Defaults.AssistantTargetLanguage),
                 AssistantReviewInstructions = ReadText(nameof(AppSettings.AssistantReviewInstructions), Defaults.AssistantReviewInstructions),
                 AssistantTranslationInstructions = ReadText(nameof(AppSettings.AssistantTranslationInstructions), Defaults.AssistantTranslationInstructions),
+                TerminologyThinkingEffort = ReadThinkingEffort(nameof(AppSettings.TerminologyThinkingEffort)),
                 AssistantReviewThinkingEffort = ReadThinkingEffort(nameof(AppSettings.AssistantReviewThinkingEffort)),
                 AssistantTranslationThinkingEffort = ReadThinkingEffort(nameof(AppSettings.AssistantTranslationThinkingEffort))
             });
@@ -161,6 +162,8 @@ public sealed class AppSettingsStore(string? path = null)
         AssistantTargetLanguage = WithDefault(settings.AssistantTargetLanguage, Defaults.AssistantTargetLanguage),
         AssistantReviewInstructions = WithDefault(settings.AssistantReviewInstructions, Defaults.AssistantReviewInstructions),
         AssistantTranslationInstructions = WithDefault(settings.AssistantTranslationInstructions, Defaults.AssistantTranslationInstructions),
+        TerminologyThinkingEffort = Enum.IsDefined(settings.TerminologyThinkingEffort)
+            ? settings.TerminologyThinkingEffort : Defaults.TerminologyThinkingEffort,
         AssistantReviewThinkingEffort = Enum.IsDefined(settings.AssistantReviewThinkingEffort)
             ? settings.AssistantReviewThinkingEffort : Defaults.AssistantReviewThinkingEffort,
         AssistantTranslationThinkingEffort = Enum.IsDefined(settings.AssistantTranslationThinkingEffort)

@@ -32,6 +32,7 @@ public class AppSettingsTests
         Assert.Equal(InterfaceLanguage.Chinese, settings.UiLanguage);
         Assert.True(settings.FitPageOnOpen);
         Assert.True(settings.ShowInspectorOnOpen);
+        Assert.Equal(AssistantThinkingEffort.High, settings.TerminologyThinkingEffort);
         Assert.Equal(AssistantThinkingEffort.High, settings.AssistantReviewThinkingEffort);
         Assert.Equal(AssistantThinkingEffort.High, settings.AssistantTranslationThinkingEffort);
         Assert.Equal(AssistantThinkingEffort.Off, settings.ThinkingEffortFor(AssistantTask.Chat));
@@ -63,6 +64,7 @@ public class AppSettingsTests
             UiLanguage = InterfaceLanguage.Japanese,
             FitPageOnOpen = false,
             ShowInspectorOnOpen = false,
+            TerminologyThinkingEffort = AssistantThinkingEffort.Low,
             AssistantReviewThinkingEffort = AssistantThinkingEffort.Max,
             AssistantTranslationThinkingEffort = AssistantThinkingEffort.Off
         };
@@ -163,6 +165,7 @@ public class AppSettingsTests
         Assert.Equal(InterfaceLanguage.Chinese, settings.UiLanguage);
         Assert.True(settings.FitPageOnOpen);
         Assert.True(settings.ShowInspectorOnOpen);
+        Assert.Equal(AssistantThinkingEffort.High, settings.TerminologyThinkingEffort);
         Assert.Equal(AssistantThinkingEffort.High, settings.AssistantReviewThinkingEffort);
         Assert.Equal(AssistantThinkingEffort.High, settings.AssistantTranslationThinkingEffort);
     }

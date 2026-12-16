@@ -24,6 +24,7 @@ public sealed partial class TerminologyWindow : Window
     private AnalysisLanguage SourceLanguage => Languages[SourcePicker.SelectedIndex];
     private string TargetCode => Languages[TargetPicker.SelectedIndex].Code();
     private CancellationTokenSource? scan;
+    private readonly Func<AssistantThinkingEffort> getEffort = null!;
     private readonly Func<AiProvider[]> getProviders = null!;
     private readonly Func<CjkNlpSegmenter> createSegmenter = null!;
     private readonly Action<int>? navigateToPage;
@@ -46,12 +47,14 @@ public sealed partial class TerminologyWindow : Window
         string targetLanguageCode,
         Func<CjkNlpSegmenter> createSegmenter,
         Func<AiProvider[]> getProviders,
+        Func<AssistantThinkingEffort> getEffort,
         Action<int>? navigateToPage = null,
         Action? onChanged = null) : this()
     {
         this.owner = owner;
         this.createSegmenter = createSegmenter;
         this.getProviders = getProviders;
+        this.getEffort = getEffort;
         Closed += (_, _) => scan?.Cancel();
         this.navigateToPage = navigateToPage;
         this.onChanged = onChanged;
@@ -361,7 +364,7 @@ public sealed partial class TerminologyWindow : Window
                 ScanMessage.Text = Ui.Text("请先配置可用的 AI 服务。");
                 return;
             }
-            review = new TermReviewService(providers);
+            review = new TermReviewService(providers, getEffort(), TermReviewCache.Default());
         }
         using var operation = CancellationTokenSource.CreateLinkedTokenSource(owner.Lifetime);
         scan = operation;
@@ -385,6 +388,12 @@ public sealed partial class TerminologyWindow : Window
             ScanMessage.Text = Ui.Format($"已扫描 {pages.Count} 页，新增或更新 {added} 条。");
             if (review?.Failure is { } failure)
                 ScanMessage.Text += "\n" + Ui.Text("AI 判断失败，已使用本地结果。") + failure;
+            else if (review != null)
+            {
+                ScanMessage.Text += "\n" + Ui.Format($"复核 {review.Rechecked} 词 · 缓存命中 {review.CacheHits} 批");
+                if (review.RecheckFailed)
+                    ScanMessage.Text += "\n" + Ui.Text("部分复核失败，未复核的词保留首轮结果。");
+            }
             onChanged?.Invoke();
             trace.Complete($"新增或更新 {added} 条 · AI {review != null} · 回退 {review?.Failure != null}");
         }

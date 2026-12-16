@@ -1,4 +1,8 @@
 {
+  "术语判断思考强度": "Term review reasoning effort",
+  "复核 {0} 词 · 缓存命中 {1} 批": "Rechecked {0} terms · {1} cached batches",
+  "部分复核失败，未复核的词保留首轮结果。": "Some rechecks failed. Initial results were kept for those terms.",
+  "在设置中单独调整术语判断思考强度，默认高。高级判断优先从所选范围的不同页取样，争议词会追加一次复核。相同请求会复用本机缓存。": "Set term review reasoning effort separately in Settings. It defaults to High. Advanced review samples across the selected pages and rechecks disputed terms once. Identical requests reuse the local cache.",
   "勾选「高级判断 · AI」后，扫描会按服务优先级发送所选页的候选词和原文片段。AI 可补选低分词、调整类别并排除疑似噪声。服务失败时使用本地结果。取消会放弃本次扫描。": "Enable Advanced review · AI to send candidate terms and source excerpts from the selected pages to providers in priority order. AI can recover low-scoring terms, refine categories and filter noise. Failed requests fall back to local results. Cancel discards this scan.",
   "高级判断 · AI": "Advanced review · AI",
   "将所选页的候选词和原文片段发送给已配置的 AI 服务，按用量计费。": "Sends candidates and source excerpts from selected pages to configured AI services. Usage charges may apply.",

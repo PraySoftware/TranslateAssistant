@@ -46,6 +46,7 @@ public sealed partial class SettingsWindow : Window
         hasProject = projectDpi.HasValue;
         PageDpi.ItemsSource = SelectionDpi.ItemsSource = ProjectDpi.ItemsSource = Resolutions;
         Appearance.ItemsSource = new[] { Ui.Text("跟随系统"), Ui.Text("浅色"), Ui.Text("深色") };
+        PaperTone.ItemsSource = new[] { Ui.Text("原色"), Ui.Text("暖纸"), Ui.Text("柔灰"), Ui.Text("夜间暗纸") };
         UiLanguage.ItemsSource = new[] { "简体中文", "日本語", "한국어", "English", Ui.Text("系统语言") };
         Language.ItemsSource = Languages.Select(choice => choice.Label).ToArray();
         AssistantReviewThinking.ItemsSource = AssistantTranslationThinking.ItemsSource = ThinkingEfforts.Select(choice => choice.Label).ToArray();
@@ -80,6 +81,9 @@ public sealed partial class SettingsWindow : Window
         SetOcrStorage(settings.OcrDataDirectory);
         Language.SelectedIndex = Math.Max(0, Array.FindIndex(Languages, choice => choice.Language == settings.DictionaryLanguage));
         Appearance.SelectedIndex = (int)settings.Appearance;
+        PaperTone.SelectedIndex = (int)settings.PaperAppearance;
+        PreservePdfImagesInNightPaper.IsChecked = settings.PreservePdfImagesInNightPaper;
+        AutoAdvanceAfterConfirmTranslation.IsChecked = settings.AutoAdvanceAfterConfirmTranslation;
         UiLanguage.SelectedIndex = Math.Max(0, Array.IndexOf(UiLanguages, settings.UiLanguage));
         FitPage.IsChecked = settings.FitPageOnOpen;
         ShowInspector.IsChecked = settings.ShowInspectorOnOpen;
@@ -165,6 +169,9 @@ public sealed partial class SettingsWindow : Window
             UseDefaultOcrStorage = ocrDataDirectory is null && current.UseDefaultOcrStorage,
             DictionaryLanguage = Languages[Language.SelectedIndex].Language,
             Appearance = (AppAppearance)Appearance.SelectedIndex,
+            PaperAppearance = (PaperAppearance)PaperTone.SelectedIndex,
+            PreservePdfImagesInNightPaper = PreservePdfImagesInNightPaper.IsChecked == true,
+            AutoAdvanceAfterConfirmTranslation = AutoAdvanceAfterConfirmTranslation.IsChecked == true,
             UiLanguage = UiLanguages[UiLanguage.SelectedIndex],
             FitPageOnOpen = FitPage.IsChecked == true,
             ShowInspectorOnOpen = ShowInspector.IsChecked == true,

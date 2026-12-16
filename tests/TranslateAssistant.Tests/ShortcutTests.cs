@@ -71,7 +71,7 @@ public sealed class ShortcutTests
             ReaderChord chord = item.Default;
             bool multiModifier = (chord.Modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0 &&
                 (chord.Modifiers & (KeyModifiers.Shift | KeyModifiers.Alt)) != 0;
-            Assert.False(multiModifier && item.Id != ShortcutAction.SaveAs, item.Id.ToString());
+            Assert.False(multiModifier && item.Id is not (ShortcutAction.SaveAs or ShortcutAction.ConfirmAndNext), item.Id.ToString());
         });
     }
 

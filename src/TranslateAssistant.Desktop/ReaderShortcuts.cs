@@ -4,7 +4,7 @@ namespace TranslateAssistant.Desktop;
 
 internal enum ShortcutAction
 {
-    Open, Save, SaveAs, Settings, Previous, Next, Browse, Select, Lookup, Text, Ink, Confirm, UndoProject, Help,
+    Open, Save, SaveAs, Settings, Previous, Next, Browse, Select, Lookup, Text, Ink, Confirm, ConfirmAndNext, UndoProject, Help,
     Pages, OcrBounds, HoverTranslation, Assistant, Sync, Split, Merge,
     QuickConfirm, AssistReview, AssistTranslation, SelectContext, DeleteSentence, ReviewTag, CopyOriginal,
     ExportTranslation, ZoomIn, ZoomOut, FitPage, ToggleInspector, RecognizeDocument, ComparePage,
@@ -77,6 +77,7 @@ internal static class ReaderShortcuts
         (ShortcutAction.Text, Ui.Text("文本批注"), new(Key.T)),
         (ShortcutAction.Ink, Ui.Text("画笔"), new(Key.P)),
         (ShortcutAction.Confirm, Ui.Text("确认当前原文或译文"), new(Key.Enter, Command)),
+        (ShortcutAction.ConfirmAndNext, Ui.Text("确认译文并跳至下一待译句"), new(Key.Enter, Command | KeyModifiers.Shift)),
         (ShortcutAction.UndoProject, Ui.Text("撤销"), new(Key.Z, Command)),
         (ShortcutAction.Help, Ui.Text("快捷键"), new(Key.F1)),
         (ShortcutAction.Pages, Ui.Text("页面导航"), new(Key.G)),
@@ -175,7 +176,7 @@ internal static class ReaderShortcuts
             Ui.Text("阅读工具"),
         ShortcutAction.OcrBounds or ShortcutAction.HoverTranslation or ShortcutAction.RecognizeDocument or
             ShortcutAction.ComparePage => Ui.Text("识别与显示"),
-        ShortcutAction.Confirm or ShortcutAction.QuickConfirm or ShortcutAction.Split or ShortcutAction.Merge or
+        ShortcutAction.Confirm or ShortcutAction.ConfirmAndNext or ShortcutAction.QuickConfirm or ShortcutAction.Split or ShortcutAction.Merge or
             ShortcutAction.SelectContext or ShortcutAction.AssistReview or ShortcutAction.AssistTranslation or
             ShortcutAction.DeleteSentence or ShortcutAction.ReviewTag or ShortcutAction.CopyOriginal or
             ShortcutAction.UndoLayout or ShortcutAction.LanguageAnalysis => Ui.Text("句子与 AI"),

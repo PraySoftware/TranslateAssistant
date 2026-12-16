@@ -8,6 +8,7 @@ using TranslateAssistant.Core;
 using TranslateAssistant.Core.Ocr;
 using TranslateAssistant.Core.Pdf;
 using TranslateAssistant.Core.Projects;
+using TranslateAssistant.Core.Settings;
 
 namespace TranslateAssistant.Desktop;
 
@@ -15,17 +16,26 @@ public enum PageTool { Browse, Select, Lookup, Text, Ink, Picture }
 
 public sealed class PageSurface : Control
 {
-    private static readonly IBrush Highlight = new SolidColorBrush(Color.FromArgb(58, 11, 87, 208));
-    private static readonly IBrush SelectionOutline = new SolidColorBrush(Color.Parse("#0B57D0"));
-    private static readonly IBrush AssistantContextFill = new SolidColorBrush(Color.FromArgb(49, 0, 106, 106));
-    private static readonly IBrush AssistantContextOutline = new SolidColorBrush(Color.Parse("#006A6A"));
-    private static readonly IBrush DifferenceFill = new SolidColorBrush(Color.FromArgb(53, 179, 38, 30));
-    private static readonly IBrush DifferenceOutline = new SolidColorBrush(Color.Parse("#B3261E"));
-    private static readonly IBrush OcrBoundsOutline = new SolidColorBrush(Color.Parse("#1A73E8"));
-    private static readonly IBrush Ink = new SolidColorBrush(Color.Parse("#B63354"));
-    private static readonly IBrush Note = new SolidColorBrush(Color.FromArgb(235, 255, 246, 193));
+    private sealed class OverlayBrushes(bool night)
+    {
+        public IBrush SelectionFill { get; } = Brush.Parse(night ? "#4564B5F6" : "#3A0B57D0");
+        public IBrush SelectionOutline { get; } = Brush.Parse(night ? "#64B5F6" : "#0B57D0");
+        public IBrush AssistantContextFill { get; } = Brush.Parse(night ? "#314DD0E1" : "#31006A6A");
+        public IBrush AssistantContextOutline { get; } = Brush.Parse(night ? "#4DD0E1" : "#006A6A");
+        public IBrush DifferenceFill { get; } = Brush.Parse(night ? "#42FF8A80" : "#35B3261E");
+        public IBrush DifferenceOutline { get; } = Brush.Parse(night ? "#FF8A80" : "#B3261E");
+        public IBrush OcrBoundsOutline { get; } = Brush.Parse(night ? "#8AB4F8" : "#1A73E8");
+        public IBrush Ink { get; } = Brush.Parse(night ? "#FF80AB" : "#B63354");
+        public IBrush Note { get; } = Brush.Parse(night ? "#3D3520" : "#EBFFF6C1");
+        public IBrush NoteText { get; } = night ? Brush.Parse("#F5EED6") : Brushes.Black;
+    }
+
+    private static readonly OverlayBrushes BrightOverlays = new(night: false);
+    private static readonly OverlayBrushes NightOverlays = new(night: true);
     private static readonly Cursor Crosshair = new(StandardCursorType.Cross);
 
+    private PaperAppearance paperAppearance = PaperAppearance.Original;
+    private IBrush paperBrush = CreatePaperBrush(PaperAppearance.Original);
     private WriteableBitmap? bitmap;
     private PixelRaster? raster;
     private PageAnnotations annotations = PageAnnotations.Empty;
@@ -44,6 +54,7 @@ public sealed class PageSurface : Control
     private List<PagePoint>? stroke;
 
     internal bool PictureObjectsEnabled { get; set; }
+    internal PixelRaster? RawRaster => raster;
 
     public PageSurface() => ClipToBounds = true;
 
@@ -54,6 +65,27 @@ public sealed class PageSurface : Control
     public event Action<PagePoint[]>? InkCompleted;
 
     public IReadOnlyList<PageRect> OcrSelections { get; private set; } = [];
+
+    public PaperAppearance PaperAppearance
+    {
+        get => paperAppearance;
+        set
+        {
+            if (paperAppearance == value)
+                return;
+            paperBrush = CreatePaperBrush(value);
+            paperAppearance = value;
+            InvalidateVisual();
+        }
+    }
+
+    private static IBrush CreatePaperBrush(PaperAppearance appearance)
+    {
+        var (r, g, b) = PaperToneFilter.PaperRgb(appearance);
+        return new SolidColorBrush(Color.FromRgb(r, g, b));
+    }
+
+    private OverlayBrushes Overlays => PaperAppearance == PaperAppearance.Night ? NightOverlays : BrightOverlays;
 
     public PageTool Tool
     {
@@ -68,11 +100,11 @@ public sealed class PageSurface : Control
         }
     }
 
-    public void ShowImage(WriteableBitmap? image, PixelRaster? displayedRaster = null)
+    public void ShowImage(WriteableBitmap? image, PixelRaster? rawRaster = null)
     {
         WriteableBitmap? old = bitmap;
         bitmap = image;
-        raster = displayedRaster;
+        raster = rawRaster;
         if (image is null)
             CancelDrag();
         FitDisagreements();
@@ -139,28 +171,29 @@ public sealed class PageSurface : Control
     {
         base.Render(context);
         Rect box = new(Bounds.Size);
-        context.FillRectangle(Brushes.White, box);
+        context.FillRectangle(paperBrush, box);
         if (bitmap is not null)
             context.DrawImage(bitmap, new Rect(bitmap.Size), box);
 
+        OverlayBrushes brushes = Overlays;
         foreach (PageQuad region in ocrBounds)
-            DrawRegion(context, region, Brushes.Transparent, OcrBoundsOutline, 1);
+            DrawRegion(context, region, Brushes.Transparent, brushes.OcrBoundsOutline, 1);
         // Keep the selection border visible around a red mark even when both use the same quad.
         foreach (PageQuad region in assistantContext)
-            DrawRegion(context, region, AssistantContextFill, AssistantContextOutline, 1.5);
+            DrawRegion(context, region, brushes.AssistantContextFill, brushes.AssistantContextOutline, 1.5);
         foreach (PageQuad region in multiSelected)
-            DrawRegion(context, region, Highlight, SelectionOutline, 2.2);
+            DrawRegion(context, region, brushes.SelectionFill, brushes.SelectionOutline, 2.2);
         foreach (PageQuad region in highlights)
-            DrawRegion(context, region, Highlight, SelectionOutline, 2.5);
+            DrawRegion(context, region, brushes.SelectionFill, brushes.SelectionOutline, 2.5);
         foreach (PageQuad region in disagreements)
-            DrawRegion(context, region, DifferenceFill, DifferenceOutline, 1);
+            DrawRegion(context, region, brushes.DifferenceFill, brushes.DifferenceOutline, 1);
 
         foreach (InkAnnotation item in annotations.Ink)
             DrawInk(context, item.Points, item.Width);
         foreach (TextAnnotation item in annotations.Text)
         {
             var layout = NoteLayout(item);
-            context.DrawRectangle(Note, null, layout.Bounds, 3, 3);
+            context.DrawRectangle(brushes.Note, null, layout.Bounds, 3, 3);
             context.DrawText(layout.Text, layout.Origin);
         }
 
@@ -179,7 +212,7 @@ public sealed class PageSurface : Control
         {
             var rect = new Rect(area.X * Bounds.Width, area.Y * Bounds.Height,
                 area.Width * Bounds.Width, area.Height * Bounds.Height);
-            context.DrawRectangle(Highlight, new Pen(SelectionOutline, 1.5), rect);
+            context.DrawRectangle(brushes.SelectionFill, new Pen(brushes.SelectionOutline, 1.5), rect);
         }
     }
 
@@ -303,10 +336,10 @@ public sealed class PageSurface : Control
     {
         if (points.Count == 0)
             return;
-        var pen = new Pen(Ink, Math.Max(1, Bounds.Width * width), lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+        var pen = new Pen(Overlays.Ink, Math.Max(1, Bounds.Width * width), lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
         if (points.All(point => point == points[0]))
         {
-            context.DrawEllipse(Ink, null, ToScreen(points[0]), pen.Thickness / 2, pen.Thickness / 2);
+            context.DrawEllipse(Overlays.Ink, null, ToScreen(points[0]), pen.Thickness / 2, pen.Thickness / 2);
             return;
         }
         var line = new StreamGeometry();
@@ -324,7 +357,7 @@ public sealed class PageSurface : Control
     {
         double padding = Math.Max(2, Bounds.Width * .006);
         var text = new FormattedText(note.Text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-            Typeface.Default, Math.Max(5, Bounds.Width * .022), Brushes.Black)
+            Typeface.Default, Math.Max(5, Bounds.Width * .022), Overlays.NoteText)
         {
             MaxTextWidth = Math.Max(1, Bounds.Width * .55)
         };

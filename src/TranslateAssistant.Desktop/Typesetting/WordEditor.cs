@@ -6,6 +6,7 @@ using ProEdit.Primitives;
 using ProEdit.Ribbon;
 using ProEdit.Ribbon.Avalonia;
 using ProEdit.Word.Avalonia;
+using TranslateAssistant.Core.Settings;
 
 namespace TranslateAssistant.Desktop.Typesetting;
 
@@ -15,6 +16,7 @@ internal sealed partial class WordEditor
 {
     public WordEditorControl Control { get; }
     private readonly DocumentView view;
+    private readonly WordPaperTone paperTone;
     private readonly Document blank;
     private EditorCommandHistory? history;
     private int savedVersion;
@@ -23,7 +25,7 @@ internal sealed partial class WordEditor
     public event Action? Changed;
 
     public WordEditor(Window owner, Func<WordAction, Task> execute, Func<ShortcutAction, ReaderChord>? chord = null,
-        TranslateAssistant.Core.Settings.AppSettings? defaults = null)
+        AppSettings? defaults = null)
     {
         Control = new WordEditorControl { OwnerWindow = owner };
         view = Control.FindControl<DocumentView>("EditorView")!;
@@ -33,6 +35,8 @@ internal sealed partial class WordEditor
         ConfigureBlankFont(blank);
         var toolbar = Control.FindControl<RibbonControl>("Ribbon")!;
         toolbar.Model = CreateRibbon(toolbar.Model!, execute);
+        paperTone = WordMaterial.Apply(Control, view);
+        if (defaults != null) SetPaperAppearance(defaults.PaperAppearance);
         new WordChrome(chord).Apply(Control, toolbar, view);
         InstallContextMenu(toolbar, chord);
         preferences = defaults;
@@ -66,6 +70,8 @@ internal sealed partial class WordEditor
     public string Title => Embedded is { } doc ? doc.Name + ".docx" : Path is null ? Ui.Text("未命名文档") : System.IO.Path.GetFileName(Path);
 
     public void Focus() => view.Focus();
+
+    public void SetPaperAppearance(PaperAppearance appearance) => paperTone.SetAppearance(appearance);
 
     public void FinishEditing()
     {

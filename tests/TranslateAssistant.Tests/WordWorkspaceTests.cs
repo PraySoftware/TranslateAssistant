@@ -10,6 +10,7 @@ using ProEdit.Editing;
 using ProEdit.Ribbon.Avalonia;
 using ProEdit.Word.Avalonia;
 using ReactiveUI.Avalonia;
+using SkiaSharp;
 using TranslateAssistant.Core.Ocr;
 using TranslateAssistant.Core.Pdf;
 using TranslateAssistant.Core.Projects;
@@ -52,6 +53,74 @@ public sealed class WordWorkspaceTests(WordUiFixture ui) : IClassFixture<WordUiF
         Dispatcher.UIThread.RunJobs();
         Assert.True(view.ContextMenu!.IsOpen);
         return view.ContextMenu;
+    }
+
+    [Fact]
+    public async Task PaperTintsOnlyVisiblePagesAndLeavesDocxUnchanged()
+    {
+        await ui.Session.Dispatch(async () =>
+        {
+            var window = new Window { Width = 1050, Height = 690 };
+            try
+            {
+                var editor = new WordEditor(window, _ => Task.CompletedTask);
+                var view = editor.Control.FindControl<DocumentView>("EditorView")!;
+                window.Content = editor.Control;
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(editor.InsertText("MMMMM"));
+                editor.MarkSaved(null);
+                var original = await DocumentXml();
+                var pageColor = WordCaret.Options(view).PageColor;
+                using var initial = Frame();
+                var origin = view.TranslatePoint(default, window)!.Value;
+                int marginX = (int)origin.X + 6, marginY = (int)origin.Y + 60;
+                var margin = initial.GetPixel(marginX, marginY);
+                foreach (var mode in new[] { PaperAppearance.Sepia, PaperAppearance.Dimmed, PaperAppearance.Night, PaperAppearance.Original })
+                {
+                    editor.SetPaperAppearance(mode);
+                    using var frame = Frame();
+                    var page = view.Layout.Pages[0].Bounds;
+                    var offset = view.EffectiveScrollOffset;
+                    int x = (int)(origin.X + page.X * view.ZoomFactor - offset.X);
+                    int y = (int)(origin.Y + page.Y * view.ZoomFactor - offset.Y);
+                    var (r, g, b) = PaperToneFilter.PaperRgb(mode);
+                    Assert.Equal(new SKColor(r, g, b), frame.GetPixel(x + 40, y + 40));
+                    Assert.Equal(margin, frame.GetPixel(marginX, marginY));
+                    Assert.Equal(pageColor, WordCaret.Options(view).PageColor);
+                    Assert.False(editor.IsDirty);
+                    if (mode == PaperAppearance.Night)
+                    {
+                        var line = view.Layout.Lines.First();
+                        int left = (int)(origin.X + line.X * view.ZoomFactor - offset.X);
+                        int top = (int)(origin.Y + line.Y * view.ZoomFactor - offset.Y);
+                        Assert.Contains(Enumerable.Range(top, 32).SelectMany(row =>
+                            Enumerable.Range(left, 48).Select(col => frame.GetPixel(col, row))),
+                            pixel => pixel.Red >= 200 && pixel.Green >= 200 && pixel.Blue >= 200);
+                        Assert.Equal(original, await DocumentXml());
+                    }
+                }
+                Assert.Empty(editor.Control.GetVisualDescendants().OfType<WordPaperTone>());
+
+                SKBitmap Frame()
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    using var bitmap = window.CaptureRenderedFrame()!;
+                    using var stream = new MemoryStream();
+                    bitmap.Save(stream);
+                    return SKBitmap.Decode(stream.ToArray());
+                }
+
+                async Task<string> DocumentXml()
+                {
+                    using var bytes = new MemoryStream(await WordFiles.EncodeAsync(editor.Snapshot()));
+                    using var zip = new System.IO.Compression.ZipArchive(bytes);
+                    using var reader = new StreamReader(zip.GetEntry("word/document.xml")!.Open());
+                    return reader.ReadToEnd();
+                }
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None);
     }
 
     [Fact]

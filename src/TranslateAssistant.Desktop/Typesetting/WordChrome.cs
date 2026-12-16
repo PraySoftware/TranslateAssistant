@@ -20,7 +20,6 @@ internal sealed class WordChrome(Func<ShortcutAction, ReaderChord>? chord)
 {
     public void Apply(WordEditorControl control, RibbonControl ribbon, DocumentView view)
     {
-        WordMaterial.Apply(control, view);
         foreach (string key in new[] { "RibbonIcon.Dropdown", "RibbonIcon.Launcher" })
             if (Application.Current!.TryFindResource(key, out var symbol)) control.Resources[key] = symbol;
         foreach (var id in new[] { "ZoomIn", "ZoomOut" })

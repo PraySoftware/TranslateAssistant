@@ -247,15 +247,21 @@ public sealed partial class MainWindow
         if (IsEditingTag)
             return (Ui.Text("标签"), [new("Enter", Ui.Text("添加标签")), SaveShortcut]);
 
+        bool showConfirmAndNext = cmdHeld && selectedSentenceId is not null &&
+            Chord(ShortcutAction.ConfirmAndNext).Modifiers == heldModifiers;
         if (IsEditingSentence)
         {
             if (cmdHeld)
             {
-                return (Ui.Format($"{CommandKeyLabel} 编辑"), [
+                var editHints = new List<BlenderHint>
+                {
                     ConfirmShortcut(FocusedConfirmation?.Content?.ToString() ?? Ui.Text("确认修改"), lit: true),
                     Hint(ShortcutAction.Save, lit: true),
                     new(CommandKeyLabel, Ui.Text("缩放画面"), BlenderHintKind.MouseWheel, Lit: true)
-                ]);
+                };
+                if (showConfirmAndNext && translationInput?.IsKeyboardFocusWithin == true)
+                    editHints.Insert(0, Hint(ShortcutAction.ConfirmAndNext, lit: true));
+                return (Ui.Format($"{CommandKeyLabel} 编辑"), editHints);
             }
             var hints = new List<BlenderHint>();
             if (FocusedConfirmation is { IsEnabled: true } button)
@@ -297,6 +303,8 @@ public sealed partial class MainWindow
             };
             if (CanUndoProject)
                 cmdHints.Insert(1, Hint(ShortcutAction.UndoProject, PageCanvas.OcrSelections.Count > 0 ? Ui.Text("撤回一框") : null, lit: true));
+            if (showConfirmAndNext)
+                cmdHints.Insert(0, Hint(ShortcutAction.ConfirmAndNext, lit: true));
             return (Ui.Format($"{CommandKeyLabel} 快捷键"), cmdHints);
         }
 
@@ -486,10 +494,22 @@ public sealed partial class MainWindow
     private Button? FocusedConfirmation => sentenceInput?.IsKeyboardFocusWithin == true ? sentenceConfirmButton :
         translationInput?.IsKeyboardFocusWithin == true ? translationConfirmButton : null;
 
-    private void ConfirmSentenceShortcut(object? sender, KeyEventArgs e)
+    private async void ConfirmSentenceShortcut(object? sender, KeyEventArgs e)
     {
-        if (!ReaderWorkspace.IsVisible || busyWithFile || closing || !Chord(ShortcutAction.Confirm).Matches(e) ||
-            FocusedConfirmation is not { } button)
+        if (!ReaderWorkspace.IsVisible || busyWithFile || closing)
+            return;
+        var next = Chord(ShortcutAction.ConfirmAndNext);
+        if (next.Matches(e) && selectedSentenceId is not null &&
+            (e.Source is not TextBox || translationInput?.IsKeyboardFocusWithin == true && ReaderShortcuts.SafeForEditor(next)))
+        {
+            e.Handled = true;
+            if (confirmAndNext is null && SelectedEntry() is { } entry)
+                SelectSentence(entry, expand: true);
+            if (confirmAndNext is { } confirm && !string.IsNullOrWhiteSpace(translationInput?.Text))
+                await confirm();
+            return;
+        }
+        if (!Chord(ShortcutAction.Confirm).Matches(e) || FocusedConfirmation is not { } button)
             return;
         e.Handled = true;
         if (button.IsEnabled)

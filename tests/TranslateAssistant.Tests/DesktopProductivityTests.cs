@@ -1,10 +1,14 @@
 using System.Net;
 using System.Net.Http.Json;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using TranslateAssistant.Core;
 using TranslateAssistant.Core.Assistant;
 using TranslateAssistant.Core.Ocr;
@@ -12,6 +16,7 @@ using TranslateAssistant.Core.Projects;
 using TranslateAssistant.Core.Settings;
 using TranslateAssistant.Desktop;
 using TranslateAssistant.Desktop.Localization;
+using TranslateAssistant.Desktop.Typesetting;
 
 namespace TranslateAssistant.Tests;
 
@@ -46,6 +51,136 @@ public sealed class DesktopProductivityTests(WordUiFixture ui) : IClassFixture<W
     });
 
     [Fact]
+    public Task InspectorDragPersistsAndCollapseReclaimsBothColumns() => WithReader(async (window, session, store) =>
+    {
+        await window.OpenDocument(() => Task.FromResult(session));
+        var inspector = window.FindControl<Border>("Inspector")!;
+        var splitter = window.FindControl<GridSplitter>("InspectorSplitter")!;
+        var toggle = window.FindControl<Button>("InspectorButton")!;
+        var scroll = window.FindControl<ScrollViewer>("PageScroll")!;
+        window.UpdateLayout();
+        Assert.Equal(412, inspector.Bounds.Width);
+        Assert.Equal(5, splitter.Bounds.Width);
+        var point = splitter.TranslatePoint(new Point(2, 100), window)!.Value;
+        window.MouseMove(point);
+        window.MouseDown(point, MouseButton.Left);
+        window.MouseMove(point.WithX(point.X - 32));
+        window.MouseUp(point.WithX(point.X - 32), MouseButton.Left);
+        window.UpdateLayout();
+        Assert.Equal(444, inspector.Bounds.Width);
+        await WaitFor(() => splitter.IsEnabled && store.Load().InspectorWidth == 444);
+        var width = scroll.Bounds.Width;
+        Click(toggle);
+        window.UpdateLayout();
+        Assert.False(inspector.IsVisible);
+        Assert.False(splitter.IsVisible);
+        Assert.Equal(width + 449, scroll.Bounds.Width);
+        Click(toggle);
+        window.UpdateLayout();
+        Assert.Equal(444, inspector.Bounds.Width);
+        window.Width = window.MinWidth;
+        Click(window.FindControl<Avalonia.Controls.Primitives.ToggleButton>("PageNavigatorToggle")!);
+        window.UpdateLayout();
+        Assert.True(scroll.Bounds.Width > 0);
+        var paper = window.FindControl<Button>("ReaderPaperButton")!;
+        var bar = window.FindControl<Border>("ReaderBar")!;
+        Assert.True(paper.TranslatePoint(new Point(paper.Bounds.Width, 0), bar)!.Value.X <= bar.Bounds.Width);
+        window.Width = 1280;
+        window.UpdateLayout();
+        Assert.Equal(444, inspector.Bounds.Width);
+    }, new AppSettings { InspectorWidth = 412 });
+
+    [Fact]
+    public Task PaperButtonsAndMenuStayInSyncAcrossWorkspaces() => WithReader(async (window, session, store) =>
+    {
+        await window.OpenDocument(() => Task.FromResult(session));
+        var reader = window.FindControl<PageSurface>("PageCanvas")!;
+        var source = window.FindControl<PageSurface>("SourcePage")!;
+        var readerButton = window.FindControl<Button>("ReaderPaperButton")!;
+        var wordButton = window.FindControl<Button>("WordPaperButton")!;
+        var preserve = window.FindControl<MenuItem>("PreservePdfImagesMenu")!;
+        var navigator = window.FindControl<ListBox>("PageNavigatorList")!;
+        Click(window.FindControl<Avalonia.Controls.Primitives.ToggleButton>("PageNavigatorToggle")!);
+        Image Thumbnail() => navigator.GetVisualDescendants().OfType<Image>().First();
+        await WaitFor(() => navigator.GetVisualDescendants().OfType<Image>().FirstOrDefault()?.Source != null);
+        var thumbnail = Thumbnail().Source;
+        foreach (var mode in new[] { PaperAppearance.Sepia, PaperAppearance.Dimmed, PaperAppearance.Night })
+        {
+            Click(readerButton);
+            await WaitFor(() => reader.PaperAppearance == mode);
+            Assert.Equal(mode, source.PaperAppearance);
+            Assert.Equal(mode, store.Load().PaperAppearance);
+            Assert.Equal(readerButton.Content, wordButton.Content);
+            Assert.True(window.FindControl<MenuItem>($"{mode}PaperMenu")!.IsChecked);
+        }
+        await WaitFor(() => Thumbnail().Source != null);
+        Assert.NotSame(thumbnail, Thumbnail().Source);
+        thumbnail = Thumbnail().Source;
+        Assert.True(preserve.IsChecked);
+        preserve.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        await WaitFor(() => readerButton.IsEnabled && !store.Load().PreservePdfImagesInNightPaper);
+        Assert.False(preserve.IsChecked);
+        await WaitFor(() => Thumbnail().Source != null);
+        Assert.NotSame(thumbnail, Thumbnail().Source);
+        Click(window.FindControl<Button>("TypesettingTab")!);
+        await WaitFor(() => source.RawRaster != null);
+        var raw = source.RawRaster;
+        Assert.False(Assert.Single(window.GetVisualDescendants().OfType<WordPaperTone>()).IsHitTestVisible);
+        Click(wordButton);
+        await WaitFor(() => source.PaperAppearance == PaperAppearance.Original);
+        Assert.Same(raw, source.RawRaster);
+        Assert.Empty(window.GetVisualDescendants().OfType<WordPaperTone>());
+        Assert.Equal(PaperAppearance.Original, store.Load().PaperAppearance);
+        Click(window.FindControl<Button>("TranslationTab")!);
+        window.FindControl<MenuItem>("DimmedPaperMenu")!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        await WaitFor(() => reader.PaperAppearance == PaperAppearance.Dimmed);
+        Assert.Equal(PaperAppearance.Dimmed, store.Load().PaperAppearance);
+    }, new AppSettings());
+
+    [Fact]
+    public Task NightPaperProtectsPdfIllustrationsWithoutChangingScanPixels() => WithReader(async (window, session, _) =>
+    {
+        await window.OpenDocument(() => Task.FromResult(session));
+        var reader = window.FindControl<PageSurface>("PageCanvas")!;
+        var navigator = window.FindControl<ListBox>("PageNavigatorList")!;
+        Click(window.FindControl<Avalonia.Controls.Primitives.ToggleButton>("PageNavigatorToggle")!);
+        await WaitFor(() => reader.RawRaster != null && ThumbnailGreen() == 219);
+        await WaitFor(() => PaperGreen(reader) == 219);
+        Assert.Equal(255, reader.RawRaster!.Pixels[1]);
+        window.FindControl<MenuItem>("PreservePdfImagesMenu")!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        await WaitFor(() => ThumbnailGreen() == 31 && PaperGreen(reader) == 31);
+        var raw = reader.RawRaster;
+        Assert.Equal(255, raw.Pixels[raw.Height / 2 * raw.Stride + raw.Width / 2 * 4 + 1]);
+
+        Click(window.FindControl<Button>("TypesettingTab")!);
+        var source = window.FindControl<PageSurface>("SourcePage")!;
+        await WaitFor(() => source.RawRaster != null);
+        window.UpdateLayout();
+        Assert.Equal(31, PaperGreen(source));
+        Assert.Equal(255, source.RawRaster!.Pixels[1]);
+
+        byte? ThumbnailGreen()
+        {
+            if (navigator.GetVisualDescendants().OfType<Image>().FirstOrDefault()?.Source is not WriteableBitmap bitmap)
+                return null;
+            using var frame = bitmap.Lock();
+            return System.Runtime.InteropServices.Marshal.ReadByte(frame.Address,
+                frame.Size.Height / 2 * frame.RowBytes + frame.Size.Width / 2 * 4 + 1);
+        }
+
+        static byte PaperGreen(PageSurface page)
+        {
+            using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(page.Bounds.Size, 1));
+            bitmap.Render(page);
+            using var stream = new MemoryStream();
+            bitmap.Save(stream);
+            using var pixels = SkiaSharp.SKBitmap.Decode(stream.ToArray());
+            return pixels.GetPixel(pixels.Width / 2, pixels.Height / 2).Green;
+        }
+    }, new AppSettings { PaperAppearance = PaperAppearance.Night },
+        "q 80 0 0 40 100 50 cm BI /W 1 /H 1 /BPC 8 /CS /RGB /F /AHx ID FFFFFF>\nEI Q\n");
+
+    [Fact]
     public Task OutlineConfirmsEditedDraftAndRestoresItWithOneUndo() => WithReader(async (window, session) =>
     {
         var entry = Assert.Single(SeedPage(session, 0, "An example."));
@@ -53,7 +188,7 @@ public sealed class DesktopProductivityTests(WordUiFixture ui) : IClassFixture<W
         await window.OpenDocument(() => Task.FromResult(session));
         var list = window.FindControl<StackPanel>("OutlineList")!;
         bool HasBadge() => list.GetLogicalDescendants().OfType<TextBlock>().Any(text => text.Text == Ui.Text("AI 草稿"));
-        TextBox Translation() => list.GetLogicalDescendants().OfType<TextBox>().Single(box => box.PlaceholderText == Ui.Text("输入翻译文本"));
+        TextBox Translation() => TranslationEditor(list)!;
         Button Action(string label) => list.GetLogicalDescendants().OfType<Button>().Single(b => Equals(b.Content, Ui.Text(label)));
         void Undo() => window.FindControl<MenuItem>("UndoProjectMenu")!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         Assert.True(HasBadge());
@@ -81,11 +216,94 @@ public sealed class DesktopProductivityTests(WordUiFixture ui) : IClassFixture<W
         var input = Translation();
         Dispatcher.UIThread.RunJobs();
         Assert.True(input.Focus());
-        var confirm = ReaderShortcuts.Get(ShortcutAction.Confirm, new Dictionary<string, string>());
-        input.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = confirm.Key, KeyModifiers = confirm.Modifiers });
+        PressShortcut(input, ShortcutAction.Confirm);
         Assert.Equal("初稿", session.GetSentenceEdit(entry)!.Translation);
         Assert.False(session.HasTranslationDrafts);
     });
+
+    [Fact]
+    public async Task ConfirmAndNextUsesPlatformCommandAndRoundTripsThroughSettings()
+    {
+        const ShortcutAction action = ShortcutAction.ConfirmAndNext;
+        var command = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+        var chord = ReaderShortcuts.Get(action, new Dictionary<string, string>());
+        Assert.Equal(new ReaderChord(Key.Enter, command | KeyModifiers.Shift), chord);
+        Assert.True(ReaderShortcuts.InWorkspace(action, false));
+        Assert.False(ReaderShortcuts.InWorkspace(action, true));
+        Assert.Equal(ReaderShortcuts.Group(ShortcutAction.Confirm), ReaderShortcuts.Group(action));
+
+        using var files = new TestFiles();
+        var store = new AppSettingsStore(files.PathFor("settings.json"));
+        var custom = new ReaderChord(Key.F8);
+        await store.SaveAsync(new AppSettings
+        {
+            Shortcuts = new Dictionary<string, string> { [nameof(ShortcutAction.ConfirmAndNext)] = custom.Encode() }
+        });
+        Assert.Equal(custom, ReaderShortcuts.Get(action, store.Load().Shortcuts));
+    }
+
+    [Fact]
+    public Task ConfirmAndNextFocusesTheNextPageDraftFromACollapsedRow() => WithReader(async (window, session) =>
+    {
+        var first = SeedPage(session, 0, "First.", "Second.");
+        var last = Assert.Single(SeedPage(session, 1, "Third."));
+        session.SetTranslationDraft(first[0], "第一句草稿");
+        session.ConfirmSentenceTranslation(first[1], "已翻译");
+        session.SetTranslationDraft(last, "第三句草稿");
+        await window.OpenDocument(() => Task.FromResult(session));
+        var list = window.FindControl<StackPanel>("OutlineList")!;
+        Button FirstToggle() => list.GetLogicalDescendants().OfType<Button>().First(b => b.Classes.Contains("outlineToggle"));
+        Click(FirstToggle());
+        TranslationEditor(list)!.Text = "第一句定稿";
+        Click(FirstToggle());
+        Assert.Null(TranslationEditor(list));
+
+        PressShortcut(FirstToggle(), ShortcutAction.ConfirmAndNext);
+        await WaitFor(() => TranslationEditor(list)?.IsKeyboardFocusWithin == true);
+        Assert.Equal("第一句定稿", session.GetSentenceEdit(first[0])!.Translation);
+        Assert.Null(session.GetSentenceEdit(first[0])!.TranslationDraft);
+        Assert.Equal(1, session.State.CurrentPage);
+        var input = TranslationEditor(list)!;
+        Assert.Equal("第三句草稿", input.Text);
+        Assert.Equal("第三句草稿".Length, input.CaretIndex);
+
+        PressShortcut(input, ShortcutAction.ConfirmAndNext);
+        Assert.Equal("第三句草稿", session.GetSentenceEdit(last)!.Translation);
+        Assert.False(session.HasTranslationDrafts);
+        Assert.Equal(Ui.Text("本页及后续页面已无待译句子"), window.FindControl<TextBlock>("StatusText")!.Text);
+        Assert.Equal(ProjectUndoKind.Sentence, session.UndoLastChange());
+        Assert.Equal("第三句草稿", session.GetSentenceEdit(last)!.TranslationDraft);
+        Assert.Null(session.GetSentenceEdit(last)!.Translation);
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task TranslationConfirmationHonorsAutoAdvanceAndStaysOnBlankInput(bool autoAdvance) => WithReader(async (window, session) =>
+    {
+        var entries = SeedPage(session, 0, "First.", "Second.");
+        session.SetTranslationDraft(entries[1], "下一句");
+        await window.OpenDocument(() => Task.FromResult(session));
+        var list = window.FindControl<StackPanel>("OutlineList")!;
+        Click(list.GetLogicalDescendants().OfType<Button>().First(b => b.Classes.Contains("outlineToggle")));
+        Dispatcher.UIThread.RunJobs();
+        var input = TranslationEditor(list)!;
+        Assert.True(input.Focus());
+        PressShortcut(input, ShortcutAction.ConfirmAndNext);
+        Assert.Same(input, TranslationEditor(list));
+        Assert.Null(session.GetSentenceEdit(entries[0]));
+
+        input.Text = "第一句";
+        PressShortcut(input, ShortcutAction.Confirm);
+        Assert.Equal("第一句", session.GetSentenceEdit(entries[0])!.Translation);
+        if (!autoAdvance)
+        {
+            Assert.Same(input, TranslationEditor(list));
+            PressShortcut(input, ShortcutAction.ConfirmAndNext);
+        }
+        await WaitFor(() => TranslationEditor(list) is { IsKeyboardFocusWithin: true, Text: "下一句" });
+        Assert.Null(session.GetSentenceEdit(entries[1])!.Translation);
+    }, autoAdvance);
 
     [Fact]
     public Task BatchDialogValidatesCustomPagesAndUpdatesCandidateCount() => WithReader(async (window, session) =>
@@ -229,6 +447,17 @@ public sealed class DesktopProductivityTests(WordUiFixture ui) : IClassFixture<W
 
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
+    private static TextBox? TranslationEditor(StackPanel list) => list.GetLogicalDescendants().OfType<TextBox>()
+        .SingleOrDefault(box => box.PlaceholderText == Ui.Text("输入翻译文本"));
+
+    private static void PressShortcut(Control control, ShortcutAction action)
+    {
+        var chord = ReaderShortcuts.Get(action, new Dictionary<string, string>());
+        var args = new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = chord.Key, KeyModifiers = chord.Modifiers };
+        control.RaiseEvent(args);
+        Assert.True(args.Handled);
+    }
+
     private static async Task WaitFor(Func<bool> condition)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -243,20 +472,27 @@ public sealed class DesktopProductivityTests(WordUiFixture ui) : IClassFixture<W
         return session.CreateSentenceOutline().GetPage(page);
     }
 
-    private async Task WithReader(Func<MainWindow, DocumentSession, Task> check)
+    private Task WithReader(Func<MainWindow, DocumentSession, Task> check, bool autoAdvance = false) =>
+        WithReader((window, session, _) => check(window, session), new AppSettings { AutoAdvanceAfterConfirmTranslation = autoAdvance });
+
+    private async Task WithReader(Func<MainWindow, DocumentSession, AppSettingsStore, Task> check, AppSettings options,
+        string? drawing = null)
     {
         using var files = new TestFiles();
-        using var input = File.OpenRead(files.WritePdf(pageCount: 2));
+        using var input = File.OpenRead(drawing == null ? files.WritePdf(pageCount: 2) : files.WritePdf(drawing: drawing, pageCount: 2));
         using var session = await DocumentSession.ImportAsync(input, "reader.pdf");
         var settings = new AppSettingsStore(files.PathFor("settings.json"));
-        await settings.SaveAsync(new AppSettings { CheckUpdatesOnStartup = false, OcrDataDirectory = files.PathFor("ocr") });
+        await settings.SaveAsync(options with
+        {
+            CheckUpdatesOnStartup = false, OcrDataDirectory = files.PathFor("ocr")
+        });
         await ui.Session.Dispatch(async () =>
         {
             var window = new MainWindow(null, settings);
             try
             {
                 window.Show();
-                await check(window, session);
+                await check(window, session, settings);
             }
             finally
             {

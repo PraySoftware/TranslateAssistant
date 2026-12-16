@@ -25,6 +25,7 @@ public sealed partial class MainWindow
         if (session is null || busyWithFile || closing)
             return;
         navigatorShown = !navigatorShown;
+        UpdateInspectorLimit();
         if (!navigatorShown)
             pendingThumbnails.Clear();
         SetControls();
@@ -124,6 +125,16 @@ public sealed partial class MainWindow
 
     private void ThumbnailLoaded(object? sender, RoutedEventArgs e) => QueueThumbnail((Image)sender!);
 
+    private void RefreshPaperThumbnails()
+    {
+        pendingThumbnails.Clear();
+        foreach (var image in PageNavigatorList.GetVisualDescendants().OfType<Image>())
+        {
+            ClearThumbnail(image);
+            if (image.IsLoaded) QueueThumbnail(image);
+        }
+    }
+
     private void ThumbnailContextChanged(object? sender, EventArgs e)
     {
         var image = (Image)sender!;
@@ -165,8 +176,11 @@ public sealed partial class MainWindow
                 pendingThumbnails.Remove(image);
                 try
                 {
-                    PixelRaster raster = await Task.Run(() => RenderPageThumbnail(owner.Document, item.Page), owner.Lifetime);
-                    if (navigatorShown && ReferenceEquals(session, owner) && image.IsLoaded && ReferenceEquals(image.DataContext, item))
+                    var options = settings;
+                    var raster = await Task.Run(() => DisplayRaster(RenderPageThumbnail(owner.Document, item.Page),
+                        options, owner.Document, item.Page), owner.Lifetime);
+                    if (SamePdfPaper(options, settings) && navigatorShown && ReferenceEquals(session, owner) &&
+                        image.IsLoaded && ReferenceEquals(image.DataContext, item))
                         image.Source ??= CreateBitmap(raster);
                 }
                 catch (OperationCanceledException) when (owner.Lifetime.IsCancellationRequested) { }

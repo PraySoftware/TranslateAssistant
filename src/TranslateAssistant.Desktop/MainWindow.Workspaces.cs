@@ -105,7 +105,7 @@ public sealed partial class MainWindow
         if (closing || wordCommandRunning || busyWithFile) return;
         if (WordWorkspace.IsVisible == typeset) return;
         ReaderWorkspace.IsVisible = ReaderHeading.IsVisible = ReaderActions.IsVisible = !typeset;
-        WordWorkspace.IsVisible = WordTitle.IsVisible = WordActions.IsVisible = SourceHint.IsVisible = typeset;
+        WordWorkspace.IsVisible = WordHeading.IsVisible = SourceHint.IsVisible = typeset;
         StatusText.IsVisible = !typeset;
         QueueShortcutHints();
         MaterialMotion.Reveal(!typeset ? ReaderWorkspace : SourcePane.IsVisible ? SourcePane : WordSurface);
@@ -244,6 +244,12 @@ public sealed partial class MainWindow
         }
 
         private readonly Dictionary<ShortcutAction, NativeMenuItem> menuItems = [];
+
+        public void ApplyPaperAppearance()
+        {
+            Editor.SetPaperAppearance(host.settings.PaperAppearance);
+            foreach (var copy in copies) copy.ApplyPaperAppearance();
+        }
 
         public void ApplyPreferences(TranslateAssistant.Core.Settings.AppSettings prior)
         {

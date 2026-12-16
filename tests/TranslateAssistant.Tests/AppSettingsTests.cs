@@ -1,3 +1,4 @@
+using System.Text.Json;
 using TranslateAssistant.Core.Assistant;
 using TranslateAssistant.Core.Dictionary;
 using TranslateAssistant.Core.Settings;
@@ -22,6 +23,10 @@ public class AppSettingsTests
         Assert.Null(settings.OcrDataDirectory);
         Assert.False(settings.UseDefaultOcrStorage);
         Assert.Equal(DictionaryLanguage.Auto, settings.DictionaryLanguage);
+        Assert.Equal(PaperAppearance.Original, settings.PaperAppearance);
+        Assert.True(settings.PreservePdfImagesInNightPaper);
+        Assert.Equal(356, settings.InspectorWidth);
+        Assert.False(settings.AutoAdvanceAfterConfirmTranslation);
         Assert.Equal(InterfaceLanguage.Chinese, settings.UiLanguage);
         Assert.True(settings.FitPageOnOpen);
         Assert.True(settings.ShowInspectorOnOpen);
@@ -47,6 +52,10 @@ public class AppSettingsTests
             OcrDataDirectory = files.PathFor("ocr-data"),
             DictionaryLanguage = DictionaryLanguage.Japanese,
             Appearance = AppAppearance.Dark,
+            PaperAppearance = PaperAppearance.Night,
+            PreservePdfImagesInNightPaper = false,
+            InspectorWidth = 427.5,
+            AutoAdvanceAfterConfirmTranslation = true,
             UiLanguage = InterfaceLanguage.Japanese,
             FitPageOnOpen = false,
             ShowInspectorOnOpen = false,
@@ -61,6 +70,44 @@ public class AppSettingsTests
         await new AppSettingsStore(path).SaveAsync(changed);
         Assert.Equal(changed, new AppSettingsStore(path).Load());
         Assert.Equal(path, Assert.Single(Directory.GetFiles(directory)));
+    }
+
+    [Theory]
+    [InlineData(299, 300)]
+    [InlineData(300, 300)]
+    [InlineData(680, 680)]
+    [InlineData(681, 680)]
+    [InlineData(double.NaN, 356)]
+    [InlineData(double.PositiveInfinity, 356)]
+    public async Task SaveNormalizesInspectorWidthAndWritesPaperName(double width, double expected)
+    {
+        using var files = new TestFiles();
+        string path = files.PathFor("settings.json");
+        var store = new AppSettingsStore(path);
+
+        await store.SaveAsync(new AppSettings { InspectorWidth = width, PaperAppearance = PaperAppearance.Dimmed });
+
+        using var json = JsonDocument.Parse(File.ReadAllText(path));
+        Assert.Equal(expected, json.RootElement.GetProperty("inspectorWidth").GetDouble());
+        Assert.Equal("dimmed", json.RootElement.GetProperty("paperAppearance").GetString());
+        Assert.Equal(PaperAppearance.Dimmed, store.Load().PaperAppearance);
+    }
+
+    [Theory]
+    [InlineData("-1", 300)]
+    [InlineData("9999", 680)]
+    [InlineData("1e999", 356)]
+    [InlineData("\"500\"", 356)]
+    public void LoadNormalizesInspectorWidthWithoutLosingPaperChoice(string width, double expected)
+    {
+        using var files = new TestFiles();
+        string path = files.PathFor("settings.json");
+        File.WriteAllText(path, $$"""{"inspectorWidth": {{width}}, "paperAppearance": "SePiA"}""");
+
+        AppSettings settings = new AppSettingsStore(path).Load();
+
+        Assert.Equal(expected, settings.InspectorWidth);
+        Assert.Equal(PaperAppearance.Sepia, settings.PaperAppearance);
     }
 
     [Fact]
@@ -90,6 +137,7 @@ public class AppSettingsTests
         string path = files.PathFor("settings.json");
         File.WriteAllText(path, """
             { "PAGEOCRDPI": 600, "selectionOcrDpi": 1200, "compareWithSurya": true,
+              "paperAppearance": "unsupported", "preservePdfImagesInNightPaper": 0, "autoAdvanceAfterConfirmTranslation": "true",
               "dictionaryLanguage": "Nonexistent", "uiLanguage": "unsupported", "fitPageOnOpen": "true", "futureSetting": "ignored",
               "assistantTranslationThinkingEffort": "unsupported" }
             """);
@@ -99,6 +147,10 @@ public class AppSettingsTests
         Assert.Equal(600, settings.PageOcrDpi);
         Assert.Equal(600, settings.SelectionOcrDpi);
         Assert.True(settings.CompareWithSurya);
+        Assert.Equal(PaperAppearance.Original, settings.PaperAppearance);
+        Assert.True(settings.PreservePdfImagesInNightPaper);
+        Assert.False(settings.AutoAdvanceAfterConfirmTranslation);
+        Assert.Equal(356, settings.InspectorWidth);
         Assert.Equal(DictionaryLanguage.Auto, settings.DictionaryLanguage);
         Assert.Equal(InterfaceLanguage.Chinese, settings.UiLanguage);
         Assert.True(settings.FitPageOnOpen);
@@ -132,6 +184,7 @@ public class AppSettingsTests
             PageOcrDpi = 0,
             SelectionOcrDpi = 400,
             DictionaryLanguage = (DictionaryLanguage)99,
+            PaperAppearance = (PaperAppearance)99,
             FitPageOnOpen = false
         });
 

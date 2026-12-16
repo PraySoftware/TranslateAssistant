@@ -25,7 +25,7 @@ internal static class WordMaterial
         ("MdOnTonalContainer", ["TabForegroundSelected"])
     ];
 
-    public static void Apply(WordEditorControl control, DocumentView view)
+    public static WordPaperTone Apply(WordEditorControl control, DocumentView view)
     {
         control.Classes.Add("wordEditor");
         foreach (var variant in new[] { ThemeVariant.Light, ThemeVariant.Dark })
@@ -63,6 +63,7 @@ internal static class WordMaterial
             pane.ClearValue(Border.BackgroundProperty);
             pane.ClearValue(Border.BorderBrushProperty);
         }
+        return new WordPaperTone(view);
     }
 
     public static void InstallDialogs()

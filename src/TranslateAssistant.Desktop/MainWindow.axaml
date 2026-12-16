@@ -7,6 +7,7 @@
         Width="832" Height="520" WindowDecorations="None" CanResize="False"
         WindowStartupLocation="CenterScreen" Background="Transparent" TransparencyLevelHint="Transparent" TransparencyBackgroundFallback="Transparent" Foreground="{DynamicResource ReaderInk}" FontSize="13">
   <Window.Resources>
+    <SolidColorBrush x:Key="PaperBackground" Color="White" />
     <StreamGeometry x:Key="DocumentIcon">M5,2 H14 L20,8 V22 H5 Z M13,3.5 V9 H18.5 L13,3.5 Z M8,12 V13.5 H17 V12 Z M8,16 V17.5 H15 V16 Z</StreamGeometry>
     <StreamGeometry x:Key="CursorIcon">M5,2 L20,13 L13,14.5 L16.5,21 L13.8,22 L10.3,15.3 L5,20 Z</StreamGeometry>
     <StreamGeometry x:Key="RegionIcon">M3,3 H9 V4.7 H4.7 V9 H3 Z M15,3 H21 V9 H19.3 V4.7 H15 Z M3,15 H4.7 V19.3 H9 V21 H3 Z M19.3,15 H21 V21 H15 V19.3 H19.3 Z M8,9 H16 V10.5 H8 Z M8,13 H16 V14.5 H8 Z</StreamGeometry>
@@ -256,16 +257,23 @@
                        TextTrimming="CharacterEllipsis" />
           </Grid>
         </Grid>
-        <TextBlock Grid.Column="1" Name="WordTitle" IsVisible="False" FontWeight="SemiBold"
-                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource ReaderInk}" />
-        <StackPanel Name="WordActions" Grid.Column="2" IsVisible="False" Orientation="Horizontal" Spacing="12">
-          <TextBlock Name="WordStatus" FontSize="12"
-                   VerticalAlignment="Center" Foreground="{DynamicResource ReaderMuted}" />
-          <Button Name="WordExpand" Classes="quiet" Click="ToggleWordWidth" Content="{l:Tr '收起 PDF'}" />
-          <Button Name="BatchImportButton" Classes="tonal" Click="BatchImportClicked" Content="{l:Tr '从大纲批量导入…'}" IsEnabled="False" />
-          <Button Name="ProjectDocuments" Classes="tonal" Click="ProjectDocumentsClicked" Content="{l:Tr '工程文档'}" />
-          <Button Name="WordSettings" Classes="quiet" Click="SettingsClicked" Content="{l:Tr '设置'}" />
-        </StackPanel>
+        <Grid Name="WordHeading" Grid.Column="1" Grid.ColumnSpan="2" IsVisible="False" ColumnDefinitions="Auto,*"
+              ColumnSpacing="12" VerticalAlignment="Center" Margin="0,5">
+          <StackPanel MaxWidth="196" VerticalAlignment="Center">
+            <TextBlock Name="WordTitle" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                       Foreground="{DynamicResource ReaderInk}" ToolTip.Tip="{Binding Text, ElementName=WordTitle}" />
+            <TextBlock Name="WordStatus" FontSize="12" TextTrimming="CharacterEllipsis"
+                       Foreground="{DynamicResource ReaderMuted}" ToolTip.Tip="{Binding Text, ElementName=WordStatus}" />
+          </StackPanel>
+          <WrapPanel Name="WordActions" Grid.Column="1" HorizontalAlignment="Right" ItemSpacing="8" LineSpacing="4">
+            <Button Name="WordPaperButton" Classes="quiet" Padding="8,4" FontSize="12"
+                    Click="CyclePaperClicked" ToolTip.Tip="{l:Tr '纸张护眼'}" />
+            <Button Name="WordExpand" Classes="quiet" Click="ToggleWordWidth" Content="{l:Tr '收起 PDF'}" />
+            <Button Name="BatchImportButton" Classes="tonal" Click="BatchImportClicked" Content="{l:Tr '从大纲批量导入…'}" IsEnabled="False" />
+            <Button Name="ProjectDocuments" Classes="tonal" Click="ProjectDocumentsClicked" Content="{l:Tr '工程文档'}" />
+            <Button Name="WordSettings" Classes="quiet" Click="SettingsClicked" Content="{l:Tr '设置'}" />
+          </WrapPanel>
+        </Grid>
         <StackPanel Grid.Column="2" Name="ReaderActions" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
           <Menu Name="ReaderMenu" Background="Transparent" VerticalAlignment="Center" AutomationProperties.Name="{l:Tr '主菜单'}">
             <MenuItem Header="{l:Tr '文件'}">
@@ -287,6 +295,14 @@
               <MenuItem Name="OcrLayerMenu" Header="{l:Tr '显示 OCR 边界框'}" Click="OcrLayerClicked" />
               <MenuItem Name="TranslationLayerMenu" Header="{l:Tr '悬停显示译文'}" Click="TranslationLayerClicked" />
               <Separator />
+              <MenuItem Header="{l:Tr '纸张护眼'}">
+                <MenuItem Name="OriginalPaperMenu" Header="{l:Tr '原色'}" ToggleType="Radio" GroupName="PaperAppearance" Click="PaperClicked" />
+                <MenuItem Name="SepiaPaperMenu" Header="{l:Tr '暖纸'}" ToggleType="Radio" GroupName="PaperAppearance" Click="PaperClicked" />
+                <MenuItem Name="DimmedPaperMenu" Header="{l:Tr '柔灰'}" ToggleType="Radio" GroupName="PaperAppearance" Click="PaperClicked" />
+                <MenuItem Name="NightPaperMenu" Header="{l:Tr '夜间暗纸'}" ToggleType="Radio" GroupName="PaperAppearance" Click="PaperClicked" />
+                <Separator />
+                <MenuItem Name="PreservePdfImagesMenu" Header="{l:Tr '夜间保留 PDF 插图原色'}" ToggleType="CheckBox" Click="PreservePdfImagesClicked" />
+              </MenuItem>
               <MenuItem Header="{l:Tr '外观'}">
                 <MenuItem Name="SystemAppearanceMenu" Header="{l:Tr '跟随系统'}" Tag="System" Click="AppearanceClicked" ToggleType="Radio" GroupName="ApplicationAppearance" />
                 <MenuItem Name="LightAppearanceMenu" Header="{l:Tr '浅色'}" Tag="Light" Click="AppearanceClicked" ToggleType="Radio" GroupName="ApplicationAppearance" />
@@ -332,7 +348,7 @@
         <Grid Background="{DynamicResource ReaderCanvas}" ColumnDefinitions="*,Auto">
           <ScrollViewer Name="SourceScroll" HorizontalScrollBarVisibility="Auto"
                         VerticalScrollBarVisibility="Auto" SizeChanged="SourceResized">
-            <Border Margin="8,14" HorizontalAlignment="Center" VerticalAlignment="Top" Background="White"
+            <Border Margin="8,14" HorizontalAlignment="Center" VerticalAlignment="Top" Background="{DynamicResource PaperBackground}"
                     BoxShadow="0 3 15 0 #200B1220">
               <local:PageSurface Name="SourcePage" />
             </Border>
@@ -447,7 +463,14 @@
         </WrapPanel>
       </StackPanel>
     </Border>
-    <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,*,Auto" RowDefinitions="*,Auto">
+    <Grid Grid.Row="1" Name="ReaderLayout" RowDefinitions="*,Auto">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="356" MinWidth="300" MaxWidth="680" />
+      </Grid.ColumnDefinitions>
       <Border Grid.RowSpan="2" Name="ToolRail" Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,1,0"
               Width="73" Padding="8,14">
         <StackPanel Spacing="7">
@@ -529,7 +552,7 @@
             <ListBox.ItemTemplate>
               <DataTemplate x:CompileBindings="False">
                 <Grid ColumnDefinitions="54,*" ColumnSpacing="9" Height="82" AutomationProperties.Name="{Binding Title}">
-                  <Border Height="72" CornerRadius="4" Background="White" ClipToBounds="True"
+                  <Border Height="72" CornerRadius="4" Background="{DynamicResource PaperBackground}" ClipToBounds="True"
                           BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1">
                     <Image Stretch="Uniform" Loaded="ThumbnailLoaded" Unloaded="ThumbnailUnloaded" DataContextChanged="ThumbnailContextChanged" />
                   </Border>
@@ -555,7 +578,7 @@
                       HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                       SizeChanged="PageScrollResized">
           <Border Padding="22">
-            <Border Background="{DynamicResource ReaderSurface}" BoxShadow="0 5 24 0 #240B1220" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Border Background="{DynamicResource PaperBackground}" BoxShadow="0 5 24 0 #240B1220" HorizontalAlignment="Center" VerticalAlignment="Center">
               <local:PageSurface Name="PageCanvas" Focusable="True">
                 <local:PageSurface.Transitions>
                   <Transitions>
@@ -599,13 +622,13 @@
 
         <Border Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Name="ReaderBar" Background="{DynamicResource ReaderSurface}"
                 BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,1,0,0" Padding="10,5">
-          <Grid Height="36">
+          <Grid MinHeight="36">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*" />
               <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="*" MinWidth="28" />
             </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+            <WrapPanel Name="ReaderNavigation" Grid.Column="1" ItemSpacing="10" LineSpacing="4">
               <Border Background="{DynamicResource ReaderInset}" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1"
                       CornerRadius="9" Padding="3,1">
                 <StackPanel Orientation="Horizontal" Spacing="4">
@@ -630,9 +653,11 @@
                   <Button Name="FitButton" Classes="quiet readerNav" ToolTip.Tip="{l:Tr '适合窗口'}" AutomationProperties.Name="{l:Tr '适合窗口'}" Click="FitClicked">
                     <PathIcon Data="{StaticResource FitIcon}" Width="16" Height="16" />
                   </Button>
+                  <Button Name="ReaderPaperButton" Classes="quiet" Padding="7,3" Height="32" FontSize="12"
+                          Click="CyclePaperClicked" ToolTip.Tip="{l:Tr '纸张护眼'}" />
                 </StackPanel>
               </Border>
-            </StackPanel>
+            </WrapPanel>
             <Grid Grid.Column="2" Name="OcrToolbarSlot" SizeChanged="OcrToolbarResized" ClipToBounds="True">
               <StackPanel Name="OcrSelectionActions" IsVisible="False" Orientation="Horizontal" Spacing="4" Margin="8,0,0,0"
                           HorizontalAlignment="Left" VerticalAlignment="Center">
@@ -663,8 +688,9 @@
           </Grid>
         </Border>
 
-      <Border Grid.Column="3" Grid.RowSpan="2" Name="Inspector" Width="356" Background="{DynamicResource ReaderSurface}"
-              BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="1,0,0,0">
+      <GridSplitter Grid.Column="3" Grid.RowSpan="2" Name="InspectorSplitter" Width="5" MinWidth="5" ResizeDirection="Columns"
+                    ResizeBehavior="PreviousAndNext" Background="{DynamicResource ReaderDivider}" DragCompleted="InspectorDragCompleted" />
+      <Border Grid.Column="4" Grid.RowSpan="2" Name="Inspector" HorizontalAlignment="Stretch" Background="{DynamicResource ReaderSurface}">
         <Grid RowDefinitions="Auto,*">
           <StackPanel Margin="16,17,16,8" Spacing="8">
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">

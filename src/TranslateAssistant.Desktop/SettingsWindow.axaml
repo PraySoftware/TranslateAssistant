@@ -66,10 +66,16 @@
             <ComboBox Grid.Column="1" Name="Appearance" MinWidth="138" AutomationProperties.Name="{l:Tr '应用主题'}" />
           </Grid>
           <TextBlock Text="{l:Tr '阅读'}" Classes="section" Margin="0,12,0,4"/>
+          <Grid ColumnDefinitions="*,Auto" Margin="0,3,0,5">
+            <TextBlock Text="{l:Tr '纸张护眼'}" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" Name="PaperTone" MinWidth="138" AutomationProperties.Name="{l:Tr '纸张护眼'}" />
+          </Grid>
+          <CheckBox Name="PreservePdfImagesInNightPaper" Content="{l:Tr '夜间保留 PDF 插图原色'}" />
           <CheckBox Name="FitPage" Content="{l:Tr '新打开的 PDF 自动适合窗口'}" ToolTip.Tip="{l:Tr '关闭后以 100% 显示新 PDF'}" />
           <CheckBox Name="ShowInspector" Content="{l:Tr '打开文档时显示右侧面板'}" />
           <CheckBox Name="ShowOcrBounds" Content="{l:Tr '默认显示 OCR 边界框'}" />
           <CheckBox Name="ShowHoverTranslation" Content="{l:Tr '默认随鼠标显示已确认译文'}" />
+          <CheckBox Name="AutoAdvanceAfterConfirmTranslation" Content="{l:Tr '确认译文后自动跳至下一待译句'}" />
           <TextBlock Text="{l:Tr '更新'}" Classes="section" Margin="0,12,0,4"/>
           <CheckBox Name="CheckUpdatesOnStartup" Content="{l:Tr '启动时自动检查 GitHub 新版本'}" />
         </StackPanel>

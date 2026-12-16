@@ -2,6 +2,8 @@ using TranslateAssistant.Core.Assistant;
 using TranslateAssistant.Core.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Media;
+using TranslateAssistant.Core.Pdf;
 using TranslateAssistant.Core.Projects;
 using TranslateAssistant.Core.Settings;
 
@@ -74,6 +76,7 @@ public sealed partial class MainWindow
                 typesetting!.RefreshBindings();
             }
             ApplyAppearance();
+            ApplyPaperAppearance(previous);
             if (layerDefaultsChanged)
                 LoadLayerDefaults();
             UpdateShortcutToolTips();
@@ -122,7 +125,12 @@ public sealed partial class MainWindow
             return;
         }
 
-        AppSettings next = settings with { Appearance = appearance };
+        await SaveDisplaySettings(settings with { Appearance = appearance });
+    }
+
+    private async Task SaveDisplaySettings(AppSettings next)
+    {
+        var previous = settings;
         busyWithFile = true;
         SetControls();
         try
@@ -132,13 +140,72 @@ public sealed partial class MainWindow
         }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
         {
-            StatusText.Text = Ui.Format($"无法保存外观。{error.Message}");
+            (WordWorkspace.IsVisible ? SourceHint : StatusText).Text = Ui.Format($"设置保存失败。{error.Message}");
         }
         finally
         {
-            ApplyAppearance();
             busyWithFile = false;
+            if (next.Appearance != previous.Appearance) ApplyAppearance();
+            if (next.InspectorWidth != previous.InspectorWidth && Inspector.IsVisible)
+                InspectorColumn.Width = new GridLength(settings.InspectorWidth);
+            ApplyPaperAppearance(previous);
             SetControls();
         }
     }
+
+    private MenuItem[] PaperMenuItems => [OriginalPaperMenu, SepiaPaperMenu, DimmedPaperMenu, NightPaperMenu];
+
+    private async void PaperClicked(object? sender, RoutedEventArgs e) =>
+        await ChangePaper((PaperAppearance)Array.IndexOf(PaperMenuItems, (MenuItem)sender!));
+
+    private async void CyclePaperClicked(object? sender, RoutedEventArgs e) =>
+        await ChangePaper((PaperAppearance)(((int)settings.PaperAppearance + 1) % PaperMenuItems.Length));
+
+    private async Task ChangePaper(PaperAppearance appearance)
+    {
+        if (busyWithFile || closing || appearance == settings.PaperAppearance)
+        {
+            ApplyPaperAppearance(settings);
+            return;
+        }
+        await SaveDisplaySettings(settings with { PaperAppearance = appearance });
+    }
+
+    private async void PreservePdfImagesClicked(object? sender, RoutedEventArgs e)
+    {
+        if (busyWithFile || closing) return;
+        await SaveDisplaySettings(settings with { PreservePdfImagesInNightPaper = !settings.PreservePdfImagesInNightPaper });
+    }
+
+    private void ApplyPaperAppearance(AppSettings? previous = null)
+    {
+        var appearance = settings.PaperAppearance;
+        var items = PaperMenuItems;
+        var selected = items[(int)appearance];
+        foreach (var item in items) item.IsChecked = item == selected;
+        PreservePdfImagesMenu.IsChecked = settings.PreservePdfImagesInNightPaper;
+        if (SamePdfPaper(previous, settings)) return;
+
+        if (previous?.PaperAppearance != appearance)
+        {
+            var label = appearance == PaperAppearance.Night ? Ui.Text("夜间") : (string)selected.Header!;
+            ReaderPaperButton.Content = WordPaperButton.Content = Ui.Format($"纸面：{label}");
+            PageCanvas.PaperAppearance = SourcePage.PaperAppearance = appearance;
+            var (r, g, b) = PaperToneFilter.PaperRgb(appearance);
+            ((SolidColorBrush)Resources["PaperBackground"]!).Color = Color.FromRgb(r, g, b);
+            typesetting?.ApplyPaperAppearance();
+        }
+
+        if (session is null) return;
+        RefreshPaperThumbnails();
+        if (WordWorkspace.IsVisible)
+            _ = RenderSource(refreshPaper: true);
+        if (!WordWorkspace.IsVisible || PageCanvas.RawRaster != null)
+            _ = RenderPage(refreshPaper: true);
+    }
+
+    private static bool SamePdfPaper(AppSettings? previous, AppSettings current) =>
+        previous?.PaperAppearance == current.PaperAppearance &&
+        (current.PaperAppearance != PaperAppearance.Night ||
+         previous.PreservePdfImagesInNightPaper == current.PreservePdfImagesInNightPaper);
 }

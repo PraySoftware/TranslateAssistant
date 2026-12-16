@@ -1866,5 +1866,16 @@
   "批量预翻译已停止，已保留 {0} 条草稿": "Batch pre-translation stopped. Drafts kept: {0}.",
   "批量预翻译失败。{0}": "Batch pre-translation failed. {0}",
   "将向 AI 服务发送原文、上下文和相关术语。草稿需逐句确认。": "The source text, context and relevant terms will be sent to the AI provider. You’ll need to confirm the draft translation for each sentence.",
-  "另有 {0} 句因内容变更已跳过。": "Additional sentences skipped because their content changed: {0}."
+  "另有 {0} 句因内容变更已跳过。": "Additional sentences skipped because their content changed: {0}.",
+  "纸张护眼": "Paper appearance",
+  "原色": "Original",
+  "暖纸": "Sepia",
+  "柔灰": "Dimmed",
+  "夜间暗纸": "Night",
+  "夜间": "Night",
+  "纸面：{0}": "Paper: {0}",
+  "夜间保留 PDF 插图原色": "Keep original PDF illustration colors in Night mode",
+  "确认译文后自动跳至下一待译句": "Automatically go to the next untranslated sentence after confirming a translation",
+  "确认译文并跳至下一待译句": "Confirm translation and go to the next untranslated sentence",
+  "本页及后续页面已无待译句子": "No untranslated sentences remain on this or subsequent pages."
 }

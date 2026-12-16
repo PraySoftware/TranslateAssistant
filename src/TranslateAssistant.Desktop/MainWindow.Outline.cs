@@ -30,6 +30,7 @@ public sealed partial class MainWindow
     private TextBox? translationInput;
     private Button? sentenceConfirmButton;
     private Button? translationConfirmButton;
+    private Func<Task>? confirmAndNext;
     private Button? assistantReviewButton;
     private Button? assistantTranslationButton;
     private bool refreshOutlineAfterEdit;
@@ -63,6 +64,7 @@ public sealed partial class MainWindow
         refreshOutlineAfterEdit = false;
         sentenceInput = translationInput = tagInput = null;
         sentenceConfirmButton = translationConfirmButton = null;
+        confirmAndNext = null;
         assistantReviewButton = assistantTranslationButton = null;
         var index = CurrentOutline();
         RefreshSourceOutline();
@@ -335,27 +337,42 @@ public sealed partial class MainWindow
             SetControls();
             RefreshSentenceOutline(entry.Id);
         };
-        confirmTranslation.Click += (_, _) =>
+        confirmTranslation.Click += async (_, _) => await SaveTranslation(settings.AutoAdvanceAfterConfirmTranslation);
+        confirmAndNext = () => SaveTranslation(advance: true);
+        UpdateDraft();
+        return new Border { Classes = { "outlineEditor" }, Child = editor };
+
+        async Task SaveTranslation(bool advance)
         {
             if (!ReferenceEquals(session, owner))
                 return;
-            savedTranslation = confirmedTranslation = translation.Text ?? string.Empty;
-            owner.GroupSentenceConfirmations(() =>
+            if (confirmTranslation.IsEnabled)
             {
-                owner.ConfirmSentenceTranslation(entry, confirmedTranslation);
-                owner.SetTranslationDraft(entry, null);
-            });
-            ResetTextUndo(translation);
-            App.Log.Write("校对", "确认译文", "完成", $"工程 {owner.DiagnosticId} · 第 {entry.Page + 1} 页");
-            InvalidatePageNavigator();
-            StatusText.Text = Ui.Text("译文已确认");
-            UpdateDraft();
-            SetControls();
+                savedTranslation = confirmedTranslation = translation.Text ?? string.Empty;
+                owner.GroupSentenceConfirmations(() =>
+                {
+                    owner.ConfirmSentenceTranslation(entry, confirmedTranslation);
+                    owner.SetTranslationDraft(entry, null);
+                });
+                ResetTextUndo(translation);
+                App.Log.Write("校对", "确认译文", "完成", $"工程 {owner.DiagnosticId} · 第 {entry.Page + 1} 页");
+                InvalidatePageNavigator();
+                StatusText.Text = Ui.Text("译文已确认");
+                UpdateDraft();
+                SetControls();
+            }
+            if (advance && !string.IsNullOrWhiteSpace(confirmedTranslation))
+            {
+                if (owner.FindNextUntranslatedSentence(CurrentPage, entry.Id) is { } next)
+                {
+                    await NavigateSentence(next, next.Page, expand: true, focusTranslation: true);
+                    return;
+                }
+                StatusText.Text = Ui.Text("本页及后续页面已无待译句子");
+            }
             if (aiDraft is not null)
                 RefreshSentenceOutline(entry.Id);
-        };
-        UpdateDraft();
-        return new Border { Classes = { "outlineEditor" }, Child = editor };
+        }
 
         void FillOriginal(string engine, string text)
         {
@@ -544,7 +561,7 @@ public sealed partial class MainWindow
         return showsSpacing;
     }
 
-    private async Task NavigateSentence(SentenceOutlineEntry entry, int page, bool expand)
+    private async Task NavigateSentence(SentenceOutlineEntry entry, int page, bool expand, bool focusTranslation = false)
     {
         DocumentSession? owner = session;
         if (CurrentPage != page)
@@ -555,6 +572,15 @@ public sealed partial class MainWindow
         SelectSentence(entry, expand);
         if (entry.Locations.FirstOrDefault(location => location.Page == page)?.Regions.FirstOrDefault().Bounds is { } bounds)
             RevealPagePoint(new PagePoint((bounds.X + bounds.Right) / 2, (bounds.Y + bounds.Bottom) / 2));
+        if (focusTranslation && translationInput is { } input)
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!ReferenceEquals(translationInput, input))
+                    return;
+                input.Focus();
+                input.CaretIndex = input.Text?.Length ?? 0;
+                input.BringIntoView();
+            }, DispatcherPriority.Loaded);
     }
 
     private void SelectSentence(SentenceOutlineEntry entry, bool expand)

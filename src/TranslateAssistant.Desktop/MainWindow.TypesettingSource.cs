@@ -358,6 +358,7 @@ public sealed partial class MainWindow
     private void ClearSource()
     {
         sourceRender?.Cancel();
+        sourceRender = null;
         sourceReady = false;
         sourceImages = [];
         SourcePage.PictureObjectsEnabled = false;
@@ -366,20 +367,26 @@ public sealed partial class MainWindow
         ClearSourceHover();
     }
 
-    private async Task RenderSource()
+    private async Task RenderSource(bool refreshPaper = false)
     {
-        ClearSource();
-        if (!SourcePane.IsVisible)
+        var cached = refreshPaper ? SourcePage.RawRaster : null;
+        if (cached is null)
         {
-            SourceHint.Text = "";
-            return;
+            ClearSource();
+            if (!SourcePane.IsVisible)
+            {
+                SourceHint.Text = "";
+                return;
+            }
+            SourceEmpty.IsVisible = session is null;
+            SourceNavigation.IsVisible = session is not null;
+            SourceScroll.IsVisible = session is not null;
+            SourceHint.Text = SourceInstruction();
+            SourceListScroll.Offset = SourceScroll.Offset = default;
+            RefreshSourceOutline();
         }
-        SourceEmpty.IsVisible = session is null;
-        SourceNavigation.IsVisible = session is not null;
-        SourceScroll.IsVisible = session is not null;
-        SourceHint.Text = SourceInstruction();
-        SourceListScroll.Offset = SourceScroll.Offset = default;
-        RefreshSourceOutline();
+        else
+            sourceRender?.Cancel();
         if (session is not { } owner) return;
         using var request = CancellationTokenSource.CreateLinkedTokenSource(owner.Lifetime);
         sourceRender = request;
@@ -390,21 +397,23 @@ public sealed partial class MainWindow
         SourceNext.IsEnabled = page + 1 < owner.Document.PageCount;
         try
         {
-            var (size, pixels, images) = await Task.Run(() =>
+            var options = settings;
+            var (size, pixels, display, images) = await Task.Run(() =>
             {
                 var pdf = owner.Document;
                 var size = pdf.GetPageSize(page);
                 var factor = Math.Min(3.0, 2800 / Math.Max(size.Width, size.Height));
                 int w = Math.Max(1, (int)Math.Ceiling(size.Width * factor));
                 int h = Math.Max(1, (int)Math.Ceiling(size.Height * factor));
-                var pixels = pdf.Render(page, new RasterArea(w, h, 0, 0, w, h));
+                var pixels = cached ?? pdf.Render(page, new RasterArea(w, h, 0, 0, w, h));
                 request.Token.ThrowIfCancellationRequested();
-                return (size, pixels, pdf.GetImages(page));
+                var images = pdf.GetImages(page);
+                return (size, pixels, DisplayRaster(pixels, options, pdf, page, images), images);
             }, request.Token);
             request.Token.ThrowIfCancellationRequested();
             sourceSize = size;
             SetSourceZoom(sourceZoom);
-            SourcePage.ShowImage(CreateBitmap(pixels));
+            SourcePage.ShowImage(CreateBitmap(display), pixels);
             // A full-page scan is not an independently selectable illustration.
             sourceImages = images.Where(i => i.Bounds.Area < .995).ToArray();
             SourcePage.PictureObjectsEnabled = sourceImages.Count != 0;

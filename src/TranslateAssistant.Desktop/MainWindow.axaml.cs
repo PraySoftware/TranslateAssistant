@@ -56,7 +56,14 @@ public sealed partial class MainWindow : Window
         WorkspaceShell.AddHandler(DragDrop.DropEvent, WorkspaceFileDrag, handledEventsToo: true);
         AddHandler(KeyDownEvent, FindReplaceShortcut, RoutingStrategies.Tunnel);
         settings = settingsStore.Load();
+        ReaderLayout.SizeChanged += (_, _) => UpdateInspectorLimit();
+        ReaderBar.SizeChanged += (_, e) =>
+        {
+            // 右侧至少留出紧凑 OCR 操作按钮的位置。
+            ReaderNavigation.MaxWidth = Math.Max(0, e.NewSize.Width - ReaderBar.Padding.Left - ReaderBar.Padding.Right - 28);
+        };
         ApplyAppearance();
+        ApplyPaperAppearance();
         ActualThemeVariantChanged += (_, _) =>
         {
             RefreshSentenceOutline();
@@ -369,10 +376,11 @@ public sealed partial class MainWindow : Window
             await RenderPage();
     }
 
-    private async Task RenderPage(bool resetPage = false)
+    private async Task RenderPage(bool resetPage = false, bool refreshPaper = false)
     {
         if (session is not { } owner)
             return;
+        var cached = refreshPaper && (rendering is null || WordWorkspace.IsVisible) ? PageCanvas.RawRaster : null;
         rendering?.Cancel();
         using var request = CancellationTokenSource.CreateLinkedTokenSource(owner.Lifetime);
         rendering = request;
@@ -388,6 +396,14 @@ public sealed partial class MainWindow : Window
 
         try
         {
+            var options = settings;
+            if (cached != null)
+            {
+                var tinted = await Task.Run(() => DisplayRaster(cached, options, owner.Document, page), request.Token);
+                request.Token.ThrowIfCancellationRequested();
+                PageCanvas.ShowImage(CreateBitmap(tinted), cached);
+                return;
+            }
             if (WordWorkspace.IsVisible)
             {
                 await RenderSource();
@@ -408,9 +424,14 @@ public sealed partial class MainWindow : Window
             int pixelHeight = Math.Max(1, (int)Math.Ceiling(PageCanvas.Height * bitmapScale));
             await Task.Delay(30, request.Token);
             var area = new RasterArea(pixelWidth, pixelHeight, 0, 0, pixelWidth, pixelHeight);
-            PixelRaster raster = await Task.Run(() => owner.Document.Render(page, area), request.Token);
+            var (raster, display) = await Task.Run(() =>
+            {
+                var raw = owner.Document.Render(page, area);
+                request.Token.ThrowIfCancellationRequested();
+                return (raw, DisplayRaster(raw, options, owner.Document, page));
+            }, request.Token);
             request.Token.ThrowIfCancellationRequested();
-            PageCanvas.ShowImage(CreateBitmap(raster), raster);
+            PageCanvas.ShowImage(CreateBitmap(display), raster);
         }
         catch (Exception error) when (request.IsCancellationRequested || error is OperationCanceledException) { }
         catch (Exception error)
@@ -424,6 +445,14 @@ public sealed partial class MainWindow : Window
             if (ReferenceEquals(rendering, request))
                 rendering = null;
         }
+    }
+
+    private static PixelRaster DisplayRaster(PixelRaster raw, AppSettings options, PdfDocument pdf, int page,
+        IReadOnlyList<PdfImageRegion>? images = null)
+    {
+        var preserve = options.PaperAppearance == PaperAppearance.Night && options.PreservePdfImagesInNightPaper
+            ? (images ?? pdf.GetImages(page)).Select(image => image.Bounds).ToArray() : null;
+        return PaperToneFilter.Apply(raw, options.PaperAppearance, preserve);
     }
 
     private static WriteableBitmap CreateBitmap(PixelRaster raster)
@@ -552,6 +581,33 @@ public sealed partial class MainWindow : Window
     {
         inspectorShown = !inspectorShown;
         SetControls();
+    }
+
+    private ColumnDefinition InspectorColumn => ReaderLayout.ColumnDefinitions[Grid.GetColumn(Inspector)];
+
+    private void UpdateInspectorLimit()
+    {
+        // 窗口变窄时仍要能看到 PDF 和工具栏。临时限制不覆盖用户保存的宽度。
+        double readerWidth = navigatorShown ? PageNavigatorPanel.Width + 180 : 340;
+        double available = ReaderLayout.Bounds.Width - ToolRail.Width - InspectorSplitter.Width - readerWidth;
+        InspectorColumn.MaxWidth = Math.Clamp(available, AppSettingsStore.MinInspectorWidth, AppSettingsStore.MaxInspectorWidth);
+    }
+
+    private void SetInspectorVisible(bool visible)
+    {
+        if (Inspector.IsVisible == visible) return;
+        Inspector.IsVisible = InspectorSplitter.IsVisible = visible;
+        InspectorColumn.MinWidth = visible ? AppSettingsStore.MinInspectorWidth : 0;
+        InspectorColumn.Width = new GridLength(visible
+            ? Math.Clamp(settings.InspectorWidth, AppSettingsStore.MinInspectorWidth, AppSettingsStore.MaxInspectorWidth)
+            : 0);
+    }
+
+    private async void InspectorDragCompleted(object? sender, VectorEventArgs e)
+    {
+        double width = Math.Clamp(InspectorColumn.Width.Value, AppSettingsStore.MinInspectorWidth, AppSettingsStore.MaxInspectorWidth);
+        if (width != settings.InspectorWidth)
+            await SaveDisplaySettings(settings with { InspectorWidth = width });
     }
 
     private async void CopyResultClicked(object? sender, RoutedEventArgs e) => await CopyText(OcrResultText.Text);
@@ -1045,8 +1101,9 @@ public sealed partial class MainWindow : Window
         PageNavigatorPanel.IsVisible = hasDocument && navigatorShown;
         PageNavigatorToggle.IsChecked = navigatorShown;
         PageNavigatorToggle.IsEnabled = PageNavigatorList.IsEnabled = editable;
-        Inspector.IsVisible = hasDocument && inspectorShown;
-        Inspector.IsEnabled = editable;
+        SetInspectorVisible(hasDocument && inspectorShown);
+        Inspector.IsEnabled = InspectorSplitter.IsEnabled = editable;
+        ReaderPaperButton.IsEnabled = WordPaperButton.IsEnabled = !busyWithFile && !closing;
         InspectorButton.IsEnabled = hasDocument;
         string inspectorTip = inspectorShown ? Ui.Text("隐藏右侧栏") : Ui.Text("显示右侧栏");
         ToolTip.SetTip(InspectorButton, Chord(ShortcutAction.ToggleInspector).IsBound
@@ -1131,7 +1188,8 @@ public sealed partial class MainWindow : Window
             bool blockedWhileEditing = editing &&
                 !HasCommandModifier(e.KeyModifiers) &&
                 action is not (ShortcutAction.AssistReview or ShortcutAction.AssistTranslation);
-            if (action is ShortcutAction.Confirm or ShortcutAction.UndoProject || blockedWhileEditing || !Chord(action).Matches(e))
+            if (action is ShortcutAction.Confirm or ShortcutAction.ConfirmAndNext or ShortcutAction.UndoProject ||
+                blockedWhileEditing || !Chord(action).Matches(e))
                 continue;
             e.Handled = true;
             await RunShortcut(action);

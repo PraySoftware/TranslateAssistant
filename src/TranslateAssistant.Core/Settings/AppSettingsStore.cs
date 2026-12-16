@@ -7,12 +7,16 @@ namespace TranslateAssistant.Core.Settings;
 
 public sealed class AppSettingsStore(string? path = null)
 {
+    public const double MinInspectorWidth = 300;
+    public const double MaxInspectorWidth = 680;
+
     private static readonly AppSettings Defaults = new();
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
         Converters = { new JsonStringEnumConverter<DictionaryLanguage>(JsonNamingPolicy.CamelCase),
             new JsonStringEnumConverter<AppAppearance>(JsonNamingPolicy.CamelCase),
+            new JsonStringEnumConverter<PaperAppearance>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
             new JsonStringEnumConverter<InterfaceLanguage>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
             new JsonStringEnumConverter<AssistantThinkingEffort>(JsonNamingPolicy.CamelCase, allowIntegerValues: false) }
     };
@@ -34,6 +38,7 @@ public sealed class AppSettingsStore(string? path = null)
             foreach (JsonProperty property in json.RootElement.EnumerateObject())
                 values[property.Name] = property.Value;
 
+            string paperName = ReadText(nameof(AppSettings.PaperAppearance), "").Trim();
             return Validate(new AppSettings
             {
                 PageOcrDpi = Number(nameof(AppSettings.PageOcrDpi), Defaults.PageOcrDpi),
@@ -47,6 +52,12 @@ public sealed class AppSettingsStore(string? path = null)
                 DictionaryLanguage = ReadLanguage(values.GetValueOrDefault(nameof(AppSettings.DictionaryLanguage))),
                 Appearance = Enum.TryParse(ReadText(nameof(AppSettings.Appearance), ""), true, out AppAppearance appearance)
                     ? appearance : Defaults.Appearance,
+                PaperAppearance = Enum.TryParse(paperName, true, out PaperAppearance paper) &&
+                    paperName.Equals(Enum.GetName(paper), StringComparison.OrdinalIgnoreCase) ? paper : Defaults.PaperAppearance,
+                PreservePdfImagesInNightPaper = Boolean(nameof(AppSettings.PreservePdfImagesInNightPaper), Defaults.PreservePdfImagesInNightPaper),
+                InspectorWidth = values.GetValueOrDefault(nameof(AppSettings.InspectorWidth)) is { ValueKind: JsonValueKind.Number } width
+                    ? width.GetDouble() : Defaults.InspectorWidth,
+                AutoAdvanceAfterConfirmTranslation = Boolean(nameof(AppSettings.AutoAdvanceAfterConfirmTranslation), Defaults.AutoAdvanceAfterConfirmTranslation),
                 UiLanguage = Enum.TryParse(ReadText(nameof(AppSettings.UiLanguage), ""), true, out InterfaceLanguage uiLanguage)
                     ? uiLanguage : Defaults.UiLanguage,
                 FitPageOnOpen = Boolean(nameof(AppSettings.FitPageOnOpen), Defaults.FitPageOnOpen),
@@ -140,6 +151,9 @@ public sealed class AppSettingsStore(string? path = null)
         OcrDataDirectory = settings.OcrDataDirectory is { } directory && Path.IsPathFullyQualified(directory) &&
             !directory.Contains('\0') ? directory : null,
         Appearance = Enum.IsDefined(settings.Appearance) ? settings.Appearance : Defaults.Appearance,
+        PaperAppearance = Enum.IsDefined(settings.PaperAppearance) ? settings.PaperAppearance : Defaults.PaperAppearance,
+        InspectorWidth = double.IsFinite(settings.InspectorWidth)
+            ? Math.Clamp(settings.InspectorWidth, MinInspectorWidth, MaxInspectorWidth) : Defaults.InspectorWidth,
         UiLanguage = Enum.IsDefined(settings.UiLanguage) ? settings.UiLanguage : Defaults.UiLanguage,
         DictionaryLanguage = Enum.IsDefined(settings.DictionaryLanguage) ? settings.DictionaryLanguage : Defaults.DictionaryLanguage,
         AssistantTargetLanguage = WithDefault(settings.AssistantTargetLanguage, Defaults.AssistantTargetLanguage),

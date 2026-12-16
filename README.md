@@ -38,9 +38,9 @@ TranslateAssistant is a cross-platform desktop application for reading, proofrea
 - **Whole-Document & Multi-Box Region OCR**: Prioritizes the current page and processes remaining pages in the background (300 / 600 DPI). Use **Region OCR** (`R`, up to 600 DPI) to draw multiple boxes on one page for missed lines or cross-line sentences, with one-click undo.
 
 ### Bidirectional Sentence Outline & Restructuring
-- **Two-Way Navigation**: Clicking a sentence on the PDF expands its outline entry and vice versa; cross-page sentences live on their starting page and remain clickable from continuation pages.
+- **Two-Way Navigation & Continuous Keyboard Flow**: Clicking a sentence on the PDF expands its outline entry and vice versa; cross-page sentences live on their starting page and remain clickable from continuation pages. The right-hand inspector width can be dragged and remembered across sessions; press `Ctrl+Shift+Enter` (`Command+Shift+Enter` on macOS), or enable auto-advance in Settings, to confirm a translation and jump straight to the next untranslated sentence.
 - **Split & Merge**: Split confirmed sentences at the cursor, at periods, or via **Split with regex** with live preview (`S`); Ctrl/Command-click or marquee-select multiple (including non-adjacent) sentences to merge in reading order (`Shift+S`), with undo support (`Shift+Z`).
-- **Review, Find & Replace, and QA**: Tag entries, mark items for review, soft-delete and restore entries, toggle OCR bounding boxes (`B`) or hover translations (`H`), and filter pages from the thumbnail navigator (`G`). Press `Ctrl+F` (`Command+F` on macOS) for project-wide find and replace (supporting regex and single-step batch undo), or run **Tools -> Translation QA** to check missing locked terms, empty translations, unresolved OCR discrepancies, missing numbers, and unbalanced brackets offline.
+- **Review, Find & Replace, and Docked QA**: Tag entries, mark items for review, soft-delete and restore entries, toggle theme-reactive OCR bounding boxes (`B`) or hover translations (`H`), and filter pages from the thumbnail navigator (`G`). Press `Ctrl+F` (`Command+F` on macOS) for project-wide find and replace (supporting regex and single-step batch undo), or use the docked **QA** tab in the right-hand inspector (or **Tools -> Translation QA**) to check missing locked terms, empty translations, unresolved OCR discrepancies, missing numbers, and unbalanced brackets offline.
 
 ### Multi-Provider AI Assistance & Pi Agent
 - **Prioritized AI Providers**: Configure and reorder **DeepSeek**, **Alibaba Cloud Bailian**, and custom **OpenAI-compatible** or **Anthropic** services in **Tools -> Settings -> AI providers**. Automatically loads available models into an editable dropdown, supports **Test connection**, falls back down the priority chain on failure, and skips image tasks for providers without **Allow sending images**. Remote endpoints require HTTPS; local loopback addresses allow HTTP.
@@ -58,7 +58,9 @@ TranslateAssistant is a cross-platform desktop application for reading, proofrea
 - **Project-Wide Undo & Multi-Format Export**: Press `Ctrl+Z` (`Command+Z` on macOS) to undo project edits in sequence; export confirmed translations by page range as plain text (`.txt`), bilingual text (`.txt`), bilingual Markdown (`.md`), or translation-only Markdown (`.md`), with optional page headings.
 - **Built-In Git Workspace (`Y`)**: Manages a companion `<name>.taproj.git` repository with diffs, multi-line commits, local/remote branches, merges, and non-destructive history restore. Splits project data into per-page/per-entry JSON and stores embedded documents as individual DOCX files for independent merging (Git sync limits: 32 MiB per file, 384 MiB worktree). Supports attaching an HTTPS PDF URL and verifying SHA-256 fingerprints and page counts on **Import Project from Git**.
 
-### Themes, Localization, Diagnostics & Updates
+### Eye-Care Reading, Themes, Localization & Diagnostics
+- **Global Eye-Care Paper Modes & Content-Aware Adaptive Dark Mode**: Choose between **Original**, **Sepia**, **Dimmed**, and **Night** paper appearance across the PDF reader, split-pane reference PDF, thumbnails, and typesetting editor (display-only, never altering source documents or exports). Night mode analyzes text, background, graphics, and photo regions locally without AI models, applying hue-preserving lightness mapping for comfortable dark reading while keeping illustrations and photos natural.
+- **Reading Ergonomics & Interface Motion**: Supports edge-scroll page turning, top-bar unsaved status and book-wide translation progress indicators, and smooth directional page turns, workspace shared-axis transitions, and panel/overlay motion, with a **Reduce interface motion** toggle in Settings.
 - **Customizable Themes & Searchable Settings**: Search features or shortcuts in **Tools -> Settings**; switch between Default, Jade, Iris, and Terracotta palettes, customize light and dark RGB/hex swatches, and save custom theme presets across both Translation and Typesetting workspaces.
 - **Four Interface Languages**: Simplified Chinese, Japanese, Korean, English, or Follow System, with a built-in searchable offline **User Guide** (`F4`) and fully customizable shortcuts (`F1`).
 - **Diagnostics & Updates**: Built-in **App Log** (trace IDs, local rotation, JSONL export; never logs text, prompts, API keys, or remote URLs) and **OCR Log** (TXT export). Reliable stable release checks with parallel SHA-256 verified downloads (in-app auto-installer on Windows; direct package download on macOS and Linux).
@@ -106,15 +108,15 @@ For detailed offline walkthroughs, open **Help -> User Guide** (`F4`) inside the
 | Text annotation | `T` | Mark for review | `W` |
 | Ink annotation | `P` | Delete entry | `X` |
 | Quick confirm (outside editor) | `E` | Select AI context | `C` |
-| Confirm active field | `Ctrl+Enter` / `Cmd+Enter` | Page navigation | `G` |
-| Toggle OCR bounds | `B` | Toggle hover translation | `H` |
-| AI Review / Typesetting Text tool | `F2` | AI Translation / Typesetting Image tool | `F3` |
-| Conversation history | `J` | Pi Agent | `A` |
-| Language analysis / Edge outline | `F6` | Full-window / Split typesetting | `F8` |
-| Git Workspace | `Y` | Print preview (Typesetting) | `Ctrl+P` / `Cmd+P` |
-| Find & Replace (Reader) | `Ctrl+F` / `Cmd+F` | Project undo | `Ctrl+Z` / `Cmd+Z` |
-| Shortcuts reference | `F1` | User Guide | `F4` |
-| Previous / Next page | `Page Up` / `Page Down` | | |
+| Confirm active field | `Ctrl+Enter` / `Cmd+Enter` | Confirm & next untranslated | `Ctrl+Shift+Enter` / `Cmd+Shift+Enter` |
+| Page navigation | `G` | Toggle OCR bounds | `B` |
+| Toggle hover translation | `H` | AI Review / Typesetting Text tool | `F2` |
+| AI Translation / Typesetting Image tool | `F3` | Conversation history | `J` |
+| Pi Agent | `A` | Language analysis / Edge outline | `F6` |
+| Full-window / Split typesetting | `F8` | Git Workspace | `Y` |
+| Print preview (Typesetting) | `Ctrl+P` / `Cmd+P` | Find & Replace (Reader) | `Ctrl+F` / `Cmd+F` |
+| Project undo | `Ctrl+Z` / `Cmd+Z` | Shortcuts reference | `F1` |
+| User Guide | `F4` | Previous / Next page | `Page Up` / `Page Down` |
 
 All shortcuts can be inspected, customized, cleared, or reset in **Help -> Shortcuts** (`F1`) or the status bar.
 

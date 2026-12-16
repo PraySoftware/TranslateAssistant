@@ -324,7 +324,7 @@ public sealed partial class MainWindow
         {
             SourceHint.Text = word.InsertText(value) ? Ui.Text("已插入文字") : Ui.Text("请先在右侧正文中放置光标");
         }
-        catch (Exception error) { SourceError(error); }
+        catch (Exception error) { SourceError(error, CurrentPage); }
     }
 
     private async Task PlacePicture(PageRect area, PdfImageRegion? image)
@@ -339,7 +339,7 @@ public sealed partial class MainWindow
             if (session != owner || !WordWorkspace.IsVisible || CurrentPage != page) return;
             SourceHint.Text = target.InsertPicture(picture) ? Ui.Text("已插入图片") : Ui.Text("请先在右侧正文中放置光标");
         }
-        catch (Exception error) { SourceError(error); }
+        catch (Exception error) { SourceError(error, page, owner.Lifetime); }
         finally
         {
             SetWordBusy(null);
@@ -349,10 +349,11 @@ public sealed partial class MainWindow
         }
     }
 
-    private void SourceError(Exception error)
+    private void SourceError(Exception error, int page, CancellationToken cancellationToken = default)
     {
-        App.Log.Write("排版", "读取或插入 PDF 内容", "失败", $"第 {CurrentPage + 1} 页", LogLevel.Error, error);
-        SourceHint.Text = Ui.Text("操作失败，请查看应用日志");
+        App.Log.Write("排版", "读取或插入 PDF 内容", "失败", $"第 {page + 1} 页", LogLevel.Error, error);
+        if (!cancellationToken.IsCancellationRequested)
+            SourceHint.Text = Ui.Text("操作失败，请查看应用日志");
     }
 
     private void ClearSource()
@@ -402,13 +403,14 @@ public sealed partial class MainWindow
             {
                 var pdf = owner.Document;
                 var size = pdf.GetPageSize(page);
+                request.Token.ThrowIfCancellationRequested();
                 var factor = Math.Min(3.0, 2800 / Math.Max(size.Width, size.Height));
                 int w = Math.Max(1, (int)Math.Ceiling(size.Width * factor));
                 int h = Math.Max(1, (int)Math.Ceiling(size.Height * factor));
                 var pixels = cached ?? pdf.Render(page, new RasterArea(w, h, 0, 0, w, h));
                 request.Token.ThrowIfCancellationRequested();
                 var images = pdf.GetImages(page);
-                return (size, pixels, DisplayRaster(pixels, options, pdf, page, images), images);
+                return (size, pixels, DisplayRaster(pixels, options, pdf, page, request.Token, images), images);
             }, request.Token);
             request.Token.ThrowIfCancellationRequested();
             sourceSize = size;
@@ -421,8 +423,9 @@ public sealed partial class MainWindow
             sourceReady = true;
             QueueShortcutHints();
         }
-        catch (Exception) when (request.IsCancellationRequested) { }
-        catch (Exception error) { SourceError(error); }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (ObjectDisposedException) when (owner.Lifetime.IsCancellationRequested) { }
+        catch (Exception error) { SourceError(error, page, request.Token); }
         finally { if (sourceRender == request) sourceRender = null; }
     }
 }

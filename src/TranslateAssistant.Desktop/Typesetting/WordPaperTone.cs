@@ -88,7 +88,7 @@ internal sealed class WordPaperTone : Control
             bool night = appearance == PaperAppearance.Night;
             using var paint = new SKPaint
             {
-                Color = night ? new SKColor(225, 224, 221) : new SKColor(r, g, b),
+                Color = night ? new SKColor((byte)(255 - r), (byte)(255 - g), (byte)(255 - b)) : new SKColor(r, g, b),
                 BlendMode = night ? SKBlendMode.Difference : SKBlendMode.Multiply
             };
             foreach (var page in pages) lease.SkCanvas.DrawRect(page, paint);

@@ -12,6 +12,7 @@ using Avalonia.VisualTree;
 using TranslateAssistant.Core;
 using TranslateAssistant.Core.Assistant;
 using TranslateAssistant.Core.Ocr;
+using TranslateAssistant.Core.Pdf;
 using TranslateAssistant.Core.Projects;
 using TranslateAssistant.Core.Settings;
 using TranslateAssistant.Desktop;
@@ -138,17 +139,41 @@ public sealed class DesktopProductivityTests(WordUiFixture ui) : IClassFixture<W
     }, new AppSettings());
 
     [Fact]
+    public Task RapidNightPageTurnsCannotRepopulateTheHiddenWorkspace() => WithReader(async (window, session, _) =>
+    {
+        await window.OpenDocument(() => Task.FromResult(session));
+        var reader = window.FindControl<PageSurface>("PageCanvas")!;
+        var source = window.FindControl<PageSurface>("SourcePage")!;
+
+        Click(window.FindControl<Button>("NextButton")!);
+        Click(window.FindControl<Button>("PreviousButton")!);
+        Click(window.FindControl<Button>("TypesettingTab")!);
+        await WaitFor(() => source.RawRaster != null);
+        Assert.Equal(0, session.State.CurrentPage);
+        Assert.Null(reader.RawRaster);
+
+        Click(window.FindControl<Button>("SourceNext")!);
+        Click(window.FindControl<Button>("SourcePrevious")!);
+        Click(window.FindControl<Button>("SourceNext")!);
+        Click(window.FindControl<Button>("TranslationTab")!);
+        await WaitFor(() => reader.RawRaster != null);
+        Assert.Equal(1, session.State.CurrentPage);
+        Assert.Null(source.RawRaster);
+    }, new AppSettings { PaperAppearance = PaperAppearance.Night });
+
+    [Fact]
     public Task NightPaperProtectsPdfIllustrationsWithoutChangingScanPixels() => WithReader(async (window, session, _) =>
     {
         await window.OpenDocument(() => Task.FromResult(session));
         var reader = window.FindControl<PageSurface>("PageCanvas")!;
         var navigator = window.FindControl<ListBox>("PageNavigatorList")!;
         Click(window.FindControl<Avalonia.Controls.Primitives.ToggleButton>("PageNavigatorToggle")!);
-        await WaitFor(() => reader.RawRaster != null && ThumbnailGreen() == 219);
-        await WaitFor(() => PaperGreen(reader) == 219);
+        var paperGreen = PaperToneFilter.PaperRgb(PaperAppearance.Night).G;
+        await WaitFor(() => reader.RawRaster != null && ThumbnailGreen() is >= 140 and < 255);
+        await WaitFor(() => PaperGreen(reader) is >= 140 and < 255);
         Assert.Equal(255, reader.RawRaster!.Pixels[1]);
         window.FindControl<MenuItem>("PreservePdfImagesMenu")!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-        await WaitFor(() => ThumbnailGreen() == 31 && PaperGreen(reader) == 31);
+        await WaitFor(() => ThumbnailGreen() == paperGreen && PaperGreen(reader) == paperGreen);
         var raw = reader.RawRaster;
         Assert.Equal(255, raw.Pixels[raw.Height / 2 * raw.Stride + raw.Width / 2 * 4 + 1]);
 
@@ -156,8 +181,10 @@ public sealed class DesktopProductivityTests(WordUiFixture ui) : IClassFixture<W
         var source = window.FindControl<PageSurface>("SourcePage")!;
         await WaitFor(() => source.RawRaster != null);
         window.UpdateLayout();
-        Assert.Equal(31, PaperGreen(source));
+        Assert.Equal(paperGreen, PaperGreen(source));
         Assert.Equal(255, source.RawRaster!.Pixels[1]);
+        window.FindControl<MenuItem>("PreservePdfImagesMenu")!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        await WaitFor(() => PaperGreen(source) is >= 140 and < 255);
 
         byte? ThumbnailGreen()
         {

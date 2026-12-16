@@ -399,7 +399,8 @@ public sealed partial class MainWindow : Window
             var options = settings;
             if (cached != null)
             {
-                var tinted = await Task.Run(() => DisplayRaster(cached, options, owner.Document, page), request.Token);
+                var tinted = await Task.Run(() => DisplayRaster(cached, options, owner.Document, page, request.Token),
+                    request.Token);
                 request.Token.ThrowIfCancellationRequested();
                 PageCanvas.ShowImage(CreateBitmap(tinted), cached);
                 return;
@@ -427,18 +428,19 @@ public sealed partial class MainWindow : Window
             var (raster, display) = await Task.Run(() =>
             {
                 var raw = owner.Document.Render(page, area);
-                request.Token.ThrowIfCancellationRequested();
-                return (raw, DisplayRaster(raw, options, owner.Document, page));
+                return (raw, DisplayRaster(raw, options, owner.Document, page, request.Token));
             }, request.Token);
             request.Token.ThrowIfCancellationRequested();
             PageCanvas.ShowImage(CreateBitmap(display), raster);
         }
-        catch (Exception error) when (request.IsCancellationRequested || error is OperationCanceledException) { }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (ObjectDisposedException) when (owner.Lifetime.IsCancellationRequested) { }
         catch (Exception error)
         {
             App.Log.Write("阅读", "渲染页面", "失败", $"工程 {owner.DiagnosticId} · 第 {page + 1} 页",
                 LogLevel.Error, error);
-            StatusText.Text = Ui.Format($"页面渲染失败。{error.Message}");
+            if (!request.IsCancellationRequested)
+                StatusText.Text = Ui.Format($"页面渲染失败。{error.Message}");
         }
         finally
         {
@@ -448,11 +450,17 @@ public sealed partial class MainWindow : Window
     }
 
     private static PixelRaster DisplayRaster(PixelRaster raw, AppSettings options, PdfDocument pdf, int page,
-        IReadOnlyList<PdfImageRegion>? images = null)
+        CancellationToken cancellationToken, IReadOnlyList<PdfImageRegion>? images = null)
     {
-        var preserve = options.PaperAppearance == PaperAppearance.Night && options.PreservePdfImagesInNightPaper
-            ? (images ?? pdf.GetImages(page)).Select(image => image.Bounds).ToArray() : null;
-        return PaperToneFilter.Apply(raw, options.PaperAppearance, preserve);
+        cancellationToken.ThrowIfCancellationRequested();
+        PageRect[]? priorPhotoRegions = null;
+        if (options.PaperAppearance == PaperAppearance.Night && options.PreservePdfImagesInNightPaper)
+        {
+            priorPhotoRegions = (images ?? pdf.GetImages(page)).Select(image => image.Bounds).ToArray();
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+        return PaperToneFilter.Apply(raw, options.PaperAppearance, priorPhotoRegions,
+            protectPhotos: options.PreservePdfImagesInNightPaper);
     }
 
     private static WriteableBitmap CreateBitmap(PixelRaster raster)

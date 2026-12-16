@@ -12,7 +12,7 @@ public sealed class PaperToneAndNavigationTests
     [InlineData(PaperAppearance.Original, 255, 255, 255)]
     [InlineData(PaperAppearance.Sepia, 242, 231, 208)]
     [InlineData(PaperAppearance.Dimmed, 184, 180, 172)]
-    [InlineData(PaperAppearance.Night, 30, 31, 34)]
+    [InlineData(PaperAppearance.Night, 31, 31, 31)]
     public void PaperRgbMatchesThePaperTonePalette(PaperAppearance appearance, byte r, byte g, byte b)
     {
         Assert.Equal((r, g, b), PaperToneFilter.PaperRgb(appearance));
@@ -29,6 +29,7 @@ public sealed class PaperToneAndNavigationTests
 
         var empty = new PixelRaster(0, 0, 0, []);
         Assert.Same(empty, PaperToneFilter.Apply(empty, PaperAppearance.Sepia));
+        Assert.Same(empty, PaperToneFilter.Apply(empty, PaperAppearance.Night));
     }
 
     [Fact]
@@ -87,18 +88,16 @@ public sealed class PaperToneAndNavigationTests
         PixelRaster light = PaperToneFilter.Apply(white, PaperAppearance.Night);
         Assert.Equal(original, white.Pixels);
         (byte lb, byte lg, byte lr, byte la) = PixelAt(light, 0, 0);
-        Assert.Equal(34, lb);
-        Assert.Equal(31, lg);
-        Assert.Equal(30, lr);
+        Assert.NotSame(white.Pixels, light.Pixels);
         Assert.Equal(128, la);
         Assert.Equal(PaperToneFilter.PaperRgb(PaperAppearance.Night), (lr, lg, lb));
 
         var black = Single(0, 0, 0);
         PixelRaster dark = PaperToneFilter.Apply(black, PaperAppearance.Night);
         (byte db, byte dg, byte dr, byte da) = PixelAt(dark, 0, 0);
-        Assert.Equal(216, db);
-        Assert.Equal(216, dg);
-        Assert.Equal(216, dr);
+        Assert.InRange<byte>(dr, 200, 230);
+        Assert.Equal(dr, dg);
+        Assert.Equal(dr, db);
         Assert.Equal(255, da);
 
         (byte rb, byte rg, byte rr, _) = PixelAt(PaperToneFilter.Apply(Single(255, 0, 0), PaperAppearance.Night), 0, 0);
@@ -115,57 +114,74 @@ public sealed class PaperToneAndNavigationTests
     }
 
     [Fact]
-    public void NightDimmsPreservedRegionsInsteadOfInvertingThem()
+    public void NightUsesInlineImageBoundsAndHonorsThePhotoProtectionSetting()
     {
-        var pixels = new byte[4 * 4 * 4];
-        for (int i = 0; i < pixels.Length; i += 4)
-            pixels[i] = pixels[i + 1] = pixels[i + 2] = pixels[i + 3] = 255;
-        SetPixel(pixels, 16, 0, 0, 0, 255, 0); // green inside the preserved region
-        SetPixel(pixels, 16, 3, 3, 0, 255, 0); // green outside the preserved region
-        var source = new PixelRaster(4, 4, 16, pixels);
+        var source = WhitePage();
+        var region = new PageRect(.25, .25, .5, .5);
+        SetPixel(source.Pixels, source.Stride, 40, 48, 0, 255, 0);
+        SetPixel(source.Pixels, source.Stride, 56, 48, 0, 0, 0);
+        byte[] original = (byte[])source.Pixels.Clone();
 
-        PixelRaster result = PaperToneFilter.Apply(source, PaperAppearance.Night,
-            [new PageRect(0, 0, 0.5, 1)]);
+        var preserved = PaperToneFilter.Apply(source, PaperAppearance.Night, [region]);
+        var inverted = PaperToneFilter.Apply(source, PaperAppearance.Night, [region], protectPhotos: false);
 
-        // Region maps to x in [0, 2): white is gently dimmed, green stays green.
-        (byte ib, byte ig, byte ir, _) = PixelAt(result, 1, 1);
-        Assert.Equal(219, ib);
-        Assert.Equal(219, ig);
-        Assert.Equal(219, ir);
-
-        (byte gb, byte gg, byte gr, _) = PixelAt(result, 0, 0);
-        Assert.Equal(0, gb);
-        Assert.Equal(219, gg);
-        Assert.Equal(0, gr);
-
-        // Outside the region: white becomes dark paper and green keeps its hue at inverted lightness.
-        (byte ob, byte og, byte or, byte oa) = PixelAt(result, 2, 2);
-        Assert.Equal(34, ob);
-        Assert.Equal(31, og);
-        Assert.Equal(30, or);
-        Assert.Equal(255, oa);
-
-        (byte xb, byte xg, byte xr, _) = PixelAt(result, 3, 3);
-        Assert.True(xg > xr && xg > xb, $"outside green was not preserved: R={xr}, G={xg}, B={xb}");
-
-        // Source buffer must not be modified in place.
-        Assert.Equal(0, source.Pixels[0]);
-        Assert.Equal(255, source.Pixels[1]);
-        Assert.Equal(255, source.Pixels[20]);
-        Assert.Equal(255, source.Pixels[22]);
-        Assert.Equal(0, source.Pixels[60]);
-        Assert.Equal(255, source.Pixels[61]);
+        Assert.InRange<byte>(PixelAt(preserved, 48, 48).G, 140, 254);
+        var green = PixelAt(preserved, 40, 48);
+        Assert.True(green.G > green.R && green.G > green.B);
+        Assert.True(PixelAt(preserved, 56, 48).G < PixelAt(preserved, 48, 48).G);
+        AssertNightPaper(preserved, 2, 2);
+        AssertNightPaper(inverted, 48, 48);
+        Assert.InRange<byte>(PixelAt(inverted, 56, 48).G, 200, 230);
+        Assert.Equal(original, source.Pixels);
     }
 
     [Fact]
-    public void NightInvertsFullPageScanRegionsInsteadOfPreservingThem()
+    public void NightInvertsPaperAndInkEvenWhenTheScanCoversThePage()
     {
-        var source = Single(255, 255, 255);
-        PixelRaster result = PaperToneFilter.Apply(source, PaperAppearance.Night, [new PageRect(0.02, 0.02, 0.96, 0.96)]);
-        (byte b, byte g, byte r, byte a) = PixelAt(result, 0, 0);
-        Assert.Equal(34, b);
-        Assert.Equal(31, g);
-        Assert.Equal(30, r);
+        var source = WhitePage();
+        for (int x = 24; x < 72; x++)
+            SetPixel(source.Pixels, source.Stride, x, 48, 0, 0, 0);
+
+        var result = PaperToneFilter.Apply(source, PaperAppearance.Night, [new PageRect(.02, .02, .96, .96)]);
+
+        AssertNightPaper(result, 48, 24);
+        Assert.InRange<byte>(PixelAt(result, 48, 48).G, 200, 230);
+    }
+
+    [Fact]
+    public void NightDetectsPhotosInScansWithoutPdfImageBoundsUnlessDisabled()
+    {
+        var source = WhitePage();
+        var random = new Random(42);
+        for (int y = 16; y < 80; y++)
+        {
+            for (int x = 16; x < 80; x++)
+            {
+                byte value = (byte)random.Next(24, 224);
+                SetPixel(source.Pixels, source.Stride, x, y, (byte)(value + 24), value, (byte)(value - 24));
+            }
+        }
+        SetPixel(source.Pixels, source.Stride, 48, 48, 224, 224, 224);
+
+        var preserved = PaperToneFilter.Apply(source, PaperAppearance.Night);
+        var inverted = PaperToneFilter.Apply(source, PaperAppearance.Night, null, protectPhotos: false);
+
+        AssertNightPaper(preserved, 2, 2);
+        Assert.InRange<byte>(PixelAt(inverted, 48, 48).G, 30, 70);
+        Assert.True(PixelAt(preserved, 48, 48).G > PixelAt(inverted, 48, 48).G + 40);
+    }
+
+    private static PixelRaster WhitePage()
+    {
+        var page = new PixelRaster(96, 96, 96 * 4, new byte[96 * 96 * 4]);
+        Array.Fill(page.Pixels, (byte)255);
+        return page;
+    }
+
+    private static void AssertNightPaper(PixelRaster page, int x, int y)
+    {
+        var (b, g, r, a) = PixelAt(page, x, y);
+        Assert.Equal(PaperToneFilter.PaperRgb(PaperAppearance.Night), (r, g, b));
         Assert.Equal(255, a);
     }
 

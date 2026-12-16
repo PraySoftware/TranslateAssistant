@@ -174,20 +174,21 @@ public sealed partial class MainWindow
             {
                 var (image, item) = pendingThumbnails.First();
                 pendingThumbnails.Remove(image);
+                var options = settings;
+                bool StillCurrent() => !owner.Lifetime.IsCancellationRequested && ReferenceEquals(session, owner) &&
+                    navigatorShown && image.IsLoaded && ReferenceEquals(image.DataContext, item) && SamePdfPaper(options, settings);
                 try
                 {
-                    var options = settings;
                     var raster = await Task.Run(() => DisplayRaster(RenderPageThumbnail(owner.Document, item.Page),
-                        options, owner.Document, item.Page), owner.Lifetime);
-                    if (SamePdfPaper(options, settings) && navigatorShown && ReferenceEquals(session, owner) &&
-                        image.IsLoaded && ReferenceEquals(image.DataContext, item))
+                        options, owner.Document, item.Page, owner.Lifetime), owner.Lifetime);
+                    if (StillCurrent())
                         image.Source ??= CreateBitmap(raster);
                 }
                 catch (OperationCanceledException) when (owner.Lifetime.IsCancellationRequested) { }
                 catch (ObjectDisposedException) when (owner.Lifetime.IsCancellationRequested) { }
                 catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException)
                 {
-                    if (ReferenceEquals(image.DataContext, item))
+                    if (StillCurrent())
                         ToolTip.SetTip(image, Ui.Text("无法生成缩略图，仍可打开该页"));
                 }
             }

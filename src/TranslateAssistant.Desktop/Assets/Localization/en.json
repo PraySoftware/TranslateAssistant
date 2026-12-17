@@ -1956,5 +1956,11 @@
   "导出术语库": "Export terminology",
   "术语库文件": "Terminology files",
   "CSV 表格": "CSV spreadsheet",
-  "TSV 制表符表格": "TSV spreadsheet"
+  "TSV 制表符表格": "TSV spreadsheet",
+  "+ 术语": "+ Term",
+  "将当前词条快速加入项目术语库": "Add current lookup to project terminology",
+  "加入术语库…": "Add to terminology...",
+  "已填入源词「{0}」，输入译名后按 Enter 添加。": "Prefilled \"{0}\". Enter a translation and press Enter to add.",
+  "PDF 校订 · AI 翻译 · 文档排版": "PDF Proofreading · AI Translation · Typesetting",
+  "切换翻译与排版工作区": "Switch Translation / Typesetting workspace"
 }

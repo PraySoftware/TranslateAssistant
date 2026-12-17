@@ -852,7 +852,7 @@
           <Grid RowDefinitions="Auto,Auto,Auto,*">
             <Border Background="{DynamicResource ReaderInset}" BorderBrush="{DynamicResource ReaderDivider}"
                     BorderThickness="0,0,0,1" CornerRadius="17,17,0,0">
-              <Grid ColumnDefinitions="*,Auto" Margin="7,4,7,4">
+                <Grid ColumnDefinitions="*,Auto,Auto" Margin="7,4,7,4" ColumnSpacing="4">
                 <Border Background="Transparent" Cursor="SizeAll" Padding="7,4" ToolTip.Tip="{l:Tr '拖动词典面板'}"
                         PointerPressed="DictionaryHeaderPressed" PointerMoved="DictionaryHeaderMoved"
                         PointerReleased="DictionaryHeaderReleased" PointerCaptureLost="DictionaryHeaderCaptureLost">
@@ -861,7 +861,10 @@
                     <TextBlock Classes="readerLabel" Text="{l:Tr '词典'}" />
                   </StackPanel>
                 </Border>
-                <Button Grid.Column="1" Classes="quiet readerNav" Click="CloseDictionaryClicked" ToolTip.Tip="{l:Tr '关闭词典 · Esc'}"
+                <Button Grid.Column="1" Name="DictionaryAddTermButton" Classes="quiet" Content="{l:Tr '+ 术语'}"
+                        FontSize="11.5" Padding="8,3" VerticalAlignment="Center" Click="DictionaryAddTermClicked"
+                        ToolTip.Tip="{l:Tr '将当前词条快速加入项目术语库'}" />
+                <Button Grid.Column="2" Classes="quiet readerNav" Click="CloseDictionaryClicked" ToolTip.Tip="{l:Tr '关闭词典 · Esc'}"
                         AutomationProperties.Name="{l:Tr '关闭词典'}">
                   <PathIcon Data="{StaticResource CloseIcon}" Width="13" Height="13" />
                 </Button>
@@ -1009,5 +1012,30 @@
       </Grid>
     </Border>
   </ThemeVariantScope>
+  <!-- Lightweight Non-Blocking Material You Launch Curtain -->
+  <Border Name="LaunchSplashOverlay" Grid.RowSpan="3" ZIndex="50" IsVisible="False"
+          Background="{DynamicResource ReaderCanvas}" PointerPressed="SkipLaunchSplash">
+    <Border Name="LaunchSplashCard" Width="392" Padding="32,30" CornerRadius="28"
+            HorizontalAlignment="Center" VerticalAlignment="Center"
+            Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}"
+            BorderThickness="1" BoxShadow="0 16 48 0 #260B1220">
+      <StackPanel Spacing="14" HorizontalAlignment="Center">
+        <Border Width="76" Height="76" CornerRadius="22" Background="{DynamicResource MdTonalContainer}"
+                HorizontalAlignment="Center">
+          <Image Source="avares://TranslateAssistant.Desktop/Assets/AppIcon.png" Width="52" Height="52" />
+        </Border>
+        <StackPanel Spacing="4" HorizontalAlignment="Center">
+          <TextBlock Text="TranslateAssistant" FontSize="22" FontWeight="SemiBold"
+                     Foreground="{DynamicResource ReaderInk}" HorizontalAlignment="Center" />
+          <TextBlock Name="LaunchSplashTagline" Text="{l:Tr 'PDF 校订 · AI 翻译 · 文档排版'}"
+                     FontSize="12.5" Foreground="{DynamicResource ReaderSecondaryInk}" HorizontalAlignment="Center" />
+        </StackPanel>
+        <ProgressBar Width="168" Height="3" Classes="startupProgress" IsIndeterminate="True"
+                     HorizontalAlignment="Center" Margin="0,4,0,0" />
+        <TextBlock Name="LaunchSplashVersion" FontSize="11" Foreground="{DynamicResource ReaderMuted}"
+                   HorizontalAlignment="Center" />
+      </StackPanel>
+    </Border>
+  </Border>
   </Grid>
 </Window>

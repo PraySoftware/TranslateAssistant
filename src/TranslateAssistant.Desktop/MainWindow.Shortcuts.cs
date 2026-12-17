@@ -95,6 +95,8 @@ public sealed partial class MainWindow
         SettingsButton.InputGesture = Gesture(ShortcutAction.Settings);
         GitSyncButton.InputGesture = Gesture(ShortcutAction.Sync);
         AssistantHubButton.InputGesture = Gesture(ShortcutAction.Assistant);
+        TerminologyMenu.InputGesture = Gesture(ShortcutAction.Terminology);
+        QaMenu.InputGesture = Gesture(ShortcutAction.QualityCheck);
         OcrLayerMenu.InputGesture = Gesture(ShortcutAction.OcrBounds);
         TranslationLayerMenu.InputGesture = Gesture(ShortcutAction.HoverTranslation);
         // Find is handled before focused text editors consume the command chord.

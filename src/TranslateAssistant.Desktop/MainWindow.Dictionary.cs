@@ -284,6 +284,12 @@ public sealed partial class MainWindow
 
     private void CloseDictionaryClicked(object? sender, RoutedEventArgs e) => DismissDictionary();
 
+    private void DictionaryAddTermClicked(object? sender, RoutedEventArgs e)
+    {
+        string query = DictionaryQuery.Text?.Trim() ?? "";
+        OpenTerminologyWorkbench(prefillSource: string.IsNullOrWhiteSpace(query) ? null : query);
+    }
+
     private void DismissDictionary()
     {
         if (!DictionaryPanel.IsVisible)

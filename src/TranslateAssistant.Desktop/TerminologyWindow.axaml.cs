@@ -303,6 +303,17 @@ public sealed partial class TerminologyWindow : Window
 
     private void QuickAddClicked(object? sender, RoutedEventArgs e) => CreateQuickTerm();
 
+    internal void PrefillQuickTerm(string surface)
+    {
+        string trimmed = surface.Trim();
+        if (trimmed.Length == 0)
+            return;
+        QuickSourceBox.Text = trimmed.Length > 120 ? trimmed[..120] : trimmed;
+        QuickTranslationBox.Focus();
+        QuickTranslationBox.SelectAll();
+        StatusBarText.Text = Ui.Format($"已填入源词「{QuickSourceBox.Text}」，输入译名后按 Enter 添加。");
+    }
+
     private void CreateQuickTerm()
     {
         string surface = QuickSourceBox.Text?.Trim() ?? "";

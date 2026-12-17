@@ -366,10 +366,13 @@ public sealed partial class PiAgentWindow : Window
 
     private void SetReviewDrawerVisible(bool visible)
     {
+        bool opening = visible && !ReviewPanel.IsVisible;
         ReviewPanel.IsVisible = visible;
         ReviewSplitter.IsVisible = visible;
         WorkspaceGrid.ColumnDefinitions[1].Width = visible ? new GridLength(4) : new GridLength(0);
         WorkspaceGrid.ColumnDefinitions[2].Width = visible ? new GridLength(368) : new GridLength(0);
+        if (opening)
+            MaterialMotion.SlideReveal(ReviewPanel, dx: 16, dy: 0, durationMs: 180);
     }
 
     private void ShowReview(AgentProjectSnapshot snapshot, IReadOnlyList<AgentProjectEdit> edits)

@@ -278,41 +278,48 @@
     <Style Selector="Button.analysisToken.posOther /template/ ContentPresenter">
       <Setter Property="Foreground" Value="{DynamicResource AnalysisGray}" />
     </Style>
+    <Style Selector="GridSplitter.paneDivider">
+      <Setter Property="Background" Value="{DynamicResource ReaderDivider}" />
+      <Setter Property="Width" Value="1" />
+    </Style>
+    <Style Selector="GridSplitter.paneDivider:pointerover">
+      <Setter Property="Background" Value="{DynamicResource ReaderAccent}" />
+    </Style>
   </Window.Styles>
 
   <LayoutTransformControl Name="ScaleHost">
   <Grid RowDefinitions="Auto,*,Auto">
-    <Border Background="{DynamicResource ReaderSurface}" Padding="16,10" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1">
-      <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="7">
-        <TextBlock Text="{l:Tr '语言分析'}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
-        <TextBlock Grid.Column="1" Text="{l:Tr 'v2 · 四语工作台'}" Foreground="{DynamicResource ReaderMuted}"
-                   FontSize="11" VerticalAlignment="Center" Margin="3,0,8,0" />
-        <ComboBox Grid.Column="2" Name="LanguageChoice" MinWidth="78" FontSize="12" Padding="7,4"
-                  CornerRadius="10" AutomationProperties.Name="{l:Tr '源语言'}" SelectionChanged="LanguageChanged" />
-        <TextBlock Grid.Column="3" Text="→" Foreground="{DynamicResource ReaderMuted}" VerticalAlignment="Center" />
-        <ComboBox Grid.Column="4" Name="TargetLanguageChoice" MinWidth="78" FontSize="12" Padding="7,4"
-                  CornerRadius="10" AutomationProperties.Name="{l:Tr '目标语言'}" SelectionChanged="TargetLanguageChanged" />
-        <TextBlock Grid.Column="5" Name="SentenceMeta" Foreground="{DynamicResource ReaderMuted}" FontSize="11"
-                   VerticalAlignment="Center" Margin="6,0" TextTrimming="CharacterEllipsis" />
-        <ToggleButton Grid.Column="6" Name="GlossaryToggle" Classes="mdChip" IsChecked="True"
-                      Click="GlossaryToggleClicked"
-                      ToolTip.Tip="{l:Tr '在词义消歧、语义分析和译文对齐中使用项目已确认术语表（及勾选的 Kiwi 用户词典）'}"
-                      AutomationProperties.Name="{l:Tr '语言分析使用术语表'}" />
-        <ComboBox Grid.Column="7" Name="PosDisplayChoice" MinWidth="88" FontSize="12" Padding="7,4"
-                  CornerRadius="10" AutomationProperties.Name="{l:Tr '词性显示方式'}" ToolTip.Tip="{l:Tr '切换词性标签显示方式（双语 / 中文 / 缩写）'}"
-                  SelectionChanged="PosDisplayChanged" />
-        <Button Grid.Column="8" Name="TerminologyButton" Classes="tonal" Content="{l:Tr '术语工作台'}" FontSize="12"
-                Padding="12,6" Click="TerminologyClicked" />
-        <Button Grid.Column="9" Name="AnalyzeButton" Classes="primary" Content="{l:Tr '开始分析'}" Click="AnalyzeClicked" />
-        <Button Grid.Column="10" Name="CancelButton" Classes="secondary" Content="{l:Tr '停止'}" IsVisible="False"
-                Click="CancelClicked" />
-        <Button Grid.Column="11" Name="AlternativeButton" Classes="secondary" Content="{l:Tr '生成备选树'}"
-                IsVisible="False" Click="AlternativeClicked" />
+    <Border Background="{DynamicResource ReaderSurface}" Padding="14,9" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto" ColumnSpacing="7">
+        <TextBlock Text="{l:Tr '语言分析'}" FontSize="15.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,4,0" />
+        <ComboBox Grid.Column="1" Name="LanguageChoice" MinWidth="76" FontSize="12" Padding="7,4"
+                  CornerRadius="8" AutomationProperties.Name="{l:Tr '源语言'}" SelectionChanged="LanguageChanged" />
+        <TextBlock Grid.Column="2" Text="→" Foreground="{DynamicResource ReaderMuted}" VerticalAlignment="Center" />
+        <ComboBox Grid.Column="3" Name="TargetLanguageChoice" MinWidth="76" FontSize="12" Padding="7,4"
+                  CornerRadius="8" AutomationProperties.Name="{l:Tr '目标语言'}" SelectionChanged="TargetLanguageChanged" />
+        <TextBlock Grid.Column="4" Name="SentenceMeta" Foreground="{DynamicResource ReaderMuted}" FontSize="11"
+                   VerticalAlignment="Center" Margin="4,0" TextTrimming="CharacterEllipsis" />
+        <WrapPanel Grid.Column="5" ItemSpacing="6" LineSpacing="4" VerticalAlignment="Center">
+          <ToggleButton Name="GlossaryToggle" Classes="mdChip" IsChecked="True"
+                        Click="GlossaryToggleClicked"
+                        ToolTip.Tip="{l:Tr '在词义消歧、语义分析和译文对齐中使用项目已确认术语表（及勾选的 Kiwi 用户词典）'}"
+                        AutomationProperties.Name="{l:Tr '语言分析使用术语表'}" />
+          <ComboBox Name="PosDisplayChoice" MinWidth="84" FontSize="12" Padding="7,4"
+                    CornerRadius="8" AutomationProperties.Name="{l:Tr '词性显示方式'}" ToolTip.Tip="{l:Tr '切换词性标签显示方式（双语 / 中文 / 缩写）'}"
+                    SelectionChanged="PosDisplayChanged" />
+          <Button Name="TerminologyButton" Classes="tonal" Content="{l:Tr '术语工作台'}" FontSize="12"
+                  Padding="10,5" Click="TerminologyClicked" />
+          <Button Name="AnalyzeButton" Classes="primary" Content="{l:Tr '开始分析'}" Padding="12,5" Click="AnalyzeClicked" />
+          <Button Name="CancelButton" Classes="secondary" Content="{l:Tr '停止'}" Padding="10,5" IsVisible="False"
+                  Click="CancelClicked" />
+          <Button Name="AlternativeButton" Classes="secondary" Content="{l:Tr '生成备选树'}" Padding="10,5"
+                  IsVisible="False" Click="AlternativeClicked" />
+        </WrapPanel>
       </Grid>
     </Border>
 
-    <Grid Grid.Row="1" ColumnDefinitions="306,6,*,6,356" Margin="14,12,14,10">
-      <Border Classes="mdCard" Padding="14">
+    <Grid Grid.Row="1" ColumnDefinitions="296,Auto,*,Auto,348">
+      <Border Background="{DynamicResource ReaderInset}" Padding="12,10">
         <Grid RowDefinitions="Auto,*,Auto,Auto,Auto">
           <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,5">
             <TextBlock Text="{l:Tr '原文'}" Classes="analysisSection" Margin="0" VerticalAlignment="Center" />
@@ -365,9 +372,9 @@
         </Grid>
       </Border>
 
-      <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
+      <GridSplitter Grid.Column="1" ResizeDirection="Columns" Classes="paneDivider" />
 
-      <Border Grid.Column="2" Classes="mdCard" Padding="14">
+      <Border Grid.Column="2" Background="{DynamicResource ReaderSurface}" Padding="14,10">
         <Grid RowDefinitions="Auto,*">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <TextBlock Name="ViewTitle" Text="{l:Tr '分析画布'}" FontWeight="SemiBold" />
@@ -425,9 +432,9 @@
         </Grid>
       </Border>
 
-      <GridSplitter Grid.Column="3" ResizeDirection="Columns" Background="Transparent" />
+      <GridSplitter Grid.Column="3" ResizeDirection="Columns" Classes="paneDivider" />
 
-      <Border Grid.Column="4" Classes="mdCard" ClipToBounds="True">
+      <Border Grid.Column="4" Background="{DynamicResource ReaderSurface}" ClipToBounds="True">
         <Grid RowDefinitions="Auto,*">
           <Border Name="InspectorHeaderBorder" Background="{DynamicResource ReaderInset}"
                   BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1" Padding="12,10">

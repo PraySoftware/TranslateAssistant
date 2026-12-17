@@ -442,6 +442,80 @@
       <Setter Property="Foreground" Value="{DynamicResource ReaderSecondaryInk}" />
       <Setter Property="FontSize" Value="11" />
     </Style>
+    <!-- MD3 MenuBar & MenuItem Styling -->
+    <Style Selector="Menu">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="Menu > MenuItem">
+      <Setter Property="Padding" Value="10,5" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderSecondaryInk}" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Menu > MenuItem /template/ Border#PART_LayoutRoot">
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.14" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Menu > MenuItem:pointerover /template/ Border#PART_LayoutRoot">
+      <Setter Property="Background" Value="{DynamicResource ReaderHover}" />
+    </Style>
+    <Style Selector="Menu > MenuItem:selected /template/ Border#PART_LayoutRoot, Menu > MenuItem:open /template/ Border#PART_LayoutRoot">
+      <Setter Property="Background" Value="{DynamicResource MdTonalContainer}" />
+    </Style>
+    <Style Selector="Menu > MenuItem:pointerover">
+      <Setter Property="Foreground" Value="{DynamicResource ReaderInk}" />
+    </Style>
+    <Style Selector="Menu > MenuItem:selected, Menu > MenuItem:open">
+      <Setter Property="Foreground" Value="{DynamicResource MdOnTonalContainer}" />
+    </Style>
+    <Style Selector="MenuItem /template/ Popup Border#PART_PopupBorder">
+      <Setter Property="Background" Value="{DynamicResource ReaderSurface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderDivider}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Padding" Value="4" />
+    </Style>
+    <Style Selector="ContextMenu">
+      <Setter Property="Background" Value="{DynamicResource ReaderSurface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ReaderDivider}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Padding" Value="4" />
+    </Style>
+    <Style Selector="MenuItem MenuItem, ContextMenu MenuItem">
+      <Setter Property="Padding" Value="10,7" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Foreground" Value="{DynamicResource ReaderInk}" />
+    </Style>
+    <Style Selector="MenuItem MenuItem /template/ Border#PART_LayoutRoot, ContextMenu MenuItem /template/ Border#PART_LayoutRoot">
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.12" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="MenuItem MenuItem:pointerover /template/ Border#PART_LayoutRoot, ContextMenu MenuItem:pointerover /template/ Border#PART_LayoutRoot">
+      <Setter Property="Background" Value="{DynamicResource ReaderHover}" />
+    </Style>
+    <Style Selector="MenuItem MenuItem:selected /template/ Border#PART_LayoutRoot, ContextMenu MenuItem:selected /template/ Border#PART_LayoutRoot">
+      <Setter Property="Background" Value="{DynamicResource ReaderSelected}" />
+    </Style>
+    <Style Selector="MenuItem Separator, ContextMenu Separator">
+      <Setter Property="Background" Value="{DynamicResource ReaderDivider}" />
+      <Setter Property="Margin" Value="8,4" />
+      <Setter Property="Height" Value="1" />
+    </Style>
+    <Style Selector=":is(Window).reduced-motion MenuItem /template/ Border#PART_LayoutRoot">
+      <Setter Property="Transitions" Value="{x:Null}" />
+    </Style>
+
     <StyleInclude Source="avares://TranslateAssistant.Desktop/Typesetting/WordMaterial.axaml" />
   </Application.Styles>
 </Application>

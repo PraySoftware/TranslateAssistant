@@ -302,6 +302,10 @@ public sealed partial class MainWindow
                         case ShortcutAction.Settings: await host.ShowSettings(); break;
                         case ShortcutAction.Help: await host.ShowShortcutHelp(); break;
                         case ShortcutAction.Manual: host.ManualClicked(null, new RoutedEventArgs()); break;
+                        case ShortcutAction.Terminology: host.OpenTerminologyWorkbench(); break;
+                        case ShortcutAction.SwitchWorkspace:
+                            if (await host.StageEmbedded()) host.SwitchWorkspace(false);
+                            break;
                         case ShortcutAction.WordPdf: await Run(WordAction.Pdf); break;
                         case ShortcutAction.WordEpub: await Run(WordAction.Epub); break;
                         case ShortcutAction.WordPrint: await Run(WordAction.Print); break;

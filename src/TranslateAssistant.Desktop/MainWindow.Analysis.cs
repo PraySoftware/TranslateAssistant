@@ -17,7 +17,7 @@ public sealed partial class MainWindow
 
     private void TerminologyClicked(object? sender, RoutedEventArgs e) => OpenTerminologyWorkbench();
 
-    internal void OpenTerminologyWorkbench(AnalysisLanguage? preferredSource = null, string? preferredTarget = null)
+    internal void OpenTerminologyWorkbench(AnalysisLanguage? preferredSource = null, string? preferredTarget = null, string? prefillSource = null)
     {
         if (session is not { } owner || busyWithFile || closing)
             return;
@@ -26,6 +26,8 @@ public sealed partial class MainWindow
         if (terminologyWindow is { IsVisible: true } existing)
         {
             existing.Activate();
+            if (!string.IsNullOrWhiteSpace(prefillSource))
+                existing.PrefillQuickTerm(prefillSource);
             return;
         }
         var window = new TerminologyWindow(owner, sourceLang, targetCode, CreateCjkNlpSegmenter, ActiveProviders,
@@ -41,6 +43,8 @@ public sealed partial class MainWindow
         };
         window.Show(this);
         window.Activate();
+        if (!string.IsNullOrWhiteSpace(prefillSource))
+            window.PrefillQuickTerm(prefillSource);
     }
 
     private async Task NavigateToTermOccurrence(int page, string? sentenceId)

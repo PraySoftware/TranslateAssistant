@@ -8,7 +8,7 @@ internal enum ShortcutAction
     Pages, OcrBounds, HoverTranslation, Assistant, Sync, Split, Merge,
     QuickConfirm, AssistReview, AssistTranslation, SelectContext, DeleteSentence, ReviewTag, CopyOriginal,
     ExportTranslation, ZoomIn, ZoomOut, FitPage, ToggleInspector, RecognizeDocument, ComparePage,
-    FindReplace, UndoLayout, PiAgent, Manual, LanguageAnalysis,
+    FindReplace, UndoLayout, PiAgent, Manual, LanguageAnalysis, Terminology, QualityCheck, SwitchWorkspace,
     WordText, WordPicture, WordOutline, WordSource, WordPrevious, WordNext, WordExpand, WordNew,
     WordPdf, WordEpub, WordPrint, WordRedo, WordBold, WordItalic, WordUnderline, WordStrike, WordLeft, WordCenter,
     WordRight, WordJustify, WordZoomIn, WordZoomOut, WordZoomReset, WordWidth, WordFields
@@ -95,9 +95,9 @@ internal static class ReaderShortcuts
         (ShortcutAction.ReviewTag, Ui.Text("标为待复查"), new(Key.W)),
         (ShortcutAction.CopyOriginal, Ui.Text("复制原文"), new(Key.C, KeyModifiers.Shift)),
         (ShortcutAction.ExportTranslation, Ui.Text("导出译文"), new(Key.E, Command)),
-        (ShortcutAction.ZoomIn, Ui.Text("放大"), ReaderChord.None),
-        (ShortcutAction.ZoomOut, Ui.Text("缩小"), ReaderChord.None),
-        (ShortcutAction.FitPage, Ui.Text("适合窗口"), ReaderChord.None),
+        (ShortcutAction.ZoomIn, Ui.Text("放大"), new(Key.OemPlus, Command)),
+        (ShortcutAction.ZoomOut, Ui.Text("缩小"), new(Key.OemMinus, Command)),
+        (ShortcutAction.FitPage, Ui.Text("适合窗口"), new(Key.D0, Command)),
         (ShortcutAction.ToggleInspector, Ui.Text("显示或隐藏侧栏"), ReaderChord.None),
         (ShortcutAction.RecognizeDocument, Ui.Text("识别整份 PDF"), new(Key.R, Command)),
         (ShortcutAction.ComparePage, Ui.Text("比对本页"), new(Key.R, KeyModifiers.Shift)),
@@ -105,6 +105,9 @@ internal static class ReaderShortcuts
         (ShortcutAction.PiAgent, "Pi Agent", new(Key.A)),
         (ShortcutAction.Manual, Ui.Text("功能手册"), new(Key.F4)),
         (ShortcutAction.LanguageAnalysis, Ui.Text("语言分析"), new(Key.F6)),
+        (ShortcutAction.Terminology, Ui.Text("术语工作台"), new(Key.F5)),
+        (ShortcutAction.QualityCheck, Ui.Text("译文体检（QA）"), new(Key.Q)),
+        (ShortcutAction.SwitchWorkspace, Ui.Text("切换翻译与排版工作区"), new(Key.F7)),
         (ShortcutAction.WordText, Ui.Text("文字工具"), new(Key.F2)),
         (ShortcutAction.WordPicture, Ui.Text("图片工具"), new(Key.F3)),
         (ShortcutAction.WordOutline, Ui.Text("句子大纲"), new(Key.F6)),
@@ -141,7 +144,8 @@ internal static class ReaderShortcuts
     public static bool InWorkspace(ShortcutAction action, bool typesetting) => action switch
     {
         ShortcutAction.Open or ShortcutAction.Save or ShortcutAction.SaveAs or ShortcutAction.Settings or
-            ShortcutAction.Help or ShortcutAction.Manual or ShortcutAction.UndoProject => true,
+            ShortcutAction.Help or ShortcutAction.Manual or ShortcutAction.UndoProject or
+            ShortcutAction.Terminology or ShortcutAction.SwitchWorkspace => true,
         >= ShortcutAction.WordText => typesetting,
         _ => !typesetting
     };
@@ -169,7 +173,7 @@ internal static class ReaderShortcuts
     public static string Group(ShortcutAction action) => action switch
     {
         ShortcutAction.Open or ShortcutAction.Save or ShortcutAction.SaveAs or ShortcutAction.Settings or
-            ShortcutAction.Help or ShortcutAction.Manual or ShortcutAction.UndoProject => Ui.Text("文件与设置"),
+            ShortcutAction.Help or ShortcutAction.Manual or ShortcutAction.UndoProject or ShortcutAction.SwitchWorkspace => Ui.Text("文件与设置"),
         ShortcutAction.Previous or ShortcutAction.Next or ShortcutAction.Pages or ShortcutAction.ZoomIn or
             ShortcutAction.ZoomOut or ShortcutAction.FitPage or ShortcutAction.ToggleInspector or ShortcutAction.FindReplace => Ui.Text("阅读与视图"),
         ShortcutAction.Browse or ShortcutAction.Select or ShortcutAction.Lookup or ShortcutAction.Text or ShortcutAction.Ink =>

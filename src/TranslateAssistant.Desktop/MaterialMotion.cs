@@ -4,6 +4,8 @@ using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Transformation;
 using Avalonia.Styling;
@@ -23,6 +25,7 @@ internal static class MaterialMotion
     private static readonly SplineEasing StandardDecelerate = new(0, 0, 0, 1);
     private static readonly ConditionalWeakTable<Visual, CancellationTokenSource> Running = new();
     private static IDisposable? windowLoaded;
+    private static IDisposable? windowKeyDown;
 
     public static bool Reduced
     {
@@ -49,6 +52,24 @@ internal static class MaterialMotion
             if (window.Classes.Contains("material") && window.Content is Control content)
                 SlideReveal(content, dx: 0, dy: 8, durationMs: 185);
         });
+        windowKeyDown ??= InputElement.KeyDownEvent.AddClassHandler<Window>((window, e) =>
+        {
+            if (e.Handled || window is MainWindow or UpdateInstallerWindow)
+                return;
+            bool cmd = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0 && !e.KeyModifiers.HasFlag(KeyModifiers.Alt);
+            if (cmd && e.Key == Key.W)
+            {
+                e.Handled = true;
+                window.Close();
+                return;
+            }
+            if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None &&
+                e.Source is not TextBox and not ComboBox)
+            {
+                e.Handled = true;
+                window.Close();
+            }
+        }, RoutingStrategies.Bubble);
     }
 
     public static void ApplyReducedMotionClass(Window window) =>
@@ -68,6 +89,35 @@ internal static class MaterialMotion
 
     public static void PageTurn(Visual target, int direction, int durationMs = 125) =>
         Play(target, durationMs, direction == 0 ? 0.78 : 0.72, StandardDecelerate, new Vector(Math.Sign(direction) * 14, 0));
+
+    public static async Task FadeOutAndHideAsync(Visual target, int durationMs = 220, CancellationToken token = default)
+    {
+        Cancel(target);
+        if (Reduced || !target.IsVisible)
+        {
+            target.IsVisible = false;
+            target.Opacity = 1;
+            return;
+        }
+        var animation = new Animation
+        {
+            Duration = TimeSpan.FromMilliseconds(durationMs),
+            Easing = StandardDecelerate,
+            FillMode = FillMode.Forward,
+            Children =
+            {
+                new KeyFrame { Cue = new Cue(0), Setters = { new Setter(Visual.OpacityProperty, target.Opacity) } },
+                new KeyFrame { Cue = new Cue(1), Setters = { new Setter(Visual.OpacityProperty, 0d) } }
+            }
+        };
+        try
+        {
+            await animation.RunAsync(target, token);
+        }
+        catch (OperationCanceledException) { }
+        target.IsVisible = false;
+        target.Opacity = 1;
+    }
 
     private static void Cancel(Visual target)
     {

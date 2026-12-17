@@ -164,6 +164,14 @@ public sealed partial class MainWindow
         }, CanEditLayout));
         bool marked = owner.GetSentenceEdit(entry)?.Tags?.Contains(ReviewTag, StringComparer.OrdinalIgnoreCase) == true;
         menu.Items.Add(new Separator());
+        menu.Items.Add(MenuAction(Ui.Text("加入术语库…"), () =>
+        {
+            string source = (owner.GetSentenceEdit(entry)?.OriginalText ?? entry.Text).Trim();
+            if (source.Length > 60)
+                source = source[..60];
+            OpenTerminologyWorkbench(prefillSource: source);
+            return Task.CompletedTask;
+        }));
         menu.Items.Add(WithShortcut(MenuAction(marked ? Ui.Text("取消待复查") : Ui.Text("标为待复查"), () =>
         {
             ToggleReviewTag(owner, entry);

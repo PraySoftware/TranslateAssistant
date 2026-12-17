@@ -108,7 +108,40 @@ public sealed partial class MainWindow : Window
         RebuildOverlays();
         Opened += StartOcrSetup;
         Opened += (_, _) => StartBackgroundUpdateCheck();
+        Opened += (_, _) => _ = PlayLaunchSplashAsync();
     }
+
+    private CancellationTokenSource? launchSplashCts;
+    private bool launchSplashShown;
+
+    private async Task PlayLaunchSplashAsync()
+    {
+        if (launchSplashShown || MaterialMotion.Reduced || StartupPanel.IsVisible || session is not null || busyWithFile || closing ||
+            Application.Current?.ApplicationLifetime is not Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)
+            return;
+        launchSplashShown = true;
+        LaunchSplashVersion.Text = $"v{TranslateAssistant.Core.Updates.AppUpdateService.GetCurrentVersion().ToString(3)}";
+        LaunchSplashOverlay.Opacity = 1;
+        LaunchSplashOverlay.IsVisible = true;
+        MaterialMotion.PopIn(LaunchSplashCard, startScale: 0.94, dy: 14, durationMs: 240);
+        launchSplashCts?.Cancel();
+        launchSplashCts = new CancellationTokenSource();
+        var token = launchSplashCts.Token;
+        try
+        {
+            await Task.Delay(580, token);
+        }
+        catch (OperationCanceledException) { }
+        await MaterialMotion.FadeOutAndHideAsync(LaunchSplashOverlay, 210, CancellationToken.None);
+    }
+
+    private void CancelLaunchSplash()
+    {
+        launchSplashCts?.Cancel();
+        LaunchSplashOverlay.IsVisible = false;
+    }
+
+    private void SkipLaunchSplash(object? sender, PointerPressedEventArgs e) => CancelLaunchSplash();
 
     private int CurrentPage => session?.State.CurrentPage ?? 0;
 
@@ -172,6 +205,7 @@ public sealed partial class MainWindow : Window
             return;
         using var trace = App.Log.Begin("工程", "打开文件");
         DismissDictionary();
+        CancelLaunchSplash();
         runningOcr?.Cancel();
         busyWithFile = true;
         StatusText.Text = Ui.Text("正在打开文件…");
@@ -1291,6 +1325,14 @@ public sealed partial class MainWindow : Window
             case ShortcutAction.Settings: await ShowSettings(); return true;
             case ShortcutAction.Help: await ShowShortcutHelp(); return true;
             case ShortcutAction.Manual: ManualClicked(null, new RoutedEventArgs()); return true;
+            case ShortcutAction.SwitchWorkspace:
+                if (WordWorkspace.IsVisible)
+                {
+                    if (await StageEmbedded()) SwitchWorkspace(false);
+                }
+                else
+                    await OpenTypesetting();
+                return true;
         }
         if (session is null)
             return false;
@@ -1329,6 +1371,8 @@ public sealed partial class MainWindow : Window
             case ShortcutAction.ComparePage: await Recognize(null, currentPageOnly: true); break;
             case ShortcutAction.UndoLayout: UndoLayoutClicked(null, new RoutedEventArgs()); break;
             case ShortcutAction.LanguageAnalysis: OpenLanguageAnalysis(); break;
+            case ShortcutAction.Terminology: OpenTerminologyWorkbench(); break;
+            case ShortcutAction.QualityCheck: QaClicked(null, new RoutedEventArgs()); break;
             case ShortcutAction.PiAgent:
                 if (session is { } agentOwner)
                     OpenPiAgent(agentOwner, null);

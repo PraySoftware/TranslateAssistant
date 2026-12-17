@@ -296,21 +296,20 @@
           <!-- Pinned Header -->
           <Border Padding="16,13" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1"
                   Background="{DynamicResource ReaderInset}">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <StackPanel Spacing="2">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                  <TextBlock Name="DetailTitle" Text="{l:Tr '选择一个术语'}" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                  <Border Grid.Column="1" Name="DirtyDot" IsVisible="False" Background="{DynamicResource AnalysisAmberFill}"
-                          CornerRadius="999" Padding="7,2" VerticalAlignment="Center">
-                    <TextBlock Text="{l:Tr '未保存'}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource AnalysisAmber}" />
-                  </Border>
-                </Grid>
-                <TextBlock Name="DetailSubhead" Classes="termMeta" TextTrimming="CharacterEllipsis" />
-              </StackPanel>
-              <Border Grid.Column="1" Name="DetailStatusPill" Classes="termPill" IsVisible="False">
-                <TextBlock Name="DetailStatusText" FontSize="11" FontWeight="SemiBold" />
-              </Border>
-            </Grid>
+            <StackPanel Spacing="5">
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                <TextBlock Name="DetailTitle" Text="{l:Tr '选择一个术语'}" FontSize="17" FontWeight="SemiBold"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <Border Grid.Column="1" Name="DirtyDot" Classes="termPill" IsVisible="False" Background="{DynamicResource AnalysisAmberFill}">
+                  <TextBlock Text="{l:Tr '未保存'}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AnalysisAmber}" />
+                </Border>
+                <Border Grid.Column="2" Name="DetailStatusPill" Classes="termPill" IsVisible="False">
+                  <TextBlock Name="DetailStatusText" FontSize="11" FontWeight="SemiBold" />
+                </Border>
+              </Grid>
+              <TextBlock Name="DetailSubhead" Classes="termMeta" TextWrapping="Wrap" />
+              <WrapPanel Name="DetailScores" ItemSpacing="5" LineSpacing="4" />
+            </StackPanel>
           </Border>
 
           <!-- Scrollable Detail Fields -->

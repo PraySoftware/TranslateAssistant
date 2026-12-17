@@ -143,6 +143,27 @@ public sealed class TerminologyWorkbenchTests
         Assert.Equal(before, session.GetTerms().OrderBy(t => t.Id));
     }
 
+    [Fact]
+    public async Task MergeRevalidatesLegacySurfaceAndPreservesRawSpellings()
+    {
+        using var files = new TestFiles();
+        using var input = File.OpenRead(files.WritePdf());
+        using var session = await DocumentSession.ImportAsync(input, "terms.pdf");
+        var main = Term() with { PrimaryForm = new("ko", "주인님은", "주인", "NNG+XSN+JX") };
+        var alias = Term() with { Id = "alias", PrimaryForm = new("ko", "사장님이", "사장님", "NNG+XSN+JKS") };
+        session.UpsertTerms([main, alias]);
+        Assert.Equal("주인님", main.CanonicalName);
+        var merged = session.MergeTerms(main.Id, alias.Id)!;
+        Assert.Equal("주인님", merged.PrimaryForm.Surface);
+        Assert.Equal("주인님", merged.PrimaryForm.Lemma);
+        Assert.Contains("사장님", merged.PrimaryForm.SafeAliases);
+        Assert.Contains("주인님은", merged.PrimaryForm.SafeVariants);
+        Assert.Contains("사장님이", merged.PrimaryForm.SafeVariants);
+        Assert.False(TranslateAssistant.Desktop.TerminologyWindow.MatchesQuery(merged, "unmatched"));
+        foreach (var key in new[] { "사장님", "주인님", "ERIN", "주인님은" })
+            Assert.True(TranslateAssistant.Desktop.TerminologyWindow.MatchesQuery(merged, key));
+    }
+
     internal static TermConcept Term() => new("erin", TermKind.Other, TermStatus.Locked, new TermForm("ko", "에린"),
         [new TermLabel("en", "Erin", Notes: "保留注释")], [], [], [], new GlossaryRule(), "",
         DateTimeOffset.UtcNow, DateTimeOffset.UtcNow) { CustomKind = "精灵" };
@@ -169,6 +190,40 @@ public sealed class TermSelectionTests(WordUiFixture ui) : IClassFixture<WordUiF
         }
         finally { window.Close(); }
     }, CancellationToken.None);
+
+    [Fact]
+    public async Task HeaderAlignsBothBadgesAndShowsCanonicalNameAndScores()
+    {
+        using var files = new TestFiles();
+        using var input = File.OpenRead(files.WritePdf());
+        using var session = await DocumentSession.ImportAsync(input, "terms.pdf");
+        var term = TerminologyWorkbenchTests.Term() with
+        {
+            PrimaryForm = new("ko", "하늘은", "하늘", "NNP+JX"), Confidence = .71,
+            Evidence = [new TermEvidence("Scanner", "Kiwi") { Assessment = new(.72, .61, .82, "正式专名") }]
+        };
+        session.UpsertTerm(term);
+        await ui.Session.Dispatch(() =>
+        {
+            var window = new TranslateAssistant.Desktop.TerminologyWindow(session, AnalysisLanguage.Korean,
+                "zh", () => throw new InvalidOperationException(), () => [], () => default);
+            try
+            {
+                window.Show();
+                window.FindControl<TextBox>("DetailDefinition")!.Text = "edited";
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                Assert.Equal("하늘", window.FindControl<TextBlock>("DetailTitle")!.Text);
+                var dirty = window.FindControl<Border>("DirtyDot")!;
+                var state = window.FindControl<Border>("DetailStatusPill")!;
+                Assert.True(dirty.IsVisible && state.IsVisible);
+                Assert.Equal(dirty.Bounds.Center.Y, state.Bounds.Center.Y, 1);
+                Assert.True(dirty.Bounds.Right <= state.Bounds.Left);
+                Assert.Equal(5, window.FindControl<WrapPanel>("DetailScores")!.Children.Count);
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None);
+    }
 
     [Fact]
     public async Task NarrowingSearchRemovesHiddenTermsFromBatchDeletion()

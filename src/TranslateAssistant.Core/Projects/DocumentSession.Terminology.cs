@@ -26,7 +26,7 @@ public sealed partial class DocumentSession
                         _ => 5
                     })
                     .ThenByDescending(term => term.Confidence)
-                    .ThenBy(term => term.PrimaryForm.Lemma ?? term.PrimaryForm.Surface, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(term => term.CanonicalName, StringComparer.OrdinalIgnoreCase)
             ];
         }
     }
@@ -43,11 +43,13 @@ public sealed partial class DocumentSession
             return terms.Values
                 .Where(term => term.Status != TermStatus.Deprecated
                     && (sourceLanguage is null || term.PrimaryForm.Language.Equals(sourceLanguage, StringComparison.OrdinalIgnoreCase)))
-                .OrderByDescending(term => term.IsConfirmed)
+                .OrderByDescending(term => term.CanonicalName.Equals(surfaceOrLemma, StringComparison.OrdinalIgnoreCase))
+                .ThenByDescending(term => term.IsConfirmed)
                 .FirstOrDefault(term => MatchesForm(term, surfaceOrLemma) || MatchesForm(term, normalized));
         }
 
         static bool MatchesForm(TermConcept term, string form) =>
+            string.Equals(term.CanonicalName, form, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(term.PrimaryForm.Surface, form, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(term.PrimaryForm.Lemma, form, StringComparison.OrdinalIgnoreCase) ||
             term.PrimaryForm.SafeAliases.Any(alias => string.Equals(alias, form, StringComparison.OrdinalIgnoreCase)) ||
@@ -89,15 +91,46 @@ public sealed partial class DocumentSession
         return changed;
     }
 
-    public int ApplyTermScan(IReadOnlyList<TermConcept> before, IReadOnlyList<TermConcept> discovered)
+    public int ApplyTermScan(IReadOnlyList<TermConcept> before, IReadOnlyList<TermConcept> discovered, bool reconcileDuplicates = false)
     {
         lock (gate)
         {
             // A scan runs in the background. Never restore deleted terms or replace a newer manual edit.
             var original = before.ToDictionary(t => t.Id);
             var current = State.Terminology;
-            return UpsertTerms(discovered.Where(t => ReferenceEquals(
-                original.GetValueOrDefault(t.Id), current?.GetValueOrDefault(t.Id))));
+            var updates = discovered.Where(t => ReferenceEquals(
+                original.GetValueOrDefault(t.Id), current?.GetValueOrDefault(t.Id))).ToArray();
+            if (!reconcileDuplicates || current == null || updates.Length == 0)
+                return UpsertTerms(updates);
+
+            // Only retire untouched, scanner-created fragments when one replacement accounts
+            // for every old offset. Never resolve an ambiguous spelling by edit distance.
+            var merged = new Dictionary<string, TermConcept>(current, StringComparer.Ordinal);
+            foreach (var update in updates)
+                merged[update.Id] = update;
+            var replacements = updates.Where(t => t.PrimaryForm.Language == "ko" && t.Occurrences.Length > 0)
+                .SelectMany(t => t.Occurrences.Select(o => (o.Page, o.SentenceId, o.Start, Term: t)))
+                .ToLookup(x => (x.Page, x.SentenceId, x.Start), x => x.Term);
+            foreach (var old in before)
+            {
+                if (old.PrimaryForm.Language != "ko" || !old.IsUnreviewedScan ||
+                    old.PrimaryForm.SafeAliases.Length != 0 || old.Occurrences.Length == 0 ||
+                    !ReferenceEquals(current.GetValueOrDefault(old.Id), old) ||
+                    merged[old.Id].Occurrences.Length > 0 || old.Occurrences.Any(o => o.Start == null))
+                    continue;
+                var covering = old.Occurrences.Select(o => replacements[(o.Page, o.SentenceId, o.Start)].ToHashSet())
+                    .Aggregate((a, b) => { a.IntersectWith(b); return a; });
+                // OCR corrections can change sentence IDs. For an explicit alias require
+                // the same original spelling and page, and a unique destination.
+                if (covering.Count == 0)
+                    covering = updates.Where(t => t.PrimaryForm.SafeAliases.Contains(old.CanonicalName) &&
+                        old.Occurrences.All(o => t.Occurrences.Any(n => n.Page == o.Page &&
+                            n.Surface == o.Surface && n.Surface == old.CanonicalName))).ToHashSet();
+                if (covering.Count == 1 && KoreanTerms.IsCoveredVariant(old, covering.Single()))
+                    merged.Remove(old.Id);
+            }
+            ApplyTerminology(merged);
+            return updates.Length;
         }
     }
 
@@ -132,15 +165,15 @@ public sealed partial class DocumentSession
                 !existing.TryGetValue(mergeId, out TermConcept? other))
                 return null;
 
+            string main = KoreanTerms.MergeName(keep, other);
+            string alternate = other.CanonicalName;
             string[] mergedAliases =
             [
                 .. keep.PrimaryForm.SafeAliases
-                    .Append(other.PrimaryForm.Surface)
-                    .Append(other.PrimaryForm.Lemma ?? "")
+                    .Append(alternate)
                     .Concat(other.PrimaryForm.SafeAliases)
                     .Where(s => !string.IsNullOrWhiteSpace(s) &&
-                        !string.Equals(s, keep.PrimaryForm.Surface, StringComparison.OrdinalIgnoreCase) &&
-                        !string.Equals(s, keep.PrimaryForm.Lemma, StringComparison.OrdinalIgnoreCase))
+                        !string.Equals(s, main, StringComparison.OrdinalIgnoreCase))
                     .Distinct(StringComparer.OrdinalIgnoreCase)
             ];
             TermOccurrence[] mergedOccs =
@@ -174,7 +207,9 @@ public sealed partial class DocumentSession
             TermConcept combined = keep with
             {
                 Labels = [.. labels],
-                PrimaryForm = keep.PrimaryForm with { Aliases = mergedAliases },
+                PrimaryForm = keep.PrimaryForm with { Surface = main, Lemma = main, Aliases = mergedAliases,
+                    Variants = [.. keep.PrimaryForm.SafeVariants.Concat(other.PrimaryForm.SafeVariants)
+                        .Append(keep.PrimaryForm.Surface).Append(other.PrimaryForm.Surface).Where(x => x != main).Distinct()] },
                 Occurrences = mergedOccs,
                 Evidence = mergedEvidence,
                 UpdatedAt = DateTimeOffset.UtcNow
@@ -229,10 +264,10 @@ public sealed partial class DocumentSession
                 .Where(item => !string.IsNullOrWhiteSpace(item.Translation) || !string.IsNullOrWhiteSpace(item.Term.Definition))
                 .OrderByDescending(item => item.Matched)
                 .ThenByDescending(item => item.Term.Status == TermStatus.Locked)
-                .ThenBy(item => item.Term.PrimaryForm.Lemma ?? item.Term.PrimaryForm.Surface, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(item => item.Term.CanonicalName, StringComparer.OrdinalIgnoreCase)
                 .Take(Math.Clamp(maxCount, 1, 200))
                 .Select(item => new AssistantGlossaryTerm(
-                    item.Term.PrimaryForm.Lemma ?? item.Term.PrimaryForm.Surface,
+                    item.Term.CanonicalName,
                     item.Translation,
                     item.Term.Category,
                     item.Term.Status == TermStatus.Locked,
@@ -263,7 +298,7 @@ public sealed partial class DocumentSession
                 .Where(term => sourceLanguage is null || term.PrimaryForm.Language.Equals(sourceLanguage, StringComparison.OrdinalIgnoreCase))
                 .Select(term => new AnalysisTermHint(
                     term.Id,
-                    term.PrimaryForm.Lemma ?? term.PrimaryForm.Surface,
+                    term.CanonicalName,
                     term.PreferredTranslation(code),
                     term.Category,
                     term.Status == TermStatus.Locked,
@@ -280,7 +315,7 @@ public sealed partial class DocumentSession
             .. GetTerms()
                 .Where(term => term.IsConfirmed && term.Rule.SyncToKiwiUserDict &&
                     string.Equals(term.PrimaryForm.Language, "ko", StringComparison.OrdinalIgnoreCase))
-                .Select(term => term.PrimaryForm.Lemma ?? term.PrimaryForm.Surface)
+                .Select(term => term.CanonicalName)
                 .Where(word => !string.IsNullOrWhiteSpace(word))
                 .Distinct(StringComparer.Ordinal)
         ];

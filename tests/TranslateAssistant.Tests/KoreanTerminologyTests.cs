@@ -85,6 +85,98 @@ public sealed class KoreanTerminologyTests(Xunit.Abstractions.ITestOutputHelper 
         Assert.Empty(await Scan([term with { Status = TermStatus.Rejected }]));
     }
 
+    [Fact]
+    public async Task CanonicalHonorificAndNominalSuffixPreserveEvidence()
+    {
+        var text = "주인님은 에린이?";
+        var kiwi = new RecordedKiwi(Part(0, "주인", "NNG"), Part(2, "님", "XSN"), Part(3, "은", "JX"),
+            Part(5, "에린", "NNP"), Part(7, "이", "XSN"));
+        var terms = await TerminologyScanner.ScanSentencesAsync([Sentence(text)], new HashSet<int>{1},
+            AnalysisLanguage.Korean, [], kiwi);
+        var title = terms.Single(t => t.PrimaryForm.Surface == "주인님");
+        Assert.Equal("주인님은", title.Occurrences.Single().Surface);
+        Assert.Equal("固定称谓", title.Evidence.Single().Assessment?.SemanticRole);
+        Assert.Equal("에린이", terms.Single(t => t.CanonicalName == "에린").Occurrences.Single().Surface);
+    }
+
+    [Fact]
+    public async Task FullPassFindsBrokenSpacingButNotEmbeddedWordsOrUnselectedCandidates()
+    {
+        var kiwi = new RecordedKiwi(Part(0, "달빛성", "NNP"), Part(3, "은", "JX"));
+        var terms = await TerminologyScanner.ScanSentencesAsync(
+            [Sentence("달빛성은"), Sentence("달 빛성에 달빛성에서 달빛성당은 새달빛성 세라", 1) with { Page = 4 }],
+            new HashSet<int>{1}, AnalysisLanguage.Korean, [], kiwi, fullCorpus: true);
+        var term = Assert.Single(terms);
+        Assert.Equal("달빛성", term.CanonicalName);
+        Assert.Equal(3, term.Frequency);
+        Assert.Equal(["달빛성은", "달 빛성에", "달빛성에서"], term.Occurrences.Select(o => o.Surface));
+        Assert.Equal([0, 0, 6], term.Occurrences.Select(o => o.Start));
+        Assert.True(term.Evidence.Single().Assessment?.Matching < .95);
+    }
+
+    [Fact]
+    public void LongerAttestedNameRepairsSplitWithoutMergingIndependentNames()
+    {
+        var strategy = new KoreanTerms();
+        var hits = new[] {
+            KoreanTerms.Analyze(Sentence("푸르스타"), [Part(0,"푸르스타","NNP")]),
+            KoreanTerms.Analyze(Sentence("푸르스타는",1), [Part(0,"푸르스","NNP"),Part(3,"타","VV"),Part(4,"는","ETM")]),
+            KoreanTerms.Analyze(Sentence("푸르스",2), [Part(0,"푸르스","NNP")]),
+            KoreanTerms.Analyze(Sentence("푸르스티",3), [Part(0,"푸르스티","NNP")])
+        }.SelectMany(x => x).ToList();
+        var result = strategy.Reconcile(hits).Where(h => h.Upos == "PROPN").ToArray();
+        Assert.Equal(["푸르스타","푸르스타","푸르스","푸르스티"], result.Select(h => h.Lemma));
+        Assert.Equal("푸르스타는", result[1].Surface);
+    }
+
+    [Fact]
+    public async Task ExplicitAliasIsLinkedAndConflictingAliasIsNot()
+    {
+        var text = "루나의 별명은 ‘하늘’";
+        var kiwi = new RecordedKiwi(Part(0,"루나","NNP"),Part(2,"의","JKG"),Part(9,"하늘","NNG"));
+        var terms = await TerminologyScanner.ScanSentencesAsync([Sentence(text)], new HashSet<int>{1},
+            AnalysisLanguage.Korean, [], kiwi);
+        var term = Assert.Single(terms);
+        Assert.Equal("루나", term.CanonicalName);
+        Assert.Contains("하늘", term.PrimaryForm.SafeAliases);
+        Assert.Equal(2, term.Frequency);
+        var strategy = new KoreanTerms();
+        var conflicting = new[] {Sentence(text), Sentence("리나의 별명은 ‘하늘’",1)};
+        var hits = conflicting.SelectMany(s => KoreanTerms.Analyze(s,[Part(9,"하늘","NNG")])).ToList();
+        Assert.All(strategy.CompleteMatches(hits, conflicting, [], default), h => Assert.Equal("하늘", h.Lemma));
+    }
+
+    [Fact]
+    public void SpellingSimilarityAloneCannotMergeNarrativeNames()
+    {
+        var strategy = new KoreanTerms();
+        AgentSentence[] lines = [Sentence("내 이름은 ‘레나’야."), Sentence("“리나?”", 1),
+            Sentence("그래, 리나라고 하자.", 2)];
+        List<TermHit> Analyze(AgentSentence[] source) => source.Select((s,i) =>
+        {
+            string lemma = i == 0 ? "레나" : "리나";
+            return new TermHit(s, s.Original.IndexOf(lemma, StringComparison.Ordinal), lemma, lemma, "NNP",
+                "PROPN", TermKind.Person, .8, "Kiwi");
+        }).ToList();
+        var separate = strategy.CompleteMatches(Analyze(lines[..2]), lines[..2], [], default);
+        Assert.Equal(2, separate.Select(h => h.Lemma).Distinct().Count());
+        var linked = strategy.CompleteMatches(Analyze(lines), lines, [], default);
+        Assert.All(linked, h => Assert.Equal("리나", h.Lemma));
+        Assert.Equal("레나", linked[0].Alias);
+        Assert.Equal("레나", linked[0].Surface);
+    }
+
+    [Fact]
+    public async Task TemporaryNamingRetainsDictionaryNounWithoutPromotingOrdinaryUsage()
+    {
+        var text = "일단 이름은 ‘바람’";
+        var terms = await TerminologyScanner.ScanSentencesAsync([Sentence(text)], new HashSet<int> { 1 },
+            AnalysisLanguage.Korean, [], new RecordedKiwi(Part(text.IndexOf("바람", StringComparison.Ordinal), "바람", "NNG")));
+        var term = Assert.Single(terms);
+        Assert.Equal("NOUN", term.PrimaryForm.Upos);
+        Assert.Equal("临时命名", term.Evidence.Single().Assessment?.SemanticRole);
+    }
+
     private sealed class CorpusFactAttribute : FactAttribute
     {
         public CorpusFactAttribute()
@@ -92,6 +184,42 @@ public sealed class KoreanTerminologyTests(Xunit.Abstractions.ITestOutputHelper 
             if (Environment.GetEnvironmentVariable("TA_TRICKCAL_PROJECT") == null)
                 Skip = "Requires TA_TRICKCAL_PROJECT and Python with the pinned Kiwi packages.";
         }
+    }
+
+    [CorpusFact]
+    public async Task FullBookConcordancePreservesNamesAndVerifiesEveryOffset()
+    {
+        using var session = await DocumentSession.OpenProjectAsync(Environment.GetEnvironmentVariable("TA_TRICKCAL_PROJECT")!);
+        using var kiwi = new CjkNlpSegmenter(Environment.GetEnvironmentVariable("TA_KIWI_PYTHON") ?? "python3",
+            Path.Combine(AppContext.BaseDirectory, "ocr/cjk_nlp_worker.py"));
+        var sentences = session.CreateAgentSnapshot().Sentences;
+        var pages = Enumerable.Range(21, 40).ToHashSet();
+        var source = sentences.ToDictionary(s => (s.Page, s.Id));
+        if (Environment.GetEnvironmentVariable("TA_TERM_BASELINE") is { } file)
+            session.ImportTerminologyJson(await File.ReadAllBytesAsync(file));
+        var before = session.GetTerms();
+        var updates = await TerminologyScanner.ScanSentencesAsync(sentences, pages, AnalysisLanguage.Korean, before,
+            kiwi, fullCorpus: true);
+        session.ApplyTermScan(before, updates, reconcileDuplicates: true);
+        var terms = session.GetTerms();
+        foreach (var t in terms.Where(t => t.PrimaryForm.Language == "ko"))
+        {
+            if (t.CanonicalName.StartsWith("에린") || t.CanonicalName is "애린" or "부르스타" or "주인님")
+                output.WriteLine($"{t.CanonicalName} {t.Frequency} {t.Confidence:P0} {string.Join(",", t.PrimaryForm.SafeAliases)} {t.Evidence.FirstOrDefault()?.Summary}");
+            foreach (var o in t.Occurrences.Where(o => o.Start.HasValue))
+                Assert.Equal(o.Surface, source[(o.Page + 1, o.SentenceId)].Original.Substring(o.Start!.Value, o.Surface!.Length));
+        }
+        foreach (var name in new[] { "부르스타", "정수기", "선풍기", "트랙터", "주인님", "에린", "엘드르" })
+            Assert.Single(terms, t => t.CanonicalName == name);
+        Assert.DoesNotContain(terms, t => t.CanonicalName is "부르스" or "에린이");
+        var erin = terms.Single(t => t.CanonicalName == "에린");
+        Assert.Contains("애린", erin.PrimaryForm.SafeAliases);
+        Assert.DoesNotContain(terms, t => t.CanonicalName == "애린");
+        var named = terms.Single(t => t.CanonicalName == "부르스타");
+        Assert.Contains(named.Occurrences, o => o.Surface == "부르스타는");
+        Assert.Contains(named.Occurrences, o => !pages.Contains(o.Page + 1));
+        Assert.Equal("2.0", JsonSerializer.Deserialize<TerminologyExportBundle>(session.ExportTerminologyJson(),
+            JsonSerializerOptions.Web)!.SchemaVersion);
     }
 
     [CorpusFact]

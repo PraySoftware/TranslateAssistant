@@ -353,6 +353,7 @@ public sealed partial class TerminologyWindow : Window
         ScanNotice.IsVisible = false;
         ScanStage.Text = value.Stage switch
         {
+            TermScanStage.Match => Ui.Text("全文补查"),
             TermScanStage.Analyze => Ui.Text("分析原文"),
             TermScanStage.Reconcile => Ui.Text("归并候选词"),
             TermScanStage.Review => Ui.Text("AI 初审"),
@@ -361,7 +362,7 @@ public sealed partial class TerminologyWindow : Window
         };
         ScanDetail.Text = value.Stage switch
         {
-            TermScanStage.Analyze => Ui.Format($"第 {value.Page} 页 · 已分析 {value.Completed} / {value.Total} 句"),
+            TermScanStage.Analyze or TermScanStage.Match when value.Total > 0 => Ui.Format($"第 {value.Page} 页 · 已分析 {value.Completed} / {value.Total} 句"),
             TermScanStage.Review or TermScanStage.Recheck =>
                 Ui.Format($"第 {value.Batch} / {value.Batches} 批 · 本批 {value.BatchSize} 词 · 已完成 {value.Completed} / {value.Total} 词")
                 + (value.CacheHits > 0 ? Ui.Format($" · 缓存命中 {value.CacheHits} 批") : ""),
@@ -434,9 +435,10 @@ public sealed partial class TerminologyWindow : Window
                     ShowScanProgress(value);
             });
             var discovered = await Task.Run(() => TerminologyScanner.ScanSentencesAsync(
-                owner.CreateAgentSnapshot(operation.Token, pageNumbers: pages).Sentences, pages, language, existing, segmenter, operation.Token, progress, review, stages));
+                owner.CreateAgentSnapshot(operation.Token, pageNumbers: language == AnalysisLanguage.Korean ? null : pages).Sentences,
+                pages, language, existing, segmenter, operation.Token, progress, review, stages, fullCorpus: language == AnalysisLanguage.Korean));
             operation.Token.ThrowIfCancellationRequested();
-            int added = owner.ApplyTermScan(existing, discovered);
+            int added = owner.ApplyTermScan(existing, discovered, reconcileDuplicates: language == AnalysisLanguage.Korean);
             RefreshList(preserveEdits: true);
             ScanMessage.Text = Ui.Format($"已扫描 {pages.Count} 页，新增或更新 {added} 条。");
             if (review?.Failure is { } failure)
@@ -615,10 +617,10 @@ public sealed partial class TerminologyWindow : Window
     private IEnumerable<TermConcept> SortTerms(IEnumerable<TermConcept> source) => SortPicker.SelectedIndex switch
     {
         1 => source.OrderByDescending(t => t.Frequency)
-            .ThenBy(t => t.PrimaryForm.Surface, StringComparer.OrdinalIgnoreCase),
+            .ThenBy(t => t.CanonicalName, StringComparer.OrdinalIgnoreCase),
         2 => source.OrderBy(t => t.Occurrences.FirstOrDefault()?.Page ?? int.MaxValue)
-            .ThenBy(t => t.PrimaryForm.Surface, StringComparer.OrdinalIgnoreCase),
-        3 => source.OrderBy(t => t.PrimaryForm.Surface, StringComparer.OrdinalIgnoreCase),
+            .ThenBy(t => t.CanonicalName, StringComparer.OrdinalIgnoreCase),
+        3 => source.OrderBy(t => t.CanonicalName, StringComparer.OrdinalIgnoreCase),
         _ => source
     };
 
@@ -644,11 +646,14 @@ public sealed partial class TerminologyWindow : Window
         _ => true
     };
 
-    private bool MatchesQuery(TermConcept term, string query)
+    internal static bool MatchesQuery(TermConcept term, string query)
     {
         if (query.Length == 0)
             return true;
-        return term.Category.Contains(query, StringComparison.OrdinalIgnoreCase)
+        return term.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || term.PrimaryForm.SafeVariants.Any(v => v.Contains(query, StringComparison.OrdinalIgnoreCase))
+            || term.Labels.Any(l => l.SafeAlternatives.Any(a => a.Contains(query, StringComparison.OrdinalIgnoreCase)))
+            || term.Category.Contains(query, StringComparison.OrdinalIgnoreCase)
             || term.PrimaryForm.Surface.Contains(query, StringComparison.OrdinalIgnoreCase)
             || (term.PrimaryForm.Lemma?.Contains(query, StringComparison.OrdinalIgnoreCase) == true)
             || term.PrimaryForm.SafeAliases.Any(a => a.Contains(query, StringComparison.OrdinalIgnoreCase))
@@ -656,10 +661,28 @@ public sealed partial class TerminologyWindow : Window
             || term.Definition.Contains(query, StringComparison.OrdinalIgnoreCase);
     }
 
+    private static Border Score(double value, string label)
+    {
+        var (ink, fill) = value switch
+        {
+            >= .8 => ("ReaderSuccess", "ReaderSuccessFill"),
+            >= .6 => ("AnalysisAmber", "AnalysisAmberFill"),
+            _ => ("ReaderError", "ReaderErrorFill")
+        };
+        var badge = new Border
+        {
+            Background = App.Brush(fill), CornerRadius = new CornerRadius(5),
+            Padding = new Thickness(6, 2), VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock { Text = $"{label} {value:P0}".Trim(), FontWeight = FontWeight.SemiBold,
+                Foreground = App.Brush(ink), FontSize = 11 }
+        };
+        ToolTip.SetTip(badge, Ui.Format($"置信度 {value:P0}"));
+        return badge;
+    }
+
     private Control BuildRow(TermConcept term, bool selected)
     {
         TermOccurrence[] occs = term.Occurrences;
-        string lemma = term.PrimaryForm.Lemma ?? term.PrimaryForm.Surface;
         string pageInfo = occs.Length > 0 ? Ui.Format($"第 {occs[0].Page + 1} 页 · {term.Frequency} 处 · {term.ContextSampleCount} 条例句") : Ui.Text("手动词条");
         string? translation = term.PreferredTranslation(TargetCode);
         (IBrush fg, IBrush bg) = StatusColors(term.Status);
@@ -667,11 +690,13 @@ public sealed partial class TerminologyWindow : Window
         var topLine = new WrapPanel { ItemSpacing = 7, LineSpacing = 3 };
         topLine.Children.Add(new TextBlock
         {
-            Text = term.PrimaryForm.Surface, TextTrimming = TextTrimming.CharacterEllipsis,
+            Text = term.CanonicalName, TextTrimming = TextTrimming.CharacterEllipsis,
             FontSize = 14.5,
             FontWeight = FontWeight.SemiBold,
             VerticalAlignment = VerticalAlignment.Center
         });
+        if (term.Confidence is double confidence)
+            topLine.Children.Add(Score(confidence, ""));
         topLine.Children.Add(new TextBlock
         {
             Text = "→",
@@ -696,10 +721,6 @@ public sealed partial class TerminologyWindow : Window
             Padding = new Thickness(6, 1),
             Child = new TextBlock { Text = term.CustomKind ?? Ui.Text(term.Category), TextWrapping = TextWrapping.Wrap, FontSize = 10.5, Foreground = App.Brush("ReaderSecondaryInk") }
         });
-        if (!string.Equals(lemma, term.PrimaryForm.Surface, StringComparison.Ordinal))
-        {
-            metaLine.Children.Add(new TextBlock { Text = Ui.Format($"词元 {lemma}"), Classes = { "termMeta" }, VerticalAlignment = VerticalAlignment.Center });
-        }
         metaLine.Children.Add(new TextBlock { Text = pageInfo, Classes = { "termMeta" }, VerticalAlignment = VerticalAlignment.Center });
         if (term.IsConfirmed && term.Rule.SyncToKiwiUserDict)
         {
@@ -724,17 +745,17 @@ public sealed partial class TerminologyWindow : Window
         var rightCol = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
         if (term.Status != TermStatus.Accepted && term.Status != TermStatus.Locked)
         {
-            var acceptBtn = MakeQuickButton("ConfirmIcon", Ui.Text("确认术语"), App.Brush("ReaderSuccess"), () => QuickSetStatus(term, TermStatus.Accepted, Ui.Format($"已确认「{term.PrimaryForm.Surface}」。")));
+            var acceptBtn = MakeQuickButton("ConfirmIcon", Ui.Text("确认术语"), App.Brush("ReaderSuccess"), () => QuickSetStatus(term, TermStatus.Accepted, Ui.Format($"已确认「{term.CanonicalName}」。")));
             rightCol.Children.Add(acceptBtn);
         }
         if (term.Status != TermStatus.Locked)
         {
-            var lockBtn = MakeQuickButton("LockIcon", Ui.Text("锁定译名"), App.Brush("ReaderAccent"), () => QuickSetStatus(term, TermStatus.Locked, Ui.Format($"已锁定「{term.PrimaryForm.Surface}」。")));
+            var lockBtn = MakeQuickButton("LockIcon", Ui.Text("锁定译名"), App.Brush("ReaderAccent"), () => QuickSetStatus(term, TermStatus.Locked, Ui.Format($"已锁定「{term.CanonicalName}」。")));
             rightCol.Children.Add(lockBtn);
         }
         if (term.Status != TermStatus.Rejected)
         {
-            var rejectBtn = MakeQuickButton("DismissIcon", Ui.Text("排除为普通词"), App.Brush("ReaderError"), () => QuickSetStatus(term, TermStatus.Rejected, Ui.Format($"已排除「{term.PrimaryForm.Surface}」。")));
+            var rejectBtn = MakeQuickButton("DismissIcon", Ui.Text("排除为普通词"), App.Brush("ReaderError"), () => QuickSetStatus(term, TermStatus.Rejected, Ui.Format($"已排除「{term.CanonicalName}」。")));
             rightCol.Children.Add(rejectBtn);
         }
         rightCol.Children.Add(MakeQuickButton("DeleteIcon", Ui.Text("从列表删除，重新扫描时可再次提取"),
@@ -762,7 +783,7 @@ public sealed partial class TerminologyWindow : Window
 
         var check = new CheckBox { IsChecked = checkedTerms.Contains(term.Id), MinWidth = 24,
             VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
-        Avalonia.Automation.AutomationProperties.SetName(check, term.PrimaryForm.Surface);
+        Avalonia.Automation.AutomationProperties.SetName(check, term.CanonicalName);
         check.Click += (_, _) => ToggleTerm(term.Id, heldModifiers);
         var row = new DockPanel { Children = { check, grid } };
         var card = new Border { Classes = { "termCard" }, Child = row, Cursor = new Cursor(StandardCursorType.Hand) };
@@ -858,6 +879,7 @@ public sealed partial class TerminologyWindow : Window
 
     private void RenderDetail(TermConcept? term)
     {
+        DetailScores.Children.Clear();
         editingId = term?.Id;
         detailDirty = false;
         DirtyDot.IsVisible = false;
@@ -872,9 +894,19 @@ public sealed partial class TerminologyWindow : Window
         }
 
         suppressDetailEvents = true;
-        DetailTitle.Text = term.PrimaryForm.Surface;
+        DetailTitle.Text = term.CanonicalName;
+        if (term.Confidence is { } score)
+            DetailScores.Children.Add(Score(score, Ui.Text("置信度")));
+        if (term.Evidence.FirstOrDefault(e => e.Assessment != null)?.Assessment is { } assessment)
+        {
+            DetailScores.Children.Add(Score(assessment.Validity, Ui.Text("术语有效性")));
+            DetailScores.Children.Add(Score(assessment.Identity, Ui.Text("实体归属")));
+            DetailScores.Children.Add(Score(assessment.Matching, Ui.Text("匹配可靠性")));
+            DetailScores.Children.Add(new TextBlock { Text = Ui.Text(assessment.SemanticRole),
+                Classes = { "termMeta" }, VerticalAlignment = VerticalAlignment.Center });
+        }
         string posLabel = AnalysisPosTags.FormatTag(term.PrimaryForm.NativePos ?? term.PrimaryForm.Upos, PosDisplayMode.Bilingual);
-        DetailSubhead.Text = (term.Confidence is double confidence ? Ui.Format($"置信度 {confidence:P0} · ") : "") + $"{term.Id}" + (string.IsNullOrEmpty(posLabel) ? "" : $" · {posLabel}");
+        DetailSubhead.Text = $"{term.Id}" + (string.IsNullOrEmpty(posLabel) ? "" : $" · {posLabel}");
 
         (IBrush fg, IBrush bg) = StatusColors(term.Status);
         DetailStatusPill.IsVisible = true;
@@ -883,7 +915,7 @@ public sealed partial class TerminologyWindow : Window
         DetailStatusText.Foreground = fg;
 
         DetailSurface.Text = term.PrimaryForm.Surface;
-        DetailLemma.Text = term.PrimaryForm.Lemma ?? term.PrimaryForm.Surface;
+        DetailLemma.Text = term.CanonicalName;
         DetailKindPicker.SelectedIndex = string.IsNullOrWhiteSpace(term.CustomKind)
             ? Math.Max(0, Array.IndexOf(AllKinds, term.Kind)) : CustomIndex(term.CustomKind);
         DetailCustomKind.Text = "";
@@ -924,6 +956,9 @@ public sealed partial class TerminologyWindow : Window
                     header.Children.Add(jump);
                 }
                 stack.Children.Add(header);
+                if (!string.IsNullOrWhiteSpace(occ.Surface))
+                    stack.Children.Add(new SelectableTextBlock { Text = occ.Surface, FontWeight = FontWeight.SemiBold,
+                        Foreground = App.Brush("ReaderAccent"), TextWrapping = TextWrapping.Wrap });
                 stack.Children.Add(new SelectableTextBlock { Text = occ.Excerpt, FontSize = 12, TextWrapping = TextWrapping.Wrap });
                 if (!string.IsNullOrWhiteSpace(occ.TranslationExcerpt))
                     stack.Children.Add(new TextBlock { Text = Ui.Text("译：") + occ.TranslationExcerpt, Classes = { "termMeta" }, TextWrapping = TextWrapping.Wrap });
@@ -1220,27 +1255,47 @@ public sealed partial class TerminologyWindow : Window
             StatusBarText.Text = Ui.Text("当前没有其他可合并的概念。");
             return;
         }
-        var picker = new ComboBox
-        {
-            ItemsSource = others.Select(t => $"{t.PrimaryForm.Surface} ({t.Id})").ToArray(),
-            SelectedIndex = 0,
-            HorizontalAlignment = HorizontalAlignment.Stretch
-        };
-        var cancel = new Button { Content = Ui.Text("取消"), Classes = { "secondary" } };
+        string sourceId = selectedTermId;
+        var search = new TextBox { PlaceholderText = Ui.Text("搜索原文、译名、别名或条目 ID"), Classes = { "mdSearch" } };
+        var picker = new ListBox { Height = 260 };
+        var empty = new TextBlock { Text = Ui.Text("没有匹配的术语"), HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
+        var body = new StackPanel { Spacing = 10, Children = { search, new Grid { Children = { picker, empty } } } };
+        var cancel = new Button { Content = Ui.Text("取消") };
         var ok = new Button { Content = Ui.Text("合并到目标概念"), Classes = { "primary" } };
-        var dialog = MainWindow.MakeDialog(Ui.Text("合并术语概念（合并为别名）"), picker, cancel, ok);
-        cancel.Click += (_, _) => dialog.Close(-1);
-        ok.Click += (_, _) => dialog.Close(picker.SelectedIndex);
-        int chosen = await dialog.ShowDialog<int>(this);
-        if (chosen < 0 || chosen >= others.Length)
+        var dialog = MainWindow.MakeDialog(Ui.Text("合并术语概念（合并为别名）"), body, cancel, ok);
+        dialog.Width = 520;
+        TermConcept[] filtered = [];
+        void Filter()
+        {
+            string query = search.Text?.Trim() ?? "";
+            filtered = others.Where(t => MatchesQuery(t, query))
+                .OrderByDescending(t => t.CanonicalName.Equals(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+            picker.ItemsSource = filtered.Select(t => string.Join("  ·  ",
+                new[] { t.CanonicalName, t.PreferredTranslation(TargetCode), Ui.Text(t.Category), t.Id }
+                    .Where(x => !string.IsNullOrWhiteSpace(x)))).ToArray();
+            empty.IsVisible = filtered.Length == 0;
+            picker.SelectedIndex = filtered.Length > 0 ? 0 : -1;
+            ok.IsEnabled = filtered.Length > 0;
+        }
+        search.TextChanged += (_, _) => Filter();
+        picker.SelectionChanged += (_, _) => ok.IsEnabled = picker.SelectedIndex >= 0;
+        dialog.Opened += (_, _) => search.Focus();
+        Filter();
+        cancel.Click += (_, _) => dialog.Close();
+        ok.Click += (_, _) =>
+        {
+            if (filtered.ElementAtOrDefault(picker.SelectedIndex) is { } target && MatchesQuery(target, search.Text?.Trim() ?? ""))
+                dialog.Close(target.Id);
+        };
+        if (await dialog.ShowDialog<string?>(this) is not { } targetId)
             return;
-        TermConcept target = others[chosen];
-        if (owner.MergeTerms(target.Id, selectedTermId) is { } merged)
+        if (owner.MergeTerms(targetId, sourceId) is { } merged)
         {
             selectedTermId = merged.Id;
             RefreshList();
             onChanged?.Invoke();
-            StatusBarText.Text = Ui.Format($"已合并至概念「{merged.PrimaryForm.Surface}」。");
+            StatusBarText.Text = Ui.Format($"已合并至概念「{merged.CanonicalName}」。");
         }
     }
 

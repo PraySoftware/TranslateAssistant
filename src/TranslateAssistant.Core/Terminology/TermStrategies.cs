@@ -5,11 +5,15 @@ using TranslateAssistant.Core.Assistant;
 namespace TranslateAssistant.Core.Terminology;
 
 internal sealed record TermHit(AgentSentence Sentence, int Start, string Surface, string Lemma,
-    string? Native, string Upos, TermKind Kind, double Weight, string Reason, bool Oov = false, bool Named = false, bool Quoted = false);
+    string? Native, string Upos, TermKind Kind, double Weight, string Reason, bool Oov = false, bool Named = false, bool Quoted = false,
+    string? Alias = null, double Reliability = 1, double? LocalWeight = null, string? Identity = null);
 
 internal interface ITermStrategy
 {
     IEnumerable<TermHit> Reconcile(List<TermHit> hits) => hits;
+
+    List<TermHit> CompleteMatches(List<TermHit> hits, IReadOnlyList<AgentSentence> sentences,
+        IReadOnlyCollection<TermConcept> existing, CancellationToken token) => hits;
 
     Task<IEnumerable<TermHit>> Extract(AgentSentence sentence, ICjkNlpSegmenter segmenter,
         IProgress<string>? progress, CancellationToken token);

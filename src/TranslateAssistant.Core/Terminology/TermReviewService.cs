@@ -186,7 +186,8 @@ public sealed class TermReviewService(IReadOnlyList<AiProvider> providers,
             return h with
             {
                 Kind = Enum.Parse<TermKind>(choice.Kind),
-                Weight = .72 + .24 * h.Weight,
+                LocalWeight = h.Weight,
+                Weight = Math.Max(h.Weight, .50 + .22 * h.Weight),
                 Reason = $"{h.Reason} · {source} · {choice.Reason}"
             };
         }).ToList();

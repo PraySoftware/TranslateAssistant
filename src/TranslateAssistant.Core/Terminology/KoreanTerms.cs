@@ -68,6 +68,10 @@ internal sealed partial class KoreanTerms : ITermStrategy
         var stems = hits.Where(h => h.Lemma.Length >= 2 && h.Upos is "NOUN" or "PROPN" &&
                 (h.Weight >= .65 || h.Native?.Contains("+J") == true))
             .Select(h => h.Lemma).ToHashSet(StringComparer.Ordinal);
+        var attestedNames = hits.Where(h => h.Quoted && h.Named).Select(h => h.Lemma).ToHashSet();
+        var markedStems = hits.Where(h => h.Native?.Contains("+J") == true && h.Upos == "PROPN")
+            .Select(h => h.Lemma).ToHashSet();
+        hits = RepairBoundaries(hits);
         var quotedNames = hits.Where(h => h.Named && h.Quoted && h.Lemma.Length >= 3)
             .ToLookup(h => (h.Sentence.Page, h.Lemma.Length));
         foreach (var hit in hits)
@@ -81,10 +85,21 @@ internal sealed partial class KoreanTerms : ITermStrategy
                 yield return hit with { Weight = .52, Reason = hit.Reason + "、与同页引号内名称近似，需核对原图" };
                 continue;
             }
-            if (hit.Oov && hit.Surface == hit.Lemma && hit.Upos is "NOUN" or "PROPN")
+            if (hit.Oov && !hit.Named && !hit.Quoted && hit.Native?.Contains("+J") == true &&
+                hit.Lemma.Length > 4 && stems.Contains(NormalizeKoreanSurface(hit.Lemma[..^1])) &&
+                NormalizeKoreanSurface(hit.Lemma[..^1]).Length < hit.Lemma.Length - 1 &&
+                hit.Lemma[^1] is '으' or '를' or '을')
+            {
+                yield return hit with { Weight = .15, Reliability = .35, Reason = hit.Reason + "、疑似助词与识别残片" };
+                continue;
+            }
+            if (!attestedNames.Contains(hit.Lemma) && hit.Upos is "NOUN" or "PROPN")
             {
                 var root = NormalizeKoreanSurface(hit.Lemma);
-                if (root != hit.Lemma && stems.Contains(root))
+                if (root != hit.Lemma && stems.Contains(root) && ParticleFits(root, hit.Lemma[root.Length..]) &&
+                    (hit.Oov || hit.Surface == hit.Lemma && !hit.Named && !hit.Quoted ||
+                     hit.Lemma == root + "이" && markedStems.Contains(root) &&
+                     (hit.Surface == hit.Lemma || hit.Surface.StartsWith(hit.Lemma + "라", StringComparison.Ordinal))))
                 {
                     yield return hit with { Lemma = root, Reason = hit.Reason + "、文内独立词干与助词" };
                     continue;
@@ -110,7 +125,7 @@ internal sealed partial class KoreanTerms : ITermStrategy
     private static string Tag(AnalysisMorpheme m) => m.Kind.Split('-')[0];
     private static bool Nominal(string tag) => tag is "NNP" or "NNG" or "SL" or "SH";
     private static bool IsSuffix(AnalysisMorpheme m) => Tag(m).StartsWith('J') ||
-        (Tag(m) == "XSN" && m.Form is "들" or "님" or "씨");
+        (Tag(m) == "XSN" && m.Form is "들" or "이" or "적" or "들끼리");
 
     // Morphological boundaries, not spaces, delimit stems. OCR often joins several words.
     internal static IEnumerable<TermHit> Analyze(AgentSentence sentence, AnalysisMorpheme[] parts)
@@ -193,7 +208,8 @@ internal sealed partial class KoreanTerms : ITermStrategy
         bool boundary = before.Length == 0 || !char.IsLetterOrDigit(before[^1]);
         bool vocative = boundary && before.Length > 0 && "\"“‘,「".Contains(before[^1]) &&
             after.Length > 0 && ".!,?…".Contains(after[0]);
-        bool title = !predicate && (Title().IsMatch(after) || unit.Any(m => Tag(m) == "JKV"));
+        bool honorific = unit.Any(m => Tag(m) == "XSN" && m.Form is "님" or "씨");
+        bool title = !predicate && (honorific || Title().IsMatch(after) || unit.Any(m => Tag(m) == "JKV"));
         bool apposition = !predicate && Apposition().IsMatch(before);
         bool proper = unit.Any(m => Tag(m) == "NNP");
         bool compound = !splitName && unit.Count(m => Nominal(Tag(m))) >= 2;
@@ -292,6 +308,8 @@ internal sealed partial class KoreanTerms : ITermStrategy
             clues.Add("疑似切分噪声");
         }
         return new TermHit(sentence, start, surface, lemma, native, upos, kind, weight,
-            "Kiwi · " + (clues.Count == 0 ? "词形匹配" : string.Join("、", clues)), first.IsOov, named, quoted);
+            "Kiwi · " + (clues.Count == 0 ? "词形匹配" : string.Join("、", clues)), unknown, named, quoted,
+            Identity: title ? "固定称谓" : named && (before.Contains("별명") || TemporaryName().IsMatch(before)) ? "临时命名" :
+                named || apposition || inList ? "正式专名" : domain ? "世界观概念" : null);
     }
 }

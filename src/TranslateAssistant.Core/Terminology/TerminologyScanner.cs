@@ -3,7 +3,7 @@ using TranslateAssistant.Core.Assistant;
 
 namespace TranslateAssistant.Core.Terminology;
 
-public enum TermScanStage { Analyze, Reconcile, Review, Recheck, Aggregate }
+public enum TermScanStage { Analyze, Reconcile, Review, Recheck, Match, Aggregate }
 
 public sealed record TermScanProgress(TermScanStage Stage, int Completed = 0, int Total = 0,
     int Page = 0, int Batch = 0, int Batches = 0, int BatchSize = 0, int CacheHits = 0);
@@ -65,7 +65,7 @@ public static class TerminologyScanner
         IReadOnlyList<AgentSentence> sentences, IReadOnlySet<int> pages, AnalysisLanguage language,
         IReadOnlyCollection<TermConcept> existing, ICjkNlpSegmenter segmenter,
         CancellationToken cancellation = default, IProgress<string>? progress = null, TermReviewService? review = null,
-        IProgress<TermScanProgress>? scanProgress = null)
+        IProgress<TermScanProgress>? scanProgress = null, bool fullCorpus = false)
     {
         ITermStrategy strategy = language switch
         {
@@ -97,54 +97,82 @@ public static class TerminologyScanner
         if (review != null)
             hits = await review.ReviewAsync(hits, language.Code(), progress, cancellation, scanProgress).ConfigureAwait(false);
         cancellation.ThrowIfCancellationRequested();
+        var prior = existing.Where(t => t.PrimaryForm.Language == language.Code()).ToArray();
+        scanProgress?.Report(new(TermScanStage.Match));
+        if (fullCorpus && strategy is KoreanTerms korean)
+            await korean.AppendCorpusMorphology(hits, sentences, pages, segmenter, progress, scanProgress, cancellation)
+                .ConfigureAwait(false);
+        hits = strategy.CompleteMatches(hits, fullCorpus ? sentences : inputs, prior, cancellation);
+        cancellation.ThrowIfCancellationRequested();
         scanProgress?.Report(new(TermScanStage.Aggregate));
-        return Aggregate(language.Code(), pages, hits, existing);
+        return Aggregate(language.Code(), pages, hits, existing, fullCorpus && strategy is KoreanTerms);
     }
 
     private static IReadOnlyList<TermConcept> Aggregate(string language, IReadOnlySet<int> pages,
-        IEnumerable<TermHit> hits, IReadOnlyCollection<TermConcept> existing)
+        IEnumerable<TermHit> hits, IReadOnlyCollection<TermConcept> existing, bool refreshed = false)
     {
         var index = new Dictionary<string, TermConcept>(StringComparer.OrdinalIgnoreCase);
         foreach (var term in existing.Where(t => t.PrimaryForm.Language.Equals(language, StringComparison.OrdinalIgnoreCase)))
         {
-            index.TryAdd(term.PrimaryForm.Lemma ?? term.PrimaryForm.Surface, term);
-            foreach (var alias in term.PrimaryForm.SafeAliases)
-                index.TryAdd(alias, term);
+            index.TryAdd(term.CanonicalName, term);
         }
+
+        foreach (var aliases in index.Values.ToArray().SelectMany(t => t.PrimaryForm.SafeAliases.Select(a => (a, t)))
+            .GroupBy(x => x.a, StringComparer.OrdinalIgnoreCase))
+            if (aliases.DistinctBy(x => x.t.Id).Count() == 1)
+                index.TryAdd(aliases.Key, aliases.First().t);
 
         var result = new List<TermConcept>();
         var now = DateTimeOffset.UtcNow;
         var matched = new HashSet<string>();
-        foreach (var group in hits.GroupBy(h => index.TryGetValue(h.Lemma, out var t) ? t.PrimaryForm.Lemma ?? t.PrimaryForm.Surface : h.Lemma,
+        foreach (var group in hits.GroupBy(h => index.TryGetValue(h.Lemma, out var t) ? t.CanonicalName : h.Lemma,
                      StringComparer.OrdinalIgnoreCase))
         {
             index.TryGetValue(group.Key, out var prior);
             if (prior?.Status is TermStatus.Rejected or TermStatus.Deprecated)
                 continue;
             if (prior != null) matched.Add(prior.Id);
-            var matches = group.DistinctBy(h => (h.Sentence.Page, h.Sentence.Id, h.Start)).ToArray();
+            var matches = group.GroupBy(h => (h.Sentence.Page, h.Sentence.Id, h.Start))
+                .Select(g => g.MaxBy(h => h.Weight)!).OrderBy(h => h.Sentence.Page).ThenBy(h => h.Sentence.Id).ThenBy(h => h.Start).ToArray();
             var best = matches.MaxBy(h => h.Weight)!;
             int spread = matches.Select(h => h.Sentence.Page).Distinct().Count();
-            int contexts = matches.Select(h => h.Sentence.Id).Distinct().Count();
+            int contexts = matches.Select(h => (h.Sentence.Page, h.Sentence.Id)).Distinct().Count();
             // Repetition strengthens independent lexical/contextual evidence, but cannot qualify a weak item alone.
-            double confidence = Math.Round(Math.Min(.99, best.Weight +
+            double eligibility = Math.Round(Math.Min(.99, best.Weight +
                 Math.Min(.12, .045 * Math.Log2(matches.Length)) + Math.Min(.09, .04 * (spread - 1)) +
                 (contexts > 1 ? .05 : 0)), 3);
-            if (prior is null && confidence < .50)
+            if (prior is null && eligibility < .50)
                 continue;
 
+            double local = best.LocalWeight ?? best.Weight;
+            double validity = Math.Clamp(.20 + .70 * local + (best.LocalWeight.HasValue ? .11 : 0)
+                + Math.Min(.08, .025 * Math.Log2(contexts)), .05, .97);
+            double identity = best.Named ? .93 : best.Alias != null ? .76 : best.Oov ? .59 :
+                best.Upos == "PROPN" || best.Identity != null ? .82 : .63;
+            if (spread > 1) identity += .03;
+            if (matches.Any(m => m.Alias != null)) identity = Math.Min(identity, .78);
+            double matching = matches.Average(h => h.Reliability * (h.Sentence.Disagreement ? .84 : .97));
+            string role = best.Identity ?? (best.Kind == TermKind.RoleTitle ? "固定称谓" :
+                best.Kind is TermKind.Person or TermKind.Place or TermKind.Organization || best.Upos == "PROPN" ? "正式专名" :
+                best.Kind == TermKind.WorldConcept && best.Weight >= .5 ? "世界观概念" : "普通词汇");
+            var assessment = new TermAssessment(Math.Round(validity, 3), Math.Round(identity, 3), Math.Round(matching, 3), role);
+            double confidence = Math.Round(validity * .6 + identity * .22 + matching * .18, 3);
+
             var occurrences = SampleContexts((prior?.Occurrences ?? [])
-                .Where(o => !pages.Contains(o.Page + 1) || (o.Start == null &&
-                    !matches.Any(h => h.Sentence.Page == o.Page + 1 && h.Sentence.Id == o.SentenceId)))
+                .Where(o => !refreshed && (!pages.Contains(o.Page + 1) || (o.Start == null &&
+                    !matches.Any(h => h.Sentence.Page == o.Page + 1 && h.Sentence.Id == o.SentenceId))))
                 .Concat(matches.Select(h => new TermOccurrence(h.Sentence.Page - 1, h.Sentence.Id,
                     h.Sentence.Original, h.Sentence.Translation)
                     { Start = h.Start, Surface = h.Surface, NativePos = h.Native, Basis = h.Reason }))
                 .OrderBy(o => o.Page)).ToArray();
             string[] variants = [.. matches.Select(h => h.Surface).Where(s => s != group.Key)
                 .Concat(prior?.PrimaryForm.SafeVariants ?? []).Distinct(StringComparer.OrdinalIgnoreCase)];
-            var form = new TermForm(language, best.Surface, group.Key, best.Native, best.Upos, Variants: variants);
+            string[] aliases = [.. matches.Select(h => h.Alias).OfType<string>().Concat(prior?.PrimaryForm.SafeAliases ?? [])
+                .Where(a => a != group.Key).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal)];
+            var form = new TermForm(language, group.Key, group.Key, best.Native, best.Upos,
+                Aliases: aliases.Length == 0 ? null : aliases, Variants: variants);
             var evidence = new TermEvidence("Scanner", best.Reason,
-                $"{best.Native ?? best.Upos} · 本次 {matches.Length} 处 · {spread} 页 · {confidence:P0}");
+                $"{best.Native ?? best.Upos} · 本次 {matches.Length} 处 · {spread} 页 · {confidence:P0}") { Assessment = assessment };
             if (prior is null)
             {
                 result.Add(new TermConcept("term-" + Guid.NewGuid().ToString("N")[..12], best.Kind,
@@ -152,18 +180,17 @@ public static class TerminologyScanner
                     { Confidence = confidence });
                 continue;
             }
-            bool unattended = prior.Status == TermStatus.Candidate && prior.Reviews.Length == 0 &&
-                prior.Labels.Length == 0 && prior.CustomKind == null && prior.Definition.Length == 0 &&
-                prior.Evidence.All(e => e.Source is "Scanner" or "Rule");
+            bool unattended = prior.IsUnreviewedScan;
             bool legacy = unattended && prior.PrimaryForm.NativePos == null &&
                 prior.Reviews.Length == 0 && prior.Evidence.Any(e => e.Source == "Rule");
             TermEvidence[] reasons = [.. prior.Evidence.Where(e => e.Source != "Scanner" &&
                 !(legacy && e.Source == "Rule")), evidence];
-            if (occurrences.SequenceEqual(prior.Occurrences) && reasons.SequenceEqual(prior.Evidence))
+            if (occurrences.SequenceEqual(prior.Occurrences) && reasons.SequenceEqual(prior.Evidence) &&
+                (!unattended || prior.PrimaryForm.Surface == form.Surface && prior.PrimaryForm.SafeAliases.SequenceEqual(aliases)))
                 continue;
             result.Add(prior with
             {
-                PrimaryForm = legacy ? form with { Aliases = prior.PrimaryForm.Aliases } :
+                PrimaryForm = unattended ? form :
                     prior.PrimaryForm with { Variants = variants },
                 Kind = legacy || unattended && best.Weight >= .72 ? best.Kind : prior.Kind,
                 Occurrences = occurrences, Evidence = reasons, Confidence = confidence, UpdatedAt = now

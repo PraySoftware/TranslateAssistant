@@ -64,10 +64,16 @@ public sealed record TermOccurrence(
     public string? Basis { get; init; }
 }
 
+public sealed record TermAssessment(double Validity, double Identity, double Matching, string SemanticRole);
+
 public sealed record TermEvidence(
     string Source,
     string Summary,
-    string? Detail = null);
+    string? Detail = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TermAssessment? Assessment { get; init; }
+}
 
 public sealed record TermReview(
     TermStatus Status,
@@ -94,6 +100,12 @@ public sealed record TermConcept(
     DateTimeOffset UpdatedAt)
 {
     public double? Confidence { get; init; }
+    [JsonIgnore]
+    public string CanonicalName => KoreanTerms.Canonical(PrimaryForm);
+    internal bool IsUnreviewedScan => Status == TermStatus.Candidate && Reviews.Length == 0 &&
+        Labels.Length == 0 && CustomKind == null && Definition.Length == 0 &&
+        Evidence.Length > 0 && Evidence.All(e => e.Source is "Scanner" or "Rule");
+
     public int Frequency => Occurrences.Length;
     public int ContextSampleCount => Occurrences.Count(o => o.Excerpt.Length != 0);
 

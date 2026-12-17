@@ -1271,6 +1271,13 @@ public sealed partial class TerminologyWindow : Window
         RefreshShortcutBar();
 
         bool cmd = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
+        if (cmd && e.Key == Key.F)
+        {
+            e.Handled = true;
+            SearchBox.Focus();
+            SearchBox.SelectAll();
+            return;
+        }
         if (!IsTypingInField && cmd && e.Key == Key.A)
         {
             e.Handled = true;
@@ -1330,7 +1337,7 @@ public sealed partial class TerminologyWindow : Window
                 e.Handled = true;
                 MoveSelection(-1);
                 break;
-            case Key.A:
+            case Key.E or Key.A:
                 e.Handled = true;
                 AcceptClicked(this, new RoutedEventArgs());
                 break;
@@ -1338,16 +1345,20 @@ public sealed partial class TerminologyWindow : Window
                 e.Handled = true;
                 LockClicked(this, new RoutedEventArgs());
                 break;
-            case Key.Delete when e.KeyModifiers == KeyModifiers.None:
+            case Key.W:
+                e.Handled = true;
+                NeedsContextClicked(this, new RoutedEventArgs());
+                break;
+            case Key.I:
+                e.Handled = true;
+                RejectClicked(this, new RoutedEventArgs());
+                break;
+            case Key.X or Key.Delete when e.KeyModifiers == KeyModifiers.None:
                 e.Handled = true;
                 if (checkedTerms.Count > 0)
                     DeleteTerms(checkedTerms);
                 else
                     DeleteTerm(selectedTermId);
-                break;
-            case Key.X:
-                e.Handled = true;
-                RejectClicked(this, new RoutedEventArgs());
                 break;
         }
     }
@@ -1422,17 +1433,18 @@ public sealed partial class TerminologyWindow : Window
         {
             TermModeText.Text = Ui.Text("已多选");
             BlenderShortcutBar.Populate(TermShortcutHints,
-                [new("Del", Ui.Text("删除所选")), new($"{cmd}+A", Ui.Text("全选")), new("Esc", Ui.Text("清空多选"))]);
+                [new("X / Del", Ui.Text("删除所选")), new($"{cmd}+A", Ui.Text("全选")), new("Esc", Ui.Text("清空多选"))]);
             return;
         }
         TermModeText.Text = Ui.Text("术语审阅");
         BlenderShortcutBar.Populate(TermShortcutHints,
         [
             new("↑ / ↓", Ui.Text("切换词条")),
-            new("A", Ui.Text("确认")),
+            new("E", Ui.Text("确认")),
             new("L", Ui.Text("锁定")),
-            new("X", Ui.Text("排除")),
-            new("Del", Ui.Text("删除")),
+            new("W", Ui.Text("稍后再审")),
+            new("I", Ui.Text("排除")),
+            new("X", Ui.Text("删除")),
             new("/", Ui.Text("搜索")),
             new("N", Ui.Text("快速新建")),
             new("F5", Ui.Text("扫描")),

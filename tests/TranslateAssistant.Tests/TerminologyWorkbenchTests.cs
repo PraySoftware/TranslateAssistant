@@ -315,11 +315,28 @@ public sealed class TermSelectionTests(WordUiFixture ui)
                 Assert.Equal("auto saved note", session.GetTerms().Single(t => t.Id == "t1").Definition);
                 Assert.Equal("다라마", window.FindControl<TextBlock>("DetailTitle")!.Text);
 
-                // Confirm t2 via 'A' -> should advance to t3 instead of jumping back to t1
-                window.RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.A });
+                // Confirm t2 via 'E' (unified with reader confirm shortcut) -> should advance to t3 instead of jumping back to t1
+                window.RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.E });
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                 Assert.Equal(TermStatus.Accepted, session.GetTerms().Single(t => t.Id == "t2").Status);
                 Assert.Equal("바사아", window.FindControl<TextBlock>("DetailTitle")!.Text);
+
+                // Mark t3 as NeedsContext via 'W' (unified with reader review shortcut)
+                window.RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.W });
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                Assert.Equal(TermStatus.NeedsContext, session.GetTerms().Single(t => t.Id == "t3").Status);
+
+                // Remaining candidate t1: reject via 'I', then switch to all and delete via 'X'
+                window.RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.I });
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                Assert.Equal(TermStatus.Rejected, session.GetTerms().Single(t => t.Id == "t1").Status);
+
+                window.FindControl<Button>("StatusAllButton")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                int beforeDelete = session.GetTerms().Count;
+                window.RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.X });
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                Assert.Equal(beforeDelete - 1, session.GetTerms().Count);
             }
             finally { window.Close(); }
         }, CancellationToken.None);

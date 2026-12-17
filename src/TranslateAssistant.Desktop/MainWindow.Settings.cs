@@ -15,9 +15,23 @@ public sealed partial class MainWindow
     private readonly AssistantCredentialStore credentialStore = new();
     private AppSettings settings = new();
     private AiProvider[] configured = [];
+    private bool useCredentialStore;
+    private bool assistantKeyLoaded;
     private string? credentialError;
-    private AiProvider[] ActiveProviders() => AiProvider.Resolve(configured);
+    private AiProvider[] ActiveProviders()
+    {
+        EnsureAssistantKeyLoaded();
+        return AiProvider.Resolve(configured);
+    }
     internal static void ReportProviderFailure(string details) => App.Log.Write("AI", "服务请求", "失败", details);
+
+    private void EnsureAssistantKeyLoaded()
+    {
+        if (!useCredentialStore || assistantKeyLoaded)
+            return;
+        assistantKeyLoaded = true;
+        LoadAssistantKey();
+    }
 
     private void LoadAssistantKey()
     {
@@ -39,6 +53,7 @@ public sealed partial class MainWindow
         if (busyWithFile || closing)
             return;
 
+        EnsureAssistantKeyLoaded();
         DocumentSession? document = session;
         int? projectDpi = document?.ProjectPath is not null ? document.State.Dpi : null;
         string paddleDevice = $"PaddleOCR {RuntimeDeviceStatus(paddleRuntime, worker)}";

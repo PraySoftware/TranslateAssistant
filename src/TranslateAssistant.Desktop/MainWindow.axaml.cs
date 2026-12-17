@@ -47,7 +47,7 @@ public sealed partial class MainWindow : Window
 
     public MainWindow() : this(null) { }
 
-    public MainWindow(string? initialPath) : this(initialPath, new AppSettingsStore()) => LoadAssistantKey();
+    public MainWindow(string? initialPath) : this(initialPath, new AppSettingsStore()) => useCredentialStore = true;
 
     internal MainWindow(string? initialPath, AppSettingsStore settingsStore)
     {
@@ -120,19 +120,102 @@ public sealed partial class MainWindow : Window
             Application.Current?.ApplicationLifetime is not Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)
             return;
         launchSplashShown = true;
+        var okBrush = SolidColorBrush.Parse("#2E7D32");
+        var pendingBrush = SolidColorBrush.Parse("#B06000");
+        var mutedBrush = SolidColorBrush.Parse("#9AA892");
+
         LaunchSplashVersion.Text = $"v{TranslateAssistant.Core.Updates.AppUpdateService.GetCurrentVersion().ToString(3)}";
+        CheckDotCore.Background = CheckDotOcr.Background = CheckDotAgent.Background = CheckDotUpdate.Background = mutedBrush;
+        CheckTextCore.Text = CheckTextOcr.Text = CheckTextAgent.Text = Ui.Text("检测中…");
+        CheckTextUpdate.Text = settings.CheckUpdatesOnStartup ? Ui.Text("检查中…") : Ui.Text("已关闭");
+        LaunchSplashProgress.Value = 15;
+        LaunchSplashPercent.Text = "15%";
         LaunchSplashOverlay.Opacity = 1;
         LaunchSplashOverlay.IsVisible = true;
-        MaterialMotion.PopIn(LaunchSplashCard, startScale: 0.94, dy: 14, durationMs: 240);
+        MaterialMotion.PopIn(LaunchSplashCard, startScale: 0.95, dy: 14, durationMs: 240);
+
         launchSplashCts?.Cancel();
         launchSplashCts = new CancellationTokenSource();
         var token = launchSplashCts.Token;
+
         try
         {
-            await Task.Delay(580, token);
+            // 1. Core & PDFium native library check (fast, local, zero Keychain access)
+            bool pdfReady = await Task.Run(() =>
+            {
+                string libName = OperatingSystem.IsWindows() ? "pdfium.dll"
+                    : OperatingSystem.IsMacOS() ? "libpdfium.dylib" : "libpdfium.so";
+                return File.Exists(Path.Combine(AppContext.BaseDirectory, libName)) ||
+                       Directory.EnumerateFiles(AppContext.BaseDirectory, libName, SearchOption.AllDirectories).Any();
+            }, token);
+            if (token.IsCancellationRequested) return;
+            CheckDotCore.Background = pdfReady ? okBrush : pendingBrush;
+            CheckTextCore.Text = pdfReady ? Ui.Text("就绪") : Ui.Text("开发运行时");
+            LaunchSplashProgress.Value = 45;
+            LaunchSplashPercent.Text = "45%";
+
+            // 2. Local OCR cache check (non-blocking, never downloads on startup)
+            var (hasPaddle, hasSurya) = await Task.Run(() =>
+            {
+                string root = string.IsNullOrWhiteSpace(settings.OcrDataDirectory)
+                    ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TranslateAssistant")
+                    : new OcrStorage(settings.OcrDataDirectory).Root;
+                bool paddle = Directory.Exists(Path.Combine(root, "ocr-venv")) || Directory.Exists(Path.Combine(root, "models"))
+                    || Directory.Exists(Path.Combine(root, "paddle"));
+                bool surya = Directory.Exists(Path.Combine(root, "surya-venv")) || Directory.Exists(Path.Combine(root, "surya-models"))
+                    || Directory.Exists(Path.Combine(root, "surya"));
+                return (paddle, surya);
+            }, token);
+            if (token.IsCancellationRequested) return;
+            CheckDotOcr.Background = hasPaddle || hasSurya ? okBrush : pendingBrush;
+            CheckTextOcr.Text = hasPaddle && hasSurya ? Ui.Text("双引擎已缓存")
+                : hasPaddle || hasSurya ? Ui.Text("单引擎已缓存") : Ui.Text("按需准备");
+            LaunchSplashProgress.Value = 70;
+            LaunchSplashPercent.Text = "70%";
+
+            // 3. Pi Agent runtime check
+            bool agentReady = await Task.Run(() =>
+                Directory.Exists(Path.Combine(AppContext.BaseDirectory, "agent")) ||
+                File.Exists(Path.Combine(AppContext.BaseDirectory, "agent", "package.json")), token);
+            if (token.IsCancellationRequested) return;
+            CheckDotAgent.Background = agentReady ? okBrush : pendingBrush;
+            CheckTextAgent.Text = agentReady ? Ui.Text("已就绪") : Ui.Text("按需加载");
+            LaunchSplashProgress.Value = 88;
+            LaunchSplashPercent.Text = "88%";
+
+            // 4. Non-blocking update status peek (capped at 750ms so slow network never delays launch)
+            if (settings.CheckUpdatesOnStartup)
+            {
+                try
+                {
+                    using var updateTimeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    updateTimeout.CancelAfter(750);
+                    var info = await updateService.CheckForUpdateAsync(token: updateTimeout.Token);
+                    if (!token.IsCancellationRequested)
+                    {
+                        CheckDotUpdate.Background = info.IsUpdateAvailable ? pendingBrush : okBrush;
+                        CheckTextUpdate.Text = info.IsUpdateAvailable
+                            ? Ui.Format($"发现 {info.TagName}")
+                            : Ui.Text("已是最新");
+                    }
+                }
+                catch
+                {
+                    if (!token.IsCancellationRequested)
+                    {
+                        CheckDotUpdate.Background = mutedBrush;
+                        CheckTextUpdate.Text = Ui.Text("后台继续");
+                    }
+                }
+            }
+
+            if (token.IsCancellationRequested) return;
+            LaunchSplashProgress.Value = 100;
+            LaunchSplashPercent.Text = "100%";
+            await Task.Delay(520, token);
         }
         catch (OperationCanceledException) { }
-        await MaterialMotion.FadeOutAndHideAsync(LaunchSplashOverlay, 210, CancellationToken.None);
+        await MaterialMotion.FadeOutAndHideAsync(LaunchSplashOverlay, 240, CancellationToken.None);
     }
 
     private void CancelLaunchSplash()

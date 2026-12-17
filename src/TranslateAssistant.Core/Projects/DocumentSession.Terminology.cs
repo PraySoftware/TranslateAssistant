@@ -375,4 +375,18 @@ public sealed partial class DocumentSession
             return 0;
         return UpsertTerms(bundle.Entries);
     }
+
+    public byte[] ExportTerminologyDelimited(char delimiter) =>
+        TerminologyDelimitedCodec.Export(GetTerms(), delimiter);
+
+    public int ImportTerminologyDelimited(
+        byte[] bytes,
+        char delimiter,
+        string defaultSourceLanguage = "ko",
+        string defaultTargetLanguage = "zh")
+    {
+        IReadOnlyList<TermConcept> imported = TerminologyDelimitedCodec.Import(
+            bytes, delimiter, GetTerms(), defaultSourceLanguage, defaultTargetLanguage);
+        return UpsertTerms(imported);
+    }
 }

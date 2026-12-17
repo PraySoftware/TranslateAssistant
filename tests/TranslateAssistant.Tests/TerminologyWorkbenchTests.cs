@@ -1,3 +1,4 @@
+using System.Text;
 using Avalonia;
 using Avalonia.Controls;
 using TranslateAssistant.Core.Analysis;
@@ -310,6 +311,114 @@ public sealed class TerminologyWorkbenchTests
         Assert.False(DocumentSession.ContainsTerm("Part Start", "Art"));
     }
 
+    [Fact]
+    public async Task DelimitedCsvAndTsvRoundTripPreservesSpecialCharsAndOccurrences()
+    {
+        using var files = new TestFiles();
+        using var input = File.OpenRead(files.WritePdf());
+        using var session = await DocumentSession.ImportAsync(input, "terms.pdf");
+        DateTimeOffset created = DateTimeOffset.UtcNow.AddDays(-2);
+        TermOccurrence occurrence = new(1, "s1", "에린, \"하늘\" is here", "艾琳在这里")
+        {
+            Start = 0,
+            Surface = "에린, \"하늘\""
+        };
+        var term = new TermConcept(
+            "erin",
+            TermKind.Other,
+            TermStatus.Locked,
+            new TermForm("ko", "에린, \"하늘\"", "에린", Aliases: ["에린이", "하늘, \"별\""]),
+            [
+                new TermLabel("zh", "艾琳, \"精灵\""),
+                new TermLabel("en", "Erin"),
+                new TermLabel("ja", "エリン"),
+                new TermLabel("ko", "에린")
+            ],
+            [occurrence],
+            [new TermEvidence("Scanner", "测试证据")],
+            [new TermReview(TermStatus.Locked, created, "锁定")],
+            new GlossaryRule(StyleNote: "保持一致"),
+            "第一行, \"注释\"\n第二行\r\n第三行",
+            created,
+            created)
+        {
+            CustomKind = "角色, 自定义",
+            Confidence = .87
+        };
+        session.UpsertTerm(term);
+        var original = Assert.Single(session.GetTerms());
+        byte[] csv = session.ExportTerminologyDelimited(',');
+        byte[] tsv = session.ExportTerminologyDelimited('\t');
+        Assert.Equal([0xEF, 0xBB, 0xBF], csv.Take(3));
+        string exported = Encoding.UTF8.GetString(csv, 3, csv.Length - 3);
+        Assert.StartsWith("Id,Status,SourceLanguage,Surface,Lemma,Category,Aliases,TargetZh,TargetEn,TargetJa,TargetKo,Definition,Frequency\r\n", exported);
+        Assert.Contains("\"에린, \"\"하늘\"\"\"", exported);
+        Assert.Contains("\"第一行, \"\"注释\"\"\n第二行\r\n第三行\"", exported);
+
+        Assert.Equal(1, session.ImportTerminologyDelimited(csv, ','));
+        AssertRoundTripped(original, Assert.Single(session.GetTerms()));
+        Assert.Equal(ProjectUndoKind.Terminology, session.UndoLastChange());
+        Assert.Equal(original, Assert.Single(session.GetTerms()));
+
+        Assert.Equal(1, session.ImportTerminologyDelimited(tsv, '\t'));
+        AssertRoundTripped(original, Assert.Single(session.GetTerms()));
+        Assert.Equal(ProjectUndoKind.Terminology, session.UndoLastChange());
+        Assert.Equal(original, Assert.Single(session.GetTerms()));
+
+        static void AssertRoundTripped(TermConcept expected, TermConcept actual)
+        {
+            Assert.Equal(expected.Id, actual.Id);
+            Assert.Equal(expected.Status, actual.Status);
+            Assert.Equal(expected.PrimaryForm.Language, actual.PrimaryForm.Language);
+            Assert.Equal(expected.PrimaryForm.Surface, actual.PrimaryForm.Surface);
+            Assert.Equal(expected.CanonicalName, actual.CanonicalName);
+            Assert.Equal(expected.Category, actual.Category);
+            Assert.Equal(expected.CustomKind, actual.CustomKind);
+            Assert.Equal(expected.PrimaryForm.SafeAliases, actual.PrimaryForm.SafeAliases);
+            Assert.Equal(expected.PreferredTranslation("zh"), actual.PreferredTranslation("zh"));
+            Assert.Equal(expected.PreferredTranslation("en"), actual.PreferredTranslation("en"));
+            Assert.Equal(expected.PreferredTranslation("ja"), actual.PreferredTranslation("ja"));
+            Assert.Equal(expected.PreferredTranslation("ko"), actual.PreferredTranslation("ko"));
+            Assert.Equal(expected.Definition, actual.Definition);
+            Assert.Equal(expected.Occurrences, actual.Occurrences);
+            Assert.Equal(expected.Frequency, actual.Frequency);
+            Assert.Equal(expected.Evidence, actual.Evidence);
+            Assert.Equal(expected.Reviews, actual.Reviews);
+            Assert.Equal(expected.Rule, actual.Rule);
+            Assert.Equal(expected.Confidence, actual.Confidence);
+            Assert.Equal(expected.CreatedAt, actual.CreatedAt);
+        }
+    }
+
+    [Fact]
+    public async Task DelimitedImportSupportsSimpleTwoColumnSpreadsheet()
+    {
+        using var files = new TestFiles();
+        using var input = File.OpenRead(files.WritePdf());
+        using var session = await DocumentSession.ImportAsync(input, "terms.pdf");
+        byte[] bytes = Encoding.UTF8.GetBytes("原文,译名\n에린,艾琳\n새벽,黎明\n");
+        Assert.Equal(2, session.ImportTerminologyDelimited(bytes, ','));
+        IReadOnlyList<TermConcept> terms = session.GetTerms();
+        Assert.Equal(2, terms.Count);
+        Assert.All(terms, item =>
+        {
+            Assert.Equal(TermStatus.Accepted, item.Status);
+            Assert.Equal("ko", item.PrimaryForm.Language);
+            Assert.StartsWith("term-", item.Id);
+            Assert.Equal(13, item.Id.Length);
+            var evidence = Assert.Single(item.Evidence);
+            Assert.Equal("Import", evidence.Source);
+            Assert.Equal("从表格导入", evidence.Summary);
+        });
+        TermConcept? erin = session.FindTermMatch("에린");
+        Assert.NotNull(erin);
+        Assert.Equal("에린", erin!.PrimaryForm.Surface);
+        Assert.Equal("艾琳", erin.PreferredTranslation("zh"));
+        Assert.Equal("黎明", session.FindTermMatch("새벽")?.PreferredTranslation("zh"));
+        Assert.Equal(ProjectUndoKind.Terminology, session.UndoLastChange());
+        Assert.Empty(session.GetTerms());
+    }
+
     internal static TermConcept Term() => new("erin", TermKind.Other, TermStatus.Locked, new TermForm("ko", "에린"),
         [new TermLabel("en", "Erin", Notes: "保留注释")], [], [], [], new GlossaryRule(), "",
         DateTimeOffset.UtcNow, DateTimeOffset.UtcNow) { CustomKind = "精灵" };
@@ -516,6 +625,38 @@ public sealed class TermSelectionTests(WordUiFixture ui)
                 Assert.True(window.FindControl<Border>("BatchActionBar")!.IsVisible);
                 batchLock.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                 Assert.All(session.GetTerms(), t => Assert.Equal(TermStatus.Locked, t.Status));
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task VirtualizedListHandlesLargeCatalogAndKeyboardSelection()
+    {
+        using var files = new TestFiles();
+        using var input = File.OpenRead(files.WritePdf());
+        using var session = await DocumentSession.ImportAsync(input, "terms.pdf");
+        var baseTerm = TerminologyWorkbenchTests.Term() with { Status = TermStatus.Candidate, Labels = [] };
+        TermConcept[] bulk = Enumerable.Range(1, 250)
+            .Select(i => baseTerm with { Id = $"t{i:D3}", PrimaryForm = new TermForm("ko", $"용어{i:D3}") })
+            .ToArray();
+        session.UpsertTerms(bulk);
+        await ui.Session.Dispatch(() =>
+        {
+            var window = new TranslateAssistant.Desktop.TerminologyWindow(session, AnalysisLanguage.Korean,
+                "zh", () => throw new InvalidOperationException(), () => [], () => default);
+            try
+            {
+                window.Show();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                var list = window.FindControl<ListBox>("CandidateList")!;
+                Assert.Equal(250, list.ItemCount);
+                Assert.Equal("용어001", window.FindControl<TextBlock>("DetailTitle")!.Text);
+
+                window.Focus();
+                window.RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.Down });
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                Assert.Equal("용어002", window.FindControl<TextBlock>("DetailTitle")!.Text);
             }
             finally { window.Close(); }
         }, CancellationToken.None);

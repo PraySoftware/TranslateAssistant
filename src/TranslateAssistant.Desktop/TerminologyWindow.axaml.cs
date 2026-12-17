@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
@@ -38,7 +39,7 @@ public sealed partial class TerminologyWindow : Window
     private string? rangeAnchor;
     private string? editingId;
     private TermConcept[] currentFiltered = [];
-    private Border? selectedRowBorder;
+    private bool suppressSelectionChanged;
     private bool suppressDetailEvents;
     private bool detailDirty;
     private KeyModifiers heldModifiers = KeyModifiers.None;
@@ -92,6 +93,7 @@ public sealed partial class TerminologyWindow : Window
 
         SortPicker.ItemsSource = SortLabels;
         SortPicker.SelectedIndex = 0;
+        CandidateList.ItemTemplate = new FuncDataTemplate<TermConcept>((term, _) => term is null ? null : BuildRow(term));
 
         AddHandler(KeyDownEvent, HandleWindowKeyDown, RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, HandleWindowKeyUp, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -117,11 +119,11 @@ public sealed partial class TerminologyWindow : Window
     private void QuickGridResized(object? sender, SizeChangedEventArgs e)
     {
         bool narrow = e.NewSize.Width < 380;
-        Grid.SetColumnSpan(QuickSourceBox, narrow ? 2 : 1);
+        Grid.SetColumnSpan(QuickSourceBox, narrow ? 3 : 2);
         Grid.SetColumnSpan(QuickTranslationBox, narrow ? 2 : 1);
         Grid.SetColumn(QuickKindPicker, narrow ? 0 : 2);
         Grid.SetRow(QuickKindPicker, narrow ? 2 : 0);
-        QuickKindPicker.Margin = new Thickness(0, narrow ? 7 : 0, 0, 0);
+        QuickKindPicker.Margin = new Thickness(0, narrow ? 6 : 0, 0, 0);
         Grid.SetRow(QuickAddButton, narrow ? 2 : 1);
         Grid.SetColumn(QuickAddButton, narrow ? 1 : 2);
         Grid.SetColumnSpan(QuickAddButton, narrow ? 2 : 1);
@@ -516,16 +518,29 @@ public sealed partial class TerminologyWindow : Window
         {
             var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = Ui.Text("导入术语库 JSON"),
+                Title = Ui.Text("导入术语库"),
                 AllowMultiple = false,
-                FileTypeFilter = [new FilePickerFileType(Ui.Text("JSON 术语库")) { Patterns = ["*.json"] }]
+                FileTypeFilter =
+                [
+                    new FilePickerFileType(Ui.Text("术语库文件")) { Patterns = ["*.json", "*.csv", "*.tsv"] },
+                    new FilePickerFileType(Ui.Text("JSON 术语库")) { Patterns = ["*.json"] },
+                    new FilePickerFileType(Ui.Text("CSV 表格")) { Patterns = ["*.csv"] },
+                    new FilePickerFileType(Ui.Text("TSV 制表符表格")) { Patterns = ["*.tsv"] }
+                ]
             });
             if (files.Count == 0)
                 return;
             await using Stream stream = await files[0].OpenReadAsync();
             using var ms = new MemoryStream();
             await stream.CopyToAsync(ms);
-            int count = owner.ImportTerminologyJson(ms.ToArray());
+            byte[] payload = ms.ToArray();
+            string ext = Path.GetExtension(files[0].Name).ToLowerInvariant();
+            int count = ext switch
+            {
+                ".csv" => owner.ImportTerminologyDelimited(payload, ',', SourceLanguage.Code(), TargetCode),
+                ".tsv" => owner.ImportTerminologyDelimited(payload, '\t', SourceLanguage.Code(), TargetCode),
+                _ => owner.ImportTerminologyJson(payload)
+            };
             RefreshList();
             onChanged?.Invoke();
             StatusBarText.Text = Ui.Format($"已导入 {count} 条术语记录。");
@@ -542,15 +557,26 @@ public sealed partial class TerminologyWindow : Window
         {
             using IStorageFile? file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                Title = Ui.Text("导出术语库 JSON"),
+                Title = Ui.Text("导出术语库"),
                 SuggestedFileName = Path.GetFileNameWithoutExtension(owner.State.OriginalName) + "-terminology",
                 DefaultExtension = "json",
-                FileTypeChoices = [new FilePickerFileType(Ui.Text("JSON 术语库")) { Patterns = ["*.json"] }],
+                FileTypeChoices =
+                [
+                    new FilePickerFileType(Ui.Text("JSON 术语库")) { Patterns = ["*.json"] },
+                    new FilePickerFileType(Ui.Text("CSV 表格")) { Patterns = ["*.csv"] },
+                    new FilePickerFileType(Ui.Text("TSV 制表符表格")) { Patterns = ["*.tsv"] }
+                ],
                 ShowOverwritePrompt = true
             });
             if (file is null)
                 return;
-            byte[] bytes = owner.ExportTerminologyJson();
+            string ext = Path.GetExtension(file.Name).ToLowerInvariant();
+            byte[] bytes = ext switch
+            {
+                ".csv" => owner.ExportTerminologyDelimited(','),
+                ".tsv" => owner.ExportTerminologyDelimited('\t'),
+                _ => owner.ExportTerminologyJson()
+            };
             await using Stream stream = await file.OpenWriteAsync();
             await stream.WriteAsync(bytes);
             StatusBarText.Text = Ui.Format($"已导出术语库到 {file.Name}。");
@@ -616,8 +642,6 @@ public sealed partial class TerminologyWindow : Window
         BatchConfirmButton.IsVisible = !hasChecked && batchable > 0;
         BatchConfirmButton.Content = Ui.Format($"批量确认 ({batchable})");
 
-        CandidateList.Children.Clear();
-        selectedRowBorder = null;
         EmptyListHint.IsVisible = scan == null && currentFiltered.Length == 0;
         if (currentFiltered.Length == 0)
             EmptyListHint.Text = query.Length > 0 ? Ui.Text("没有匹配的术语") : Ui.Text("当前筛选下暂无术语");
@@ -632,21 +656,46 @@ public sealed partial class TerminologyWindow : Window
         }
         selectedTermId = selected?.Id;
 
-        foreach (TermConcept term in currentFiltered)
-        {
-            bool isSelected = term.Id == selectedTermId;
-            Border rowControl = BuildRow(term, isSelected);
-            if (isSelected)
-                selectedRowBorder = rowControl;
-            CandidateList.Children.Add(rowControl);
-        }
+        suppressSelectionChanged = true;
+        CandidateList.ItemsSource = null;
+        CandidateList.ItemsSource = currentFiltered;
+        CandidateList.SelectedItem = selected;
+        suppressSelectionChanged = false;
 
-        if (scrollToSelected && selectedRowBorder is not null)
-            Avalonia.Threading.Dispatcher.UIThread.Post(() => selectedRowBorder?.BringIntoView());
+        if (scrollToSelected && selected is not null)
+            CandidateList.ScrollIntoView(selected);
 
         if (!preserveEdits || !detailDirty || selected?.Id != editingId)
             RenderDetail(selected);
         RefreshShortcutBar();
+    }
+
+    private void CandidateSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (suppressSelectionChanged || e.Source != CandidateList)
+            return;
+        if (CandidateList.SelectedItem is not TermConcept term)
+            return;
+        if (selectedTermId == term.Id && checkedTerms.Count == 0)
+            return;
+        if (selectedTermId != term.Id && !CommitPendingEditsIfNeeded())
+        {
+            suppressSelectionChanged = true;
+            CandidateList.SelectedItem = currentFiltered.FirstOrDefault(t => t.Id == selectedTermId);
+            suppressSelectionChanged = false;
+            return;
+        }
+        rangeAnchor = term.Id;
+        bool hadChecked = checkedTerms.Count > 0;
+        checkedTerms.Clear();
+        selectedTermId = term.Id;
+        if (hadChecked)
+            RefreshList(preserveEdits: true);
+        else
+        {
+            RenderDetail(term);
+            RefreshShortcutBar();
+        }
     }
 
     private IEnumerable<TermConcept> SortTerms(IEnumerable<TermConcept> source) => SortPicker.SelectedIndex switch
@@ -715,7 +764,7 @@ public sealed partial class TerminologyWindow : Window
         return badge;
     }
 
-    private Border BuildRow(TermConcept term, bool selected)
+    private Border BuildRow(TermConcept term)
     {
         TermOccurrence[] occs = term.Occurrences;
         string pageInfo = occs.Length > 0 ? Ui.Format($"第 {occs[0].Page + 1} 页 · {term.Frequency} 处 · {term.ContextSampleCount} 条例句") : Ui.Text("手动词条");
@@ -829,24 +878,14 @@ public sealed partial class TerminologyWindow : Window
         outerGrid.Children.Add(contentDock);
 
         var row = new Border { Classes = { "termRow" }, Child = outerGrid, Cursor = new Cursor(StandardCursorType.Hand) };
-        row.Classes.Set("selected", selected);
-        leftCol.PointerPressed += (_, e) =>
+        row.PointerPressed += (_, e) =>
         {
-            if (!e.GetCurrentPoint(leftCol).Properties.IsLeftButtonPressed)
+            if (!e.GetCurrentPoint(row).Properties.IsLeftButtonPressed)
                 return;
             if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta | KeyModifiers.Shift)) != 0)
             {
+                e.Handled = true;
                 ToggleTerm(term.Id, e.KeyModifiers);
-                return;
-            }
-            rangeAnchor = term.Id;
-            if (selectedTermId != term.Id || checkedTerms.Count > 0)
-            {
-                if (selectedTermId != term.Id && !CommitPendingEditsIfNeeded())
-                    return;
-                checkedTerms.Clear();
-                selectedTermId = term.Id;
-                RefreshList(preserveEdits: true);
             }
         };
         return row;

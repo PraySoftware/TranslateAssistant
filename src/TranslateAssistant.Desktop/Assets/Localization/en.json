@@ -1949,5 +1949,12 @@
   "已批量更新 {0} 条术语状态为「{1}」。": "Updated {0} terms to \"{1}\".",
   "已将 {0} 条术语合并至「{1}」。": "Merged {0} terms into \"{1}\".",
   "已自动保存术语修改。": "Saved term edits automatically.",
-  "同时生成建议译名草稿": "Also draft translation suggestions"
+  "同时生成建议译名草稿": "Also draft translation suggestions",
+  "导入…": "Import...",
+  "导出…": "Export...",
+  "导入术语库": "Import terminology",
+  "导出术语库": "Export terminology",
+  "术语库文件": "Terminology files",
+  "CSV 表格": "CSV spreadsheet",
+  "TSV 制表符表格": "TSV spreadsheet"
 }

@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
@@ -27,7 +28,7 @@ public sealed partial class TerminologyWindow : Window
     private readonly Func<AssistantThinkingEffort> getEffort = null!;
     private readonly Func<AiProvider[]> getProviders = null!;
     private readonly Func<CjkNlpSegmenter> createSegmenter = null!;
-    private readonly Action<int>? navigateToPage;
+    private readonly Action<int, string?>? navigateToLocation;
     private readonly Action? onChanged;
 
     private string statusFilter = "all";
@@ -37,6 +38,7 @@ public sealed partial class TerminologyWindow : Window
     private string? rangeAnchor;
     private string? editingId;
     private TermConcept[] currentFiltered = [];
+    private Border? selectedRowBorder;
     private bool suppressDetailEvents;
     private bool detailDirty;
     private KeyModifiers heldModifiers = KeyModifiers.None;
@@ -50,15 +52,16 @@ public sealed partial class TerminologyWindow : Window
         Func<CjkNlpSegmenter> createSegmenter,
         Func<AiProvider[]> getProviders,
         Func<AssistantThinkingEffort> getEffort,
-        Action<int>? navigateToPage = null,
+        Action<int, string?>? navigateToLocation = null,
         Action? onChanged = null) : this()
     {
         this.owner = owner;
         this.createSegmenter = createSegmenter;
         this.getProviders = getProviders;
         this.getEffort = getEffort;
+        Closing += (_, _) => CommitPendingEditsIfNeeded();
         Closed += (_, _) => scan?.Cancel();
-        this.navigateToPage = navigateToPage;
+        this.navigateToLocation = navigateToLocation;
         this.onChanged = onChanged;
 
         ProjectHeader.Text = Ui.Format($"{owner.State.OriginalName} · 项目术语库（第 {CurrentPage + 1} 页 / 共 {owner.Document.PageCount} 页）");
@@ -244,6 +247,8 @@ public sealed partial class TerminologyWindow : Window
     {
         if (sender is not Button { Tag: string tag })
             return;
+        if (!CommitPendingEditsIfNeeded())
+            return;
         statusFilter = tag;
         StatusAllButton.Classes.Set("active", tag == "all");
         StatusCandidateButton.Classes.Set("active", tag == "candidate");
@@ -257,6 +262,8 @@ public sealed partial class TerminologyWindow : Window
     {
         if (sender is not Button { Tag: string tag })
             return;
+        if (!CommitPendingEditsIfNeeded())
+            return;
         kindFilter = tag;
         foreach (Control child in KindChipsPanel.Children)
         {
@@ -269,7 +276,7 @@ public sealed partial class TerminologyWindow : Window
     private void SearchChanged(object? sender, TextChangedEventArgs e)
     {
         ClearSearchButton.IsVisible = !string.IsNullOrEmpty(SearchBox.Text);
-        RefreshList();
+        RefreshList(preserveEdits: true);
     }
 
     private void ClearSearchClicked(object? sender, RoutedEventArgs e)
@@ -400,7 +407,10 @@ public sealed partial class TerminologyWindow : Window
         }
         using var operation = CancellationTokenSource.CreateLinkedTokenSource(owner.Lifetime);
         scan = operation;
+        bool wasScanVisible = ScanPanel.IsVisible;
         ScanPanel.IsVisible = CancelScan.IsEnabled = true;
+        if (!wasScanVisible)
+            MaterialMotion.SlideReveal(ScanPanel, dx: 0, dy: -8, durationMs: 155);
         ScanMessage.IsVisible = EmptyListHint.IsVisible = ScanNotice.IsVisible = false;
         ScanStage.Text = Ui.Text("读取原文");
         ScanDetail.Text = Ui.Format($"正在扫描 {pages.Count} 页…");
@@ -560,7 +570,7 @@ public sealed partial class TerminologyWindow : Window
         }
     }
 
-    private void RefreshList(bool preserveEdits = false)
+    private void RefreshList(bool preserveEdits = false, int? fallbackIndex = null, bool scrollToSelected = false)
     {
         IReadOnlyList<TermConcept> visible = owner.GetTerms();
         UpdateKinds(visible);
@@ -592,22 +602,46 @@ public sealed partial class TerminologyWindow : Window
         SelectAllTerms.IsChecked = checkedTerms.Count == 0 ? false :
             checkedTerms.Count == currentFiltered.Length ? true : null;
         ToolTip.SetTip(SelectAllTerms, checkedTerms.Count > 0 ? Ui.Text("取消全选") : Ui.Text("全选"));
-        BatchDeleteButton.IsVisible = checkedTerms.Count > 0;
+
+        bool hasChecked = checkedTerms.Count > 0;
+        bool wasBatchBarVisible = BatchActionBar.IsVisible;
+        BatchActionBar.IsVisible = hasChecked;
+        if (hasChecked && !wasBatchBarVisible)
+            MaterialMotion.SlideReveal(BatchActionBar, dx: 0, dy: -6, durationMs: 140);
+        BatchSelectionCount.Text = Ui.Format($"已选 {checkedTerms.Count} 项");
+        BatchMergeButton.IsVisible = checkedTerms.Count >= 2;
+        BatchDeleteButton.IsVisible = hasChecked;
         BatchDeleteButton.Content = Ui.Format($"删除所选 ({checkedTerms.Count})");
-        BatchConfirmButton.IsVisible = checkedTerms.Count == 0 && batchable > 0;
+        BatchConfirmButton.IsVisible = !hasChecked && batchable > 0;
         BatchConfirmButton.Content = Ui.Format($"批量确认 ({batchable})");
 
         CandidateList.Children.Clear();
+        selectedRowBorder = null;
         EmptyListHint.IsVisible = scan == null && currentFiltered.Length == 0;
         if (currentFiltered.Length == 0)
             EmptyListHint.Text = query.Length > 0 ? Ui.Text("没有匹配的术语") : Ui.Text("当前筛选下暂无术语");
 
-        TermConcept? selected = currentFiltered.FirstOrDefault(t => t.Id == selectedTermId)
-            ?? currentFiltered.FirstOrDefault();
+        TermConcept? selected = currentFiltered.FirstOrDefault(t => t.Id == selectedTermId);
+        if (selected is null && currentFiltered.Length > 0)
+        {
+            int index = fallbackIndex is { } idx
+                ? Math.Clamp(idx, 0, currentFiltered.Length - 1)
+                : 0;
+            selected = currentFiltered[index];
+        }
         selectedTermId = selected?.Id;
 
         foreach (TermConcept term in currentFiltered)
-            CandidateList.Children.Add(BuildRow(term, term.Id == selectedTermId));
+        {
+            bool isSelected = term.Id == selectedTermId;
+            Border rowControl = BuildRow(term, isSelected);
+            if (isSelected)
+                selectedRowBorder = rowControl;
+            CandidateList.Children.Add(rowControl);
+        }
+
+        if (scrollToSelected && selectedRowBorder is not null)
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => selectedRowBorder?.BringIntoView());
 
         if (!preserveEdits || !detailDirty || selected?.Id != editingId)
             RenderDetail(selected);
@@ -680,18 +714,18 @@ public sealed partial class TerminologyWindow : Window
         return badge;
     }
 
-    private Control BuildRow(TermConcept term, bool selected)
+    private Border BuildRow(TermConcept term, bool selected)
     {
         TermOccurrence[] occs = term.Occurrences;
         string pageInfo = occs.Length > 0 ? Ui.Format($"第 {occs[0].Page + 1} 页 · {term.Frequency} 处 · {term.ContextSampleCount} 条例句") : Ui.Text("手动词条");
         string? translation = term.PreferredTranslation(TargetCode);
         (IBrush fg, IBrush bg) = StatusColors(term.Status);
 
-        var topLine = new WrapPanel { ItemSpacing = 7, LineSpacing = 3 };
+        var topLine = new WrapPanel { ItemSpacing = 6, LineSpacing = 2 };
         topLine.Children.Add(new TextBlock
         {
             Text = term.CanonicalName, TextTrimming = TextTrimming.CharacterEllipsis,
-            FontSize = 14.5,
+            FontSize = 13.5,
             FontWeight = FontWeight.SemiBold,
             VerticalAlignment = VerticalAlignment.Center
         });
@@ -706,19 +740,19 @@ public sealed partial class TerminologyWindow : Window
         topLine.Children.Add(new TextBlock
         {
             Text = string.IsNullOrWhiteSpace(translation) ? Ui.Text("待填写译名") : translation,
-            FontSize = 14,
+            FontSize = 13.5,
             FontWeight = string.IsNullOrWhiteSpace(translation) ? FontWeight.Normal : FontWeight.SemiBold,
             Foreground = string.IsNullOrWhiteSpace(translation) ? App.Brush("ReaderMuted") : App.Brush("ReaderAccent"),
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis
         });
 
-        var metaLine = new WrapPanel { ItemSpacing = 6, LineSpacing = 3 };
+        var metaLine = new WrapPanel { ItemSpacing = 6, LineSpacing = 2 };
         metaLine.Children.Add(new Border
         {
             Background = App.Brush("ReaderInset"),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(6, 1),
+            CornerRadius = new CornerRadius(5),
+            Padding = new Thickness(5, 1),
             Child = new TextBlock { Text = term.CustomKind ?? Ui.Text(term.Category), TextWrapping = TextWrapping.Wrap, FontSize = 10.5, Foreground = App.Brush("ReaderSecondaryInk") }
         });
         metaLine.Children.Add(new TextBlock { Text = pageInfo, Classes = { "termMeta" }, VerticalAlignment = VerticalAlignment.Center });
@@ -727,51 +761,51 @@ public sealed partial class TerminologyWindow : Window
             metaLine.Children.Add(new Border
             {
                 Background = App.Brush("AnalysisTealFill"),
-                CornerRadius = new CornerRadius(6),
+                CornerRadius = new CornerRadius(5),
                 Padding = new Thickness(5, 1),
                 Child = new TextBlock { Text = "Kiwi", FontSize = 10, FontWeight = FontWeight.SemiBold, Foreground = App.Brush("AnalysisTeal") }
             });
         }
 
-        var leftCol = new StackPanel { Spacing = 5, Children = { topLine } };
-        string otherLabels = string.Join("   ·   ", term.Labels
+        var leftCol = new StackPanel { Spacing = 3, Children = { topLine } };
+        string otherLabels = string.Join("  ·  ", term.Labels
             .Where(l => !l.Language.Equals(TargetCode, StringComparison.OrdinalIgnoreCase))
-            .Select(l => $"{l.Language.ToUpperInvariant()}  {l.PreferredLabel}"));
+            .Select(l => $"{l.Language.ToUpperInvariant()} {l.PreferredLabel}"));
         if (otherLabels.Length > 0)
             leftCol.Children.Add(new TextBlock { Text = otherLabels, Classes = { "termMeta" }, TextWrapping = TextWrapping.Wrap });
         leftCol.Children.Add(metaLine);
 
-        // Status pill + 1-click inline triage actions
-        var rightCol = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+        // Inline triage icons (revealed on hover/selection) + always-visible status pill
+        var quickActions = new StackPanel
+        {
+            Classes = { "termQuickActions" },
+            Orientation = Orientation.Horizontal,
+            Spacing = 2,
+            VerticalAlignment = VerticalAlignment.Center
+        };
         if (term.Status != TermStatus.Accepted && term.Status != TermStatus.Locked)
-        {
-            var acceptBtn = MakeQuickButton("ConfirmIcon", Ui.Text("确认术语"), App.Brush("ReaderSuccess"), () => QuickSetStatus(term, TermStatus.Accepted, Ui.Format($"已确认「{term.CanonicalName}」。")));
-            rightCol.Children.Add(acceptBtn);
-        }
+            quickActions.Children.Add(MakeQuickButton("ConfirmIcon", Ui.Text("确认术语"), App.Brush("ReaderSuccess"), () => QuickSetStatus(term, TermStatus.Accepted, Ui.Format($"已确认「{term.CanonicalName}」。"))));
         if (term.Status != TermStatus.Locked)
-        {
-            var lockBtn = MakeQuickButton("LockIcon", Ui.Text("锁定译名"), App.Brush("ReaderAccent"), () => QuickSetStatus(term, TermStatus.Locked, Ui.Format($"已锁定「{term.CanonicalName}」。")));
-            rightCol.Children.Add(lockBtn);
-        }
+            quickActions.Children.Add(MakeQuickButton("LockIcon", Ui.Text("锁定译名"), App.Brush("ReaderAccent"), () => QuickSetStatus(term, TermStatus.Locked, Ui.Format($"已锁定「{term.CanonicalName}」。"))));
         if (term.Status != TermStatus.Rejected)
-        {
-            var rejectBtn = MakeQuickButton("DismissIcon", Ui.Text("排除为普通词"), App.Brush("ReaderError"), () => QuickSetStatus(term, TermStatus.Rejected, Ui.Format($"已排除「{term.CanonicalName}」。")));
-            rightCol.Children.Add(rejectBtn);
-        }
-        rightCol.Children.Add(MakeQuickButton("DeleteIcon", Ui.Text("从列表删除，重新扫描时可再次提取"),
+            quickActions.Children.Add(MakeQuickButton("DismissIcon", Ui.Text("排除为普通词"), App.Brush("ReaderError"), () => QuickSetStatus(term, TermStatus.Rejected, Ui.Format($"已排除「{term.CanonicalName}」。"))));
+        quickActions.Children.Add(MakeQuickButton("DeleteIcon", Ui.Text("从列表删除，重新扫描时可再次提取"),
             App.Brush("ReaderMuted"), () => DeleteTerm(term.Id)));
+
+        var rightCol = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+        rightCol.Children.Add(quickActions);
         rightCol.Children.Add(new Border
         {
             Classes = { "termPill" },
             Background = bg,
-            Margin = new Thickness(4, 0, 0, 0),
+            Margin = new Thickness(2, 0, 0, 0),
             Child = new TextBlock { Text = Ui.Text(TermDisplay.StatusLabel(term.Status)), Foreground = fg, FontSize = 11, FontWeight = FontWeight.SemiBold }
         });
 
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto"), ColumnSpacing = 10 };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto"), ColumnSpacing = 8 };
         grid.SizeChanged += (_, e) =>
         {
-            bool narrow = e.NewSize.Width < 380;
+            bool narrow = e.NewSize.Width < 360;
             Grid.SetColumnSpan(leftCol, narrow ? 2 : 1);
             Grid.SetColumn(rightCol, narrow ? 0 : 1);
             Grid.SetColumnSpan(rightCol, narrow ? 2 : 1);
@@ -782,12 +816,19 @@ public sealed partial class TerminologyWindow : Window
         grid.Children.Add(rightCol);
 
         var check = new CheckBox { IsChecked = checkedTerms.Contains(term.Id), MinWidth = 24,
-            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
         Avalonia.Automation.AutomationProperties.SetName(check, term.CanonicalName);
         check.Click += (_, _) => ToggleTerm(term.Id, heldModifiers);
-        var row = new DockPanel { Children = { check, grid } };
-        var card = new Border { Classes = { "termCard" }, Child = row, Cursor = new Cursor(StandardCursorType.Hand) };
-        card.Classes.Set("selected", selected);
+
+        var contentDock = new DockPanel { Margin = new Thickness(8, 8, 12, 8), Children = { check, grid } };
+        var accentBar = new Border { Classes = { "termAccentBar" }, Width = 3 };
+        var outerGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+        outerGrid.Children.Add(accentBar);
+        Grid.SetColumn(contentDock, 1);
+        outerGrid.Children.Add(contentDock);
+
+        var row = new Border { Classes = { "termRow" }, Child = outerGrid, Cursor = new Cursor(StandardCursorType.Hand) };
+        row.Classes.Set("selected", selected);
         leftCol.PointerPressed += (_, e) =>
         {
             if (!e.GetCurrentPoint(leftCol).Properties.IsLeftButtonPressed)
@@ -800,12 +841,14 @@ public sealed partial class TerminologyWindow : Window
             rangeAnchor = term.Id;
             if (selectedTermId != term.Id || checkedTerms.Count > 0)
             {
+                if (selectedTermId != term.Id && !CommitPendingEditsIfNeeded())
+                    return;
                 checkedTerms.Clear();
                 selectedTermId = term.Id;
                 RefreshList(preserveEdits: true);
             }
         };
-        return card;
+        return row;
     }
 
     private void ToggleTerm(string id, KeyModifiers modifiers)
@@ -841,6 +884,70 @@ public sealed partial class TerminologyWindow : Window
     }
 
     private void BatchDeleteClicked(object? sender, RoutedEventArgs e) => DeleteTerms(checkedTerms);
+    private void BatchAcceptClicked(object? sender, RoutedEventArgs e) => BatchSetStatus(TermStatus.Accepted, Ui.Text("批量确认"));
+    private void BatchLockClicked(object? sender, RoutedEventArgs e) => BatchSetStatus(TermStatus.Locked, Ui.Text("批量锁定"));
+    private void BatchRejectClicked(object? sender, RoutedEventArgs e) => BatchSetStatus(TermStatus.Rejected, Ui.Text("批量排除"));
+
+    private void BatchSetStatus(TermStatus status, string note)
+    {
+        if (checkedTerms.Count == 0)
+            return;
+        if (!CommitPendingEditsIfNeeded())
+            return;
+        TermConcept[] targets = [.. currentFiltered.Where(t => checkedTerms.Contains(t.Id))];
+        if (targets.Length == 0)
+            return;
+        int firstIndex = Array.FindIndex(currentFiltered, t => checkedTerms.Contains(t.Id));
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        TermConcept[] updated =
+        [
+            .. targets.Select(t => t with
+            {
+                Status = status,
+                Labels = [.. t.Labels.Select(l => l with { IsLocked = status == TermStatus.Locked })],
+                Reviews = [.. t.Reviews, new TermReview(status, now, note)],
+                UpdatedAt = now
+            })
+        ];
+        owner.UpsertTerms(updated);
+        checkedTerms.Clear();
+        rangeAnchor = null;
+        RefreshList(fallbackIndex: firstIndex >= 0 ? firstIndex : null, scrollToSelected: true);
+        onChanged?.Invoke();
+        StatusBarText.Text = Ui.Format($"已批量更新 {updated.Length} 条术语状态为「{Ui.Text(TermDisplay.StatusLabel(status))}」。");
+    }
+
+    private void BatchMergeClicked(object? sender, RoutedEventArgs e)
+    {
+        if (checkedTerms.Count < 2)
+            return;
+        if (!CommitPendingEditsIfNeeded())
+            return;
+        TermConcept[] targets = [.. currentFiltered.Where(t => checkedTerms.Contains(t.Id))];
+        if (targets.Length < 2)
+            return;
+        TermConcept keep = targets.FirstOrDefault(t => t.Id == selectedTermId) ?? targets[0];
+        TermConcept? merged = keep;
+        int count = 0;
+        foreach (TermConcept other in targets)
+        {
+            if (other.Id == keep.Id)
+                continue;
+            if (owner.MergeTerms(keep.Id, other.Id) is { } next)
+            {
+                merged = next;
+                count++;
+            }
+        }
+        if (count == 0 || merged is null)
+            return;
+        checkedTerms.Clear();
+        rangeAnchor = null;
+        selectedTermId = merged.Id;
+        RefreshList(scrollToSelected: true);
+        onChanged?.Invoke();
+        StatusBarText.Text = Ui.Format($"已将 {count} 条术语合并至「{merged.CanonicalName}」。");
+    }
 
     private Button MakeQuickButton(string icon, string tip, IBrush fg, Action action)
     {
@@ -861,6 +968,9 @@ public sealed partial class TerminologyWindow : Window
 
     private void QuickSetStatus(TermConcept term, TermStatus status, string message)
     {
+        if (term.Id != editingId && !CommitPendingEditsIfNeeded())
+            return;
+        int previousIndex = Array.FindIndex(currentFiltered, t => t.Id == term.Id);
         DateTimeOffset now = DateTimeOffset.UtcNow;
         TermLabel[] labels = [.. term.Labels.Select(l => l with { IsLocked = status == TermStatus.Locked })];
         TermConcept updated = term with
@@ -872,13 +982,14 @@ public sealed partial class TerminologyWindow : Window
         };
         owner.UpsertTerm(updated);
         selectedTermId = updated.Id;
-        RefreshList();
+        RefreshList(fallbackIndex: previousIndex >= 0 ? previousIndex : null, scrollToSelected: true);
         onChanged?.Invoke();
         StatusBarText.Text = message;
     }
 
     private void RenderDetail(TermConcept? term)
     {
+        bool changedTerm = !string.Equals(editingId, term?.Id, StringComparison.Ordinal);
         DetailScores.Children.Clear();
         editingId = term?.Id;
         detailDirty = false;
@@ -937,35 +1048,36 @@ public sealed partial class TerminologyWindow : Window
         {
             foreach (TermOccurrence occ in visibleOccs)
             {
-                var stack = new StackPanel { Spacing = 4 };
+                var stack = new StackPanel { Spacing = 3 };
                 var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
                 header.Children.Add(new TextBlock
                 {
                     Text = Ui.Format($"第 {occ.Page + 1} 页"),
-                    FontSize = 11.5,
+                    FontSize = 11,
                     FontWeight = FontWeight.SemiBold,
                     Foreground = App.Brush("ReaderAccent"),
                     VerticalAlignment = VerticalAlignment.Center
                 });
-                if (navigateToPage is not null)
+                if (navigateToLocation is not null)
                 {
                     int targetPage = occ.Page;
-                    var jump = new Button { Content = Ui.Text("跳转定位 ↗"), Classes = { "tonal" }, FontSize = 10.5, Padding = new Thickness(9, 2) };
-                    jump.Click += (_, _) => navigateToPage(targetPage);
+                    string? targetSentence = occ.SentenceId;
+                    var jump = new Button { Content = Ui.Text("跳转定位 ↗"), Classes = { "quiet" }, FontSize = 11, Padding = new Thickness(6, 1) };
+                    jump.Click += (_, _) => navigateToLocation(targetPage, targetSentence);
                     Grid.SetColumn(jump, 1);
                     header.Children.Add(jump);
                 }
                 stack.Children.Add(header);
-                if (!string.IsNullOrWhiteSpace(occ.Surface))
-                    stack.Children.Add(new SelectableTextBlock { Text = occ.Surface, FontWeight = FontWeight.SemiBold,
-                        Foreground = App.Brush("ReaderAccent"), TextWrapping = TextWrapping.Wrap });
-                stack.Children.Add(new SelectableTextBlock { Text = occ.Excerpt, FontSize = 12, TextWrapping = TextWrapping.Wrap });
+                stack.Children.Add(BuildHighlightedExcerpt(occ, term.CanonicalName));
                 if (!string.IsNullOrWhiteSpace(occ.TranslationExcerpt))
                     stack.Children.Add(new TextBlock { Text = Ui.Text("译：") + occ.TranslationExcerpt, Classes = { "termMeta" }, TextWrapping = TextWrapping.Wrap });
                 DetailOccurrences.Children.Add(new Border
                 {
-                    Classes = { "mdTonalCard" },
-                    Padding = new Thickness(11, 8),
+                    BorderBrush = App.Brush("ReaderAccent"),
+                    BorderThickness = new Thickness(2.5, 0, 0, 0),
+                    Background = App.Brush("ReaderInset"),
+                    Padding = new Thickness(9, 6),
+                    CornerRadius = new CornerRadius(0, 6, 6, 0),
                     Child = stack
                 });
             }
@@ -976,8 +1088,9 @@ public sealed partial class TerminologyWindow : Window
         {
             DetailEvidence.Children.Add(new Border
             {
-                Classes = { "mdTonalCard" },
-                Padding = new Thickness(11, 8),
+                BorderBrush = App.Brush("ReaderDivider"),
+                BorderThickness = new Thickness(0, 0, 0, 1),
+                Padding = new Thickness(0, 4, 0, 6),
                 Child = new StackPanel
                 {
                     Spacing = 2,
@@ -993,7 +1106,79 @@ public sealed partial class TerminologyWindow : Window
 
         DetailBody.IsVisible = true;
         DetailActions.IsVisible = true;
+        if (changedTerm)
+        {
+            DetailScroll.Offset = new Vector(0, 0);
+            MaterialMotion.Reveal(DetailBody, 120);
+        }
         suppressDetailEvents = false;
+    }
+
+    internal static SelectableTextBlock BuildHighlightedExcerpt(TermOccurrence occ, string fallbackTerm)
+    {
+        var block = new SelectableTextBlock { FontSize = 12, LineHeight = 18, TextWrapping = TextWrapping.Wrap };
+        string excerpt = occ.Excerpt;
+        if (string.IsNullOrEmpty(excerpt))
+            return block;
+
+        int matchStart = -1;
+        int matchLength = 0;
+        if (occ.Start is int start && start >= 0 && start < excerpt.Length)
+        {
+            string token = !string.IsNullOrWhiteSpace(occ.Surface) ? occ.Surface : fallbackTerm;
+            if (!string.IsNullOrEmpty(token))
+            {
+                matchStart = start;
+                matchLength = Math.Min(token.Length, excerpt.Length - start);
+            }
+        }
+        if (matchStart < 0)
+        {
+            string needle = !string.IsNullOrWhiteSpace(occ.Surface) ? occ.Surface : fallbackTerm;
+            if (!string.IsNullOrEmpty(needle))
+            {
+                int found = excerpt.IndexOf(needle, StringComparison.OrdinalIgnoreCase);
+                if (found >= 0)
+                {
+                    matchStart = found;
+                    matchLength = needle.Length;
+                }
+            }
+        }
+
+        if (matchStart >= 0 && matchLength > 0 && block.Inlines is { } inlines)
+        {
+            if (matchStart > 0)
+                inlines.Add(new Run(excerpt[..matchStart]));
+            inlines.Add(new Run(excerpt.Substring(matchStart, matchLength))
+            {
+                FontWeight = FontWeight.SemiBold,
+                Foreground = App.Brush("ReaderAccent")
+            });
+            int tail = matchStart + matchLength;
+            if (tail < excerpt.Length)
+                inlines.Add(new Run(excerpt[tail..]));
+        }
+        else
+        {
+            block.Text = excerpt;
+        }
+        return block;
+    }
+
+    private bool CommitPendingEditsIfNeeded()
+    {
+        if (!detailDirty || editingId is null || owner is null)
+            return true;
+        string? priorId = editingId;
+        if (BuildEditedConcept(null, null, priorId) is not { } updated)
+            return false;
+        owner.UpsertTerm(updated);
+        detailDirty = false;
+        DirtyDot.IsVisible = false;
+        onChanged?.Invoke();
+        StatusBarText.Text = Ui.Text("已自动保存术语修改。");
+        return true;
     }
 
     private void DetailFieldChanged(object? sender, RoutedEventArgs e)
@@ -1010,14 +1195,21 @@ public sealed partial class TerminologyWindow : Window
         if (e.Key != Key.Enter)
             return;
         e.Handled = true;
+        string? priorId = selectedTermId;
         ApplyReview(TermStatus.Accepted, Ui.Text("已确认"));
+        if (selectedTermId is not null && selectedTermId != priorId && translations.TryGetValue(TargetCode, out var box) && box.IsVisible)
+        {
+            box.Focus();
+            box.SelectAll();
+        }
     }
 
-    private TermConcept? BuildEditedConcept(TermStatus? nextStatus = null, string? reviewNote = null)
+    private TermConcept? BuildEditedConcept(TermStatus? nextStatus = null, string? reviewNote = null, string? targetTermId = null)
     {
-        if (selectedTermId is null)
+        string? id = targetTermId ?? selectedTermId;
+        if (id is null)
             return null;
-        TermConcept? prior = owner.GetTerms().FirstOrDefault(t => t.Id == selectedTermId);
+        TermConcept? prior = owner.GetTerms().FirstOrDefault(t => t.Id == id);
         if (prior is null)
             return null;
 
@@ -1056,12 +1248,13 @@ public sealed partial class TerminologyWindow : Window
 
     private void ApplyReview(TermStatus? nextStatus, string message)
     {
+        int previousIndex = Array.FindIndex(currentFiltered, t => t.Id == selectedTermId);
         if (BuildEditedConcept(nextStatus, message) is not { } updated)
             return;
         owner.UpsertTerm(updated);
         detailDirty = false;
         DirtyDot.IsVisible = false;
-        RefreshList();
+        RefreshList(fallbackIndex: previousIndex >= 0 ? previousIndex : null, scrollToSelected: nextStatus is not null);
         onChanged?.Invoke();
         StatusBarText.Text = message;
     }
@@ -1175,8 +1368,10 @@ public sealed partial class TerminologyWindow : Window
             : Math.Clamp(currentIndex + delta, 0, currentFiltered.Length - 1);
         if (currentFiltered[nextIndex].Id == selectedTermId)
             return;
+        if (!CommitPendingEditsIfNeeded())
+            return;
         selectedTermId = currentFiltered[nextIndex].Id;
-        RefreshList();
+        RefreshList(scrollToSelected: true);
     }
 
     private void RefreshShortcutBar()

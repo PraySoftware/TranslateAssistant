@@ -30,7 +30,7 @@ public sealed partial class MainWindow
         }
         var window = new TerminologyWindow(owner, sourceLang, targetCode, CreateCjkNlpSegmenter, ActiveProviders,
             () => settings.TerminologyThinkingEffort,
-            page => _ = GoTo(page),
+            (page, sentenceId) => _ = NavigateToTermOccurrence(page, sentenceId),
             SetControls);
         terminologyWindow = window;
         ConnectProjectUndo(window);
@@ -41,6 +41,25 @@ public sealed partial class MainWindow
         };
         window.Show(this);
         window.Activate();
+    }
+
+    private async Task NavigateToTermOccurrence(int page, string? sentenceId)
+    {
+        if (session is not { } owner || busyWithFile || closing)
+            return;
+        if (!string.IsNullOrWhiteSpace(sentenceId))
+        {
+            var entry = owner.CreateSentenceOutline().GetPage(page)
+                .FirstOrDefault(item => string.Equals(item.Id, sentenceId, StringComparison.Ordinal));
+            if (entry is not null)
+            {
+                await NavigateSentence(entry, page, expand: true);
+                Activate();
+                return;
+            }
+        }
+        await GoTo(page);
+        Activate();
     }
 
     private AnalysisLanguage TargetAnalysisLanguage() =>

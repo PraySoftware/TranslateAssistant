@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using TranslateAssistant.Core.Analysis;
 using TranslateAssistant.Core.Assistant;
@@ -248,6 +249,111 @@ public sealed class TermSelectionTests(WordUiFixture ui)
                 delete.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                 Assert.Equal("other", Assert.Single(session.GetTerms()).Id);
                 Assert.False(delete.IsVisible);
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task DetailFooterStaysInsideWindowWithManyOccurrences()
+    {
+        using var files = new TestFiles();
+        using var input = File.OpenRead(files.WritePdf());
+        using var session = await DocumentSession.ImportAsync(input, "terms.pdf");
+        TermOccurrence[] occs = Enumerable.Range(0, 12)
+            .Select(i => new TermOccurrence(i, $"s{i}", $"Sentence {i} mentioning 에린 clearly.") { Start = 22, Surface = "에린" })
+            .ToArray();
+        session.UpsertTerm(TerminologyWorkbenchTests.Term() with { Occurrences = occs });
+        await ui.Session.Dispatch(() =>
+        {
+            var window = new TranslateAssistant.Desktop.TerminologyWindow(session, AnalysisLanguage.Korean,
+                "zh", () => throw new InvalidOperationException(), () => [], () => default)
+            {
+                Height = 620
+            };
+            try
+            {
+                window.Show();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var actions = window.FindControl<Border>("DetailActions")!;
+                Assert.True(actions.IsVisible);
+                var bottom = actions.TranslatePoint(new Avalonia.Point(0, actions.Bounds.Height), window);
+                Assert.NotNull(bottom);
+                Assert.True(bottom!.Value.Y <= window.ClientSize.Height + 1,
+                    $"DetailActions bottom {bottom.Value.Y} exceeded window height {window.ClientSize.Height}");
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task ReviewAdvancesToNextCandidateAndAutoSavesDirtyEdits()
+    {
+        using var files = new TestFiles();
+        using var input = File.OpenRead(files.WritePdf());
+        using var session = await DocumentSession.ImportAsync(input, "terms.pdf");
+        var baseTerm = TerminologyWorkbenchTests.Term() with { Status = TermStatus.Candidate, Labels = [] };
+        session.UpsertTerms([
+            baseTerm with { Id = "t1", PrimaryForm = new TermForm("ko", "가나다") },
+            baseTerm with { Id = "t2", PrimaryForm = new TermForm("ko", "다라마") },
+            baseTerm with { Id = "t3", PrimaryForm = new TermForm("ko", "바사아") }
+        ]);
+        await ui.Session.Dispatch(() =>
+        {
+            var window = new TranslateAssistant.Desktop.TerminologyWindow(session, AnalysisLanguage.Korean,
+                "zh", () => throw new InvalidOperationException(), () => [], () => default);
+            try
+            {
+                window.Show();
+                window.FindControl<Button>("StatusCandidateButton")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                // Edit first item, then move down via keyboard -> should auto-save edit on t1 and select t2
+                window.FindControl<TextBox>("DetailDefinition")!.Text = "auto saved note";
+                window.Focus();
+                window.RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.Down });
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                Assert.Equal("auto saved note", session.GetTerms().Single(t => t.Id == "t1").Definition);
+                Assert.Equal("다라마", window.FindControl<TextBlock>("DetailTitle")!.Text);
+
+                // Confirm t2 via 'A' -> should advance to t3 instead of jumping back to t1
+                window.RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.A });
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                Assert.Equal(TermStatus.Accepted, session.GetTerms().Single(t => t.Id == "t2").Status);
+                Assert.Equal("바사아", window.FindControl<TextBlock>("DetailTitle")!.Text);
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task BatchLockAndExcerptHighlightWork()
+    {
+        using var files = new TestFiles();
+        using var input = File.OpenRead(files.WritePdf());
+        using var session = await DocumentSession.ImportAsync(input, "terms.pdf");
+        var baseTerm = TerminologyWorkbenchTests.Term() with { Status = TermStatus.Candidate };
+        session.UpsertTerms([
+            baseTerm with { Id = "t1", PrimaryForm = new TermForm("ko", "에린") },
+            baseTerm with { Id = "t2", PrimaryForm = new TermForm("ko", "엘드르") }
+        ]);
+        await ui.Session.Dispatch(() =>
+        {
+            var occ = new TermOccurrence(0, "s0", "Hello 에린 world") { Start = 6, Surface = "에린" };
+            var block = TranslateAssistant.Desktop.TerminologyWindow.BuildHighlightedExcerpt(occ, "에린");
+            Assert.NotNull(block.Inlines);
+            Assert.Equal(3, block.Inlines!.Count);
+
+            var window = new TranslateAssistant.Desktop.TerminologyWindow(session, AnalysisLanguage.Korean,
+                "zh", () => throw new InvalidOperationException(), () => [], () => default);
+            try
+            {
+                window.Show();
+                window.FindControl<CheckBox>("SelectAllTerms")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                var batchLock = window.FindControl<Button>("BatchLockButton")!;
+                Assert.True(window.FindControl<Border>("BatchActionBar")!.IsVisible);
+                batchLock.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                Assert.All(session.GetTerms(), t => Assert.Equal(TermStatus.Locked, t.Status));
             }
             finally { window.Close(); }
         }, CancellationToken.None);

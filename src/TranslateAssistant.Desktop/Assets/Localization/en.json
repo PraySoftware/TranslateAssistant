@@ -1942,5 +1942,11 @@
   "夜间保留 PDF 插图原色": "Keep original PDF illustration colors in Night mode",
   "确认译文后自动跳至下一待译句": "Automatically go to the next untranslated sentence after confirming a translation",
   "确认译文并跳至下一待译句": "Confirm translation and go to the next untranslated sentence",
-  "本页及后续页面已无待译句子": "No untranslated sentences remain on this or subsequent pages."
+  "本页及后续页面已无待译句子": "No untranslated sentences remain on this or subsequent pages.",
+  "已选 {0} 项": "{0} selected",
+  "批量锁定": "Lock selected",
+  "批量排除": "Exclude selected",
+  "已批量更新 {0} 条术语状态为「{1}」。": "Updated {0} terms to \"{1}\".",
+  "已将 {0} 条术语合并至「{1}」。": "Merged {0} terms into \"{1}\".",
+  "已自动保存术语修改。": "Saved term edits automatically."
 }

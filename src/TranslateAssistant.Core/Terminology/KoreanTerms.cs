@@ -13,6 +13,18 @@ internal sealed partial class KoreanTerms : ITermStrategy
         "이라", "라고", "하고", "은", "는", "이", "가", "을", "를", "의", "에", "로", "와", "과", "도", "만"
     ];
 
+    private static readonly HashSet<string> OrdinaryKoreanWords = new(StringComparer.Ordinal)
+    {
+        "동쪽", "서쪽", "남쪽", "북쪽", "왼쪽", "오른쪽", "위쪽", "아래쪽", "앞쪽", "뒤쪽",
+        "다리", "머리", "얼굴", "어깨", "가슴", "손가락", "꽃잎", "나뭇잎", "흙덩어리", "돌멩이",
+        "구름", "바람", "하늘"
+    };
+
+    private static readonly HashSet<string> KoreanSoundWords = new(StringComparer.Ordinal)
+    {
+        "로로", "반짝", "몽글"
+    };
+
     public static string NormalizeKoreanSurface(string surface)
     {
         string trimmed = surface.Trim().Trim('.', ',', '!', '?', '…', '·', '"', '\'', '“', '”', '‘', '’', '(', ')', '「', '」', '『', '』');
@@ -85,13 +97,14 @@ internal sealed partial class KoreanTerms : ITermStrategy
                 yield return hit with { Weight = .52, Reason = hit.Reason + "、与同页引号内名称近似，需核对原图" };
                 continue;
             }
-            if (hit.Oov && !hit.Named && !hit.Quoted && hit.Native?.Contains("+J") == true &&
-                hit.Lemma.Length > 4 && stems.Contains(NormalizeKoreanSurface(hit.Lemma[..^1])) &&
-                NormalizeKoreanSurface(hit.Lemma[..^1]).Length < hit.Lemma.Length - 1 &&
-                hit.Lemma[^1] is '으' or '를' or '을')
+            if (hit.Oov && !hit.Named && !hit.Quoted && hit.Lemma.Length >= 4)
             {
-                yield return hit with { Weight = .15, Reliability = .35, Reason = hit.Reason + "、疑似助词与识别残片" };
-                continue;
+                string trimmed = NormalizeKoreanSurface(hit.Lemma[..^1]);
+                if (trimmed.Length < hit.Lemma.Length - 1 && stems.Contains(trimmed))
+                {
+                    yield return hit with { Weight = .15, Reliability = .35, Reason = hit.Reason + "、疑似助词与识别残片" };
+                    continue;
+                }
             }
             if (!attestedNames.Contains(hit.Lemma) && hit.Upos is "NOUN" or "PROPN")
             {
@@ -306,6 +319,13 @@ internal sealed partial class KoreanTerms : ITermStrategy
         {
             weight *= .45;
             clues.Add("疑似切分噪声");
+        }
+        if (!named && !quoted && !title && !apposition && !inList &&
+            (OrdinaryKoreanWords.Contains(stem) ||
+             !proper && stem.Length == 2 && (stem[0] == stem[1] || KoreanSoundWords.Contains(stem))))
+        {
+            weight *= .45;
+            clues.Add("常见普通词或拟声词降权");
         }
         return new TermHit(sentence, start, surface, lemma, native, upos, kind, weight,
             "Kiwi · " + (clues.Count == 0 ? "词形匹配" : string.Join("、", clues)), unknown, named, quoted,

@@ -1948,5 +1948,6 @@
   "批量排除": "Exclude selected",
   "已批量更新 {0} 条术语状态为「{1}」。": "Updated {0} terms to \"{1}\".",
   "已将 {0} 条术语合并至「{1}」。": "Merged {0} terms into \"{1}\".",
-  "已自动保存术语修改。": "Saved term edits automatically."
+  "已自动保存术语修改。": "Saved term edits automatically.",
+  "同时生成建议译名草稿": "Also draft translation suggestions"
 }

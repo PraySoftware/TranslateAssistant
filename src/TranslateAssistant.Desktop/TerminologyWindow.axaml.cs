@@ -403,7 +403,8 @@ public sealed partial class TerminologyWindow : Window
                 ScanMessage.Text = Ui.Text("请先配置可用的 AI 服务。");
                 return;
             }
-            review = new TermReviewService(providers, getEffort(), TermReviewCache.Default());
+            string? suggestTarget = SuggestTranslations.IsChecked == true ? TargetCode : null;
+            review = new TermReviewService(providers, getEffort(), TermReviewCache.Default(), suggestTarget);
         }
         using var operation = CancellationTokenSource.CreateLinkedTokenSource(owner.Lifetime);
         scan = operation;
@@ -445,8 +446,8 @@ public sealed partial class TerminologyWindow : Window
                     ShowScanProgress(value);
             });
             var discovered = await Task.Run(() => TerminologyScanner.ScanSentencesAsync(
-                owner.CreateAgentSnapshot(operation.Token, pageNumbers: language == AnalysisLanguage.Korean ? null : pages).Sentences,
-                pages, language, existing, segmenter, operation.Token, progress, review, stages, fullCorpus: language == AnalysisLanguage.Korean));
+                owner.CreateAgentSnapshot(operation.Token).Sentences,
+                pages, language, existing, segmenter, operation.Token, progress, review, stages, fullCorpus: true));
             operation.Token.ThrowIfCancellationRequested();
             int added = owner.ApplyTermScan(existing, discovered, reconcileDuplicates: language == AnalysisLanguage.Korean);
             RefreshList(preserveEdits: true);

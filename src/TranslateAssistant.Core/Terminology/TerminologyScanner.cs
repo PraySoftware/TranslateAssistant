@@ -105,11 +105,13 @@ public static class TerminologyScanner
         hits = strategy.CompleteMatches(hits, fullCorpus ? sentences : inputs, prior, cancellation);
         cancellation.ThrowIfCancellationRequested();
         scanProgress?.Report(new(TermScanStage.Aggregate));
-        return Aggregate(language.Code(), pages, hits, existing, fullCorpus && strategy is KoreanTerms);
+        return Aggregate(language.Code(), pages, hits, existing, fullCorpus && strategy is KoreanTerms,
+            review?.TargetLanguageCode);
     }
 
     private static IReadOnlyList<TermConcept> Aggregate(string language, IReadOnlySet<int> pages,
-        IEnumerable<TermHit> hits, IReadOnlyCollection<TermConcept> existing, bool refreshed = false)
+        IEnumerable<TermHit> hits, IReadOnlyCollection<TermConcept> existing, bool refreshed = false,
+        string? suggestionLanguage = null)
     {
         var index = new Dictionary<string, TermConcept>(StringComparer.OrdinalIgnoreCase);
         foreach (var term in existing.Where(t => t.PrimaryForm.Language.Equals(language, StringComparison.OrdinalIgnoreCase)))
@@ -135,6 +137,18 @@ public static class TerminologyScanner
             var matches = group.GroupBy(h => (h.Sentence.Page, h.Sentence.Id, h.Start))
                 .Select(g => g.MaxBy(h => h.Weight)!).OrderBy(h => h.Sentence.Page).ThenBy(h => h.Sentence.Id).ThenBy(h => h.Start).ToArray();
             var best = matches.MaxBy(h => h.Weight)!;
+            string? suggested = null;
+            if (!string.IsNullOrWhiteSpace(suggestionLanguage))
+            {
+                var suggestionHit = matches.Where(h => !string.IsNullOrWhiteSpace(h.SuggestedTranslation))
+                    .OrderByDescending(h => h.Weight).FirstOrDefault();
+                if (suggestionHit?.SuggestedTranslation is { } candidateSuggestion)
+                {
+                    string trimmed = candidateSuggestion.Trim();
+                    if (trimmed.Length > 0)
+                        suggested = trimmed;
+                }
+            }
             int spread = matches.Select(h => h.Sentence.Page).Distinct().Count();
             int contexts = matches.Select(h => (h.Sentence.Page, h.Sentence.Id)).Distinct().Count();
             // Repetition strengthens independent lexical/contextual evidence, but cannot qualify a weak item alone.
@@ -175,17 +189,30 @@ public static class TerminologyScanner
                 $"{best.Native ?? best.Upos} · 本次 {matches.Length} 处 · {spread} 页 · {confidence:P0}") { Assessment = assessment };
             if (prior is null)
             {
+                TermLabel[] initialLabels = suggestionLanguage is not null && suggested is not null
+                    ? [new TermLabel(suggestionLanguage, suggested, IsLocked: false, Notes: "AI 审校建议（待确认）")]
+                    : [];
                 result.Add(new TermConcept("term-" + Guid.NewGuid().ToString("N")[..12], best.Kind,
-                    TermStatus.Candidate, form, [], occurrences, [evidence], [], new GlossaryRule(), "", now, now)
+                    TermStatus.Candidate, form, initialLabels, occurrences, [evidence], [], new GlossaryRule(), "", now, now)
                     { Confidence = confidence });
                 continue;
             }
             bool unattended = prior.IsUnreviewedScan;
             bool legacy = unattended && prior.PrimaryForm.NativePos == null &&
                 prior.Reviews.Length == 0 && prior.Evidence.Any(e => e.Source == "Rule");
+            TermLabel[] labels = prior.Labels;
+            bool addedSuggestion = false;
+            if (unattended && suggestionLanguage is not null && suggested is not null &&
+                !prior.Labels.Any(l => l.Language.Equals(suggestionLanguage, StringComparison.OrdinalIgnoreCase)))
+            {
+                labels = [.. prior.Labels,
+                    new TermLabel(suggestionLanguage, suggested, IsLocked: false, Notes: "AI 审校建议（待确认）")];
+                addedSuggestion = true;
+            }
             TermEvidence[] reasons = [.. prior.Evidence.Where(e => e.Source != "Scanner" &&
                 !(legacy && e.Source == "Rule")), evidence];
             if (occurrences.SequenceEqual(prior.Occurrences) && reasons.SequenceEqual(prior.Evidence) &&
+                !addedSuggestion &&
                 (!unattended || prior.PrimaryForm.Surface == form.Surface && prior.PrimaryForm.SafeAliases.SequenceEqual(aliases)))
                 continue;
             result.Add(prior with
@@ -193,6 +220,7 @@ public static class TerminologyScanner
                 PrimaryForm = unattended ? form :
                     prior.PrimaryForm with { Variants = variants },
                 Kind = legacy || unattended && best.Weight >= .72 ? best.Kind : prior.Kind,
+                Labels = labels,
                 Occurrences = occurrences, Evidence = reasons, Confidence = confidence, UpdatedAt = now
             });
         }

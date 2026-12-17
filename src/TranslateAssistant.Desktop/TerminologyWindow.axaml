@@ -217,6 +217,9 @@
                   <TextBox Name="ScanPages" Classes="outlineInput" Padding="8,5" PlaceholderText="{l:Tr '页码或页码范围'}"
                            AutomationProperties.Name="{l:Tr '扫描页码'}" KeyDown="ScanPagesKeyDown" />
                   <CheckBox Name="AdvancedReview" Content="{l:Tr '高级判断 · AI'}" FontSize="12.5" />
+                  <CheckBox Name="SuggestTranslations" Margin="18,0,0,0" FontSize="12" IsChecked="True"
+                            IsVisible="{Binding IsChecked, ElementName=AdvancedReview}"
+                            Content="{l:Tr '同时生成建议译名草稿'}" />
                   <TextBlock Classes="termMeta" TextWrapping="Wrap" IsVisible="{Binding IsChecked, ElementName=AdvancedReview}"
                              Text="{l:Tr '将所选页的候选词和原文片段发送给已配置的 AI 服务，按用量计费。'}" />
                 </StackPanel>

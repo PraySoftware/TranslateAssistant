@@ -164,6 +164,146 @@ public sealed class TermReviewTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(3, handler.Requests.Count);
     }
 
+    private sealed class QueueHandler(IEnumerable<string> replies) : HttpMessageHandler
+    {
+        private readonly Queue<string> queue = new(replies);
+        public int RequestCount { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            RequestCount++;
+            string content = queue.Count > 0 ? queue.Dequeue() : "bad";
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(JsonSerializer.Serialize(new { choices = new[] { new { message = new { content } } } }))
+            });
+        }
+    }
+
+    private sealed class NoEnglishSegmenter : ICjkNlpSegmenter
+    {
+        public string Version => "fixture";
+        public Task<CjkNlpResult?> SegmentAsync(AnalysisLanguage language, string text, bool target,
+            IProgress<string>? progress, CancellationToken token) =>
+            throw new InvalidOperationException("English scan must not segment locally.");
+    }
+
+    [Fact]
+    public async Task DirtyEntriesAreSkippedWithoutDiscardingValidDecisionsAndFencesAreStripped()
+    {
+        string longReason = new('长', 340);
+        string answer = $$"""
+            ```json
+            {"keep":[{"id":0,"kind":"NotAKind","reason":"有效回退"},{"id":99,"kind":"Place","reason":"越界"},{"id":1,"kind":"Place","reason":"地名","suggestion":" 佐林 "},{"id":3,"kind":"Person","reason":"{{longReason}}"}],"drop":[2]}
+            ```
+            """;
+        string recheck = """{"keep":[{"id":0,"kind":"Other","reason":"复核"},{"id":1,"kind":"Place","reason":"复核"}],"drop":[]}""";
+        var handler = new QueueHandler([answer, recheck]);
+        using var client = new HttpClient(handler);
+        var service = new TermReviewService([AiProvider.DeepSeek("fake")]) { Client = client };
+        var hits = Enumerable.Range(0, 4).Select(i => Hit with { Lemma = $"돌문{i}" }).ToList();
+        var result = await service.ReviewAsync(hits, "ko", null, default);
+        Assert.Null(service.Failure);
+        Assert.Equal(TermKind.Other, result[0].Kind);
+        Assert.True(result[0].Weight > .5);
+        Assert.Equal(TermKind.Place, result[1].Kind);
+        Assert.Equal("佐林", result[1].SuggestedTranslation);
+        Assert.Equal(0, result[2].Weight);
+        Assert.Equal(TermKind.Person, result[3].Kind);
+        Assert.EndsWith(new string('长', 300), result[3].Reason);
+        Assert.Null(result[3].SuggestedTranslation);
+    }
+
+    [Fact]
+    public async Task FailedLargeBatchIsSplitIntoSmallBatchesAndRetried()
+    {
+        string drop16 = JsonSerializer.Serialize(new { keep = Array.Empty<int>(), drop = Enumerable.Range(0, 16) });
+        var handler = new QueueHandler(["bad", drop16, drop16, drop16, drop16]);
+        using var client = new HttpClient(handler);
+        var service = new TermReviewService([AiProvider.DeepSeek("fake")]) { Client = client };
+        var hits = Enumerable.Range(0, 64).Select(i => Hit with { Lemma = $"词{i:00}" }).ToList();
+        var result = await service.ReviewAsync(hits, "ko", null, default);
+        Assert.Null(service.Failure);
+        Assert.Equal(5, handler.RequestCount);
+        Assert.All(result, h => Assert.Equal(0, h.Weight));
+    }
+
+    [Fact]
+    public async Task SplitRetryKeepsSuccessfulChunksWhenASmallBatchStillFails()
+    {
+        string drop16 = JsonSerializer.Serialize(new { keep = Array.Empty<int>(), drop = Enumerable.Range(0, 16) });
+        string drop8 = JsonSerializer.Serialize(new { keep = Array.Empty<int>(), drop = Enumerable.Range(0, 8) });
+        var handler = new QueueHandler(["bad", drop16, "bad", drop8]);
+        using var client = new HttpClient(handler);
+        var service = new TermReviewService([AiProvider.DeepSeek("fake")]) { Client = client };
+        var hits = Enumerable.Range(0, 40).Select(i => Hit with { Lemma = $"词{i:00}" }).ToList();
+        var result = await service.ReviewAsync(hits, "ko", null, default);
+        Assert.NotNull(service.Failure);
+        Assert.Contains("部分批次", service.Failure);
+        Assert.Equal(4, handler.RequestCount);
+        Assert.All(result.Take(16), h => Assert.Equal(0, h.Weight));
+        Assert.All(result.Skip(16).Take(16), h => Assert.Equal(.12, h.Weight, 3));
+        Assert.All(result.Skip(32), h => Assert.Equal(0, h.Weight));
+    }
+
+    [Fact]
+    public async Task TargetLanguagePromptIsOptionalAndUnchangedWhenAbsent()
+    {
+        var handler = new RecordingHandler("""{"keep":[],"drop":[0]}""");
+        using var client = new HttpClient(handler);
+        var without = new TermReviewService([AiProvider.DeepSeek("fake")]) { Client = client };
+        await without.ReviewAsync([Hit], "ko", null, default);
+        var with = new TermReviewService([AiProvider.DeepSeek("fake")], targetLanguageCode: "zh") { Client = client };
+        await with.ReviewAsync([Hit], "ko", null, default);
+        string firstSystem = handler.Requests[0].GetProperty("messages")[0].GetProperty("content").GetString()!;
+        string secondSystem = handler.Requests[1].GetProperty("messages")[0].GetProperty("content").GetString()!;
+        Assert.DoesNotContain("suggestion", firstSystem);
+        Assert.Contains("suggestion", secondSystem);
+        Assert.Contains("zh", secondSystem);
+        Assert.Equal("zh", with.TargetLanguageCode);
+    }
+
+    [Fact]
+    public async Task SuggestionDraftIsStoredAsUnlockedCandidateLabelWithoutOverwritingManualTranslations()
+    {
+        string answer = """
+            {"keep":[{"id":0,"kind":"Person","reason":"人物","suggestion":"佐林"},{"id":1,"kind":"Person","reason":"人物","suggestion":"凯尔草稿"},{"id":2,"kind":"Person","reason":"人物","suggestion":"米拉"}],"drop":[]}
+            """;
+        var service = new TermReviewService([AiProvider.DeepSeek("fake")], AssistantThinkingEffort.Off, null, "zh")
+            { Client = new HttpClient(new Handler(answer)) };
+        AgentSentence[] sentences =
+        [
+            new("s0", 1, "Zorin arrived.", "Zorin arrived.", null, [], true, false),
+            new("s1", 1, "Kael arrived.", "Kael arrived.", null, [], true, false),
+            new("s2", 1, "Mira arrived.", "Mira arrived.", null, [], true, false)
+        ];
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        var unreviewed = new TermConcept("prior-zorin", TermKind.WorldConcept, TermStatus.Candidate,
+            new TermForm("en", "Zorin", "Zorin"), [], [], [new TermEvidence("Scanner", "旧记录")], [],
+            new GlossaryRule(), "", now, now);
+        var manual = new TermConcept("prior-kael", TermKind.Person, TermStatus.Candidate,
+            new TermForm("en", "Kael", "Kael"), [new TermLabel("zh", "人工凯尔", IsLocked: true)],
+            [], [new TermEvidence("Scanner", "旧记录")], [], new GlossaryRule(), "", now, now);
+        var terms = await TerminologyScanner.ScanSentencesAsync(sentences, new HashSet<int> { 1 },
+            AnalysisLanguage.English, [unreviewed, manual], new NoEnglishSegmenter(), review: service);
+        Assert.Null(service.Failure);
+        var mira = Assert.Single(terms, t => t.CanonicalName == "Mira");
+        Assert.Equal(TermStatus.Candidate, mira.Status);
+        var miraLabel = Assert.Single(mira.Labels);
+        Assert.Equal("zh", miraLabel.Language);
+        Assert.Equal("米拉", miraLabel.PreferredLabel);
+        Assert.False(miraLabel.IsLocked);
+        Assert.Equal("AI 审校建议（待确认）", miraLabel.Notes);
+        var zorin = Assert.Single(terms, t => t.CanonicalName == "Zorin");
+        var zorinLabel = Assert.Single(zorin.Labels);
+        Assert.Equal("佐林", zorinLabel.PreferredLabel);
+        Assert.False(zorinLabel.IsLocked);
+        var kael = Assert.Single(terms, t => t.CanonicalName == "Kael");
+        Assert.Single(kael.Labels);
+        Assert.Equal("人工凯尔", kael.PreferredTranslation("zh"));
+        Assert.True(kael.Labels[0].IsLocked);
+    }
+
     private sealed class LiveFactAttribute : FactAttribute
     {
         public LiveFactAttribute()

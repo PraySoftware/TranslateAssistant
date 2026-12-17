@@ -177,6 +177,74 @@ public sealed class KoreanTerminologyTests(Xunit.Abstractions.ITestOutputHelper 
         Assert.Equal("临时命名", term.Evidence.Single().Assessment?.SemanticRole);
     }
 
+    [Fact]
+    public async Task OrdinaryWordsAreDownweightedWithoutContextButRecalledWhenQuotedOrNamed()
+    {
+        var plain = Assert.Single(KoreanTerms.Analyze(Sentence("동쪽으로 걸었다."),
+            [Part(0, "동쪽", "NNG"), Part(2, "으로", "JKB")]));
+        Assert.Contains("常见普通词或拟声词降权", plain.Reason);
+        Assert.True(plain.Weight < .12, $"weight {plain.Weight}");
+        var petal = Assert.Single(KoreanTerms.Analyze(Sentence("꽃잎이 떨어졌다."),
+            [Part(0, "꽃잎", "NNG"), Part(2, "이", "JKS")]));
+        Assert.Contains("常见普通词或拟声词降权", petal.Reason);
+        Assert.Empty(await TerminologyScanner.ScanSentencesAsync([Sentence("동쪽으로 걸었다.")],
+            new HashSet<int> { 1 }, AnalysisLanguage.Korean, [],
+            new RecordedKiwi(Part(0, "동쪽", "NNG"), Part(2, "으로", "JKB"))));
+
+        string quotedText = "‘꽃잎’이 떨어졌다.";
+        int quotedStart = quotedText.IndexOf("꽃잎", StringComparison.Ordinal);
+        var quoted = Assert.Single(KoreanTerms.Analyze(Sentence(quotedText),
+            [Part(quotedStart, "꽃잎", "NNG")]));
+        Assert.True(quoted.Quoted);
+        Assert.DoesNotContain("常见普通词或拟声词降权", quoted.Reason);
+        Assert.True(quoted.Weight >= .68);
+        Assert.Single(await TerminologyScanner.ScanSentencesAsync([Sentence(quotedText)],
+            new HashSet<int> { 1 }, AnalysisLanguage.Korean, [],
+            new RecordedKiwi(Part(quotedStart, "꽃잎", "NNG"))));
+
+        string namedText = "꽃잎이라는 이름이 붙었다.";
+        var named = Assert.Single(KoreanTerms.Analyze(Sentence(namedText), [Part(0, "꽃잎", "NNG")]));
+        Assert.True(named.Named);
+        Assert.DoesNotContain("常见普通词或拟声词降权", named.Reason);
+        Assert.True(named.Weight >= .94);
+        Assert.Single(await TerminologyScanner.ScanSentencesAsync([Sentence(namedText)],
+            new HashSet<int> { 1 }, AnalysisLanguage.Korean, [],
+            new RecordedKiwi(Part(0, "꽃잎", "NNG"))));
+    }
+
+    [Fact]
+    public async Task DoubleParticleResidueIsDownweightedAndFiltered()
+    {
+        var strategy = new KoreanTerms();
+        var first = Sentence("에린은 왔다.", 0);
+        var second = Sentence("에린에게으", 1);
+        var hits = new List<TermHit>
+        {
+            new(first, 0, "에린은", "에린", "NNP+JX", "PROPN", TermKind.Person, .8, "Kiwi", Named: true),
+            new(second, 0, "에린에게으", "에린에게으", "UNK", "X", TermKind.WorldConcept, .55, "Kiwi", Oov: true)
+        };
+        var result = strategy.Reconcile(hits).ToArray();
+        var residue = Assert.Single(result, h => h.Lemma == "에린에게으");
+        Assert.Equal(.15, residue.Weight, 3);
+        Assert.Equal(.35, residue.Reliability, 3);
+        Assert.Contains("疑似助词与识别残片", residue.Reason);
+        var segmented = await TerminologyScanner.ScanSentencesAsync(
+            [Sentence("에린은 왔다."), Sentence("에린에게으", 1)],
+            new HashSet<int> { 1 }, AnalysisLanguage.Korean, [],
+            new TextRecordedKiwi(text => text.StartsWith("에린은", StringComparison.Ordinal)
+                ? [Part(0, "에린", "NNP"), Part(2, "은", "JX")]
+                : [Part(0, "에린에게으", "UNK") with { IsOov = true }]));
+        Assert.Equal("에린", Assert.Single(segmented).CanonicalName);
+    }
+
+    private sealed class TextRecordedKiwi(Func<string, AnalysisMorpheme[]> parts) : ICjkNlpSegmenter
+    {
+        public string Version => "recorded";
+        public Task<CjkNlpResult?> SegmentAsync(AnalysisLanguage language, string text, bool target,
+            IProgress<string>? progress, CancellationToken token) =>
+            Task.FromResult<CjkNlpResult?>(new([], parts(text), Version));
+    }
+
     private sealed class CorpusFactAttribute : FactAttribute
     {
         public CorpusFactAttribute()

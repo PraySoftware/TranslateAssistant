@@ -165,6 +165,151 @@ public sealed class TerminologyWorkbenchTests
             Assert.True(TranslateAssistant.Desktop.TerminologyWindow.MatchesQuery(merged, key));
     }
 
+    private sealed class UnusedSegmenter : ICjkNlpSegmenter
+    {
+        public string Version => "unused";
+        public Task<CjkNlpResult?> SegmentAsync(AnalysisLanguage language, string text, bool target,
+            IProgress<string>? progress, CancellationToken token) =>
+            throw new InvalidOperationException("English strategy must not invoke local segmentation.");
+    }
+
+    private static AgentSentence EnglishSentence(string id, int page, string text) =>
+        new(id, page, text, text, null, [], true, false);
+
+    private static AnalysisToken CjkToken(int start, string surface, string upos, string? xpos = null, string? lemma = null) =>
+        new($"t{start}", surface, new AnalysisSpan(start, start + surface.Length), lemma ?? surface, upos, xpos ?? upos, []);
+
+    private sealed class FixedSegmenter(params AnalysisToken[] tokens) : ICjkNlpSegmenter
+    {
+        public string Version => "fixture";
+        public Task<CjkNlpResult?> SegmentAsync(AnalysisLanguage language, string text, bool target,
+            IProgress<string>? progress, CancellationToken token) =>
+            Task.FromResult<CjkNlpResult?>(new CjkNlpResult(tokens, [], Version));
+    }
+
+    [Fact]
+    public async Task EnglishTermsFilterSentenceStartWordsAndKeepProperNamesCompoundsAndAbbreviations()
+    {
+        AgentSentence[] sentences =
+        [
+            EnglishSentence("s0", 1, "The council met in secret."),
+            EnglishSentence("s1", 1, "However, the Order of the Dawn arrived."),
+            EnglishSentence("s2", 1, "They met Zorin carrying the Anti-Magic blade to the FBI."),
+            EnglishSentence("s3", 1, "When night fell, the Order of the Dawn left."),
+            EnglishSentence("s4", 1, "OK, the King's guard waited.")
+        ];
+        var terms = await TerminologyScanner.ScanSentencesAsync(sentences, new HashSet<int> { 1 },
+            AnalysisLanguage.English, [], new UnusedSegmenter());
+        var names = terms.Select(t => t.PrimaryForm.Surface).ToHashSet(StringComparer.Ordinal);
+        Assert.Contains("Order of the Dawn", names);
+        Assert.Contains("Zorin", names);
+        Assert.Contains("Anti-Magic", names);
+        Assert.Contains("FBI", names);
+        Assert.Contains("King's", names);
+        Assert.DoesNotContain("The", names);
+        Assert.DoesNotContain("However", names);
+        Assert.DoesNotContain("When", names);
+        Assert.DoesNotContain("OK", names);
+        Assert.Equal(2, terms.Single(t => t.PrimaryForm.Surface == "Order of the Dawn").Frequency);
+    }
+
+    [Fact]
+    public async Task EnglishCompleteMatchesFindsCaseInsensitiveOccurrencesWithWordBoundaries()
+    {
+        var strategy = new EnglishTerms();
+        var first = EnglishSentence("s1", 1, "They met Zorin near the gate.");
+        var second = EnglishSentence("s2", 2, "zorin returned to the gate.");
+        var initial = (await strategy.Extract(first, new UnusedSegmenter(), null, default)).ToList();
+        initial = strategy.Reconcile(initial).ToList();
+        var completed = strategy.CompleteMatches(initial, [first, second], [], default);
+        var added = Assert.Single(completed, h => h.Sentence.Id == "s2");
+        Assert.Equal("Zorin", added.Lemma);
+        Assert.Equal("zorin", added.Surface);
+        Assert.Equal(0, added.Weight);
+        Assert.Equal(0, added.Start);
+    }
+
+    [Fact]
+    public async Task CjkCompoundNounsQuotesAndNestedSubwordsAreWeightedWithoutRegex()
+    {
+        const string text = "魔法学院的世界";
+        var tokens = new[]
+        {
+            CjkToken(0, "魔法", "NOUN"),
+            CjkToken(2, "学院", "NOUN"),
+            CjkToken(4, "的", "PART"),
+            CjkToken(5, "世界", "NOUN")
+        };
+        var sentence = new AgentSentence("s1", 1, text, text, null, [], true, false);
+        var strategy = new CjkTerms(AnalysisLanguage.Chinese);
+        var raw = (await strategy.Extract(sentence, new FixedSegmenter(tokens), null, default)).ToList();
+        var compound = Assert.Single(raw, h => h.Surface == "魔法学院");
+        Assert.Equal(.64, compound.Weight, 3);
+        Assert.Single(raw, h => h.Surface == "魔法" && Math.Abs(h.Weight - .36) < .001);
+        var tuned = strategy.Reconcile(raw).ToList();
+        var nested = Assert.Single(tuned, h => h.Surface == "魔法");
+        Assert.Equal(.36 * .55, nested.Weight, 3);
+        Assert.Contains("被更长复合词覆盖降权", nested.Reason);
+        Assert.Equal(.36 * .45, Assert.Single(tuned, h => h.Surface == "世界").Weight, 3);
+
+        const string quotedText = "他说「世界」很大。";
+        int start = quotedText.IndexOf("世界", StringComparison.Ordinal);
+        var quotedSentence = new AgentSentence("s2", 1, quotedText, quotedText, null, [], true, false);
+        var quoted = Assert.Single(await strategy.Extract(quotedSentence,
+            new FixedSegmenter(CjkToken(start, "世界", "NOUN")), null, default));
+        Assert.True(quoted.Quoted);
+        Assert.Equal(.74, quoted.Weight, 3);
+        Assert.DoesNotContain("普通词降权", quoted.Reason);
+    }
+
+    [Fact]
+    public async Task CjkCompleteMatchesPrefersLongerCompoundsOverShortSubwords()
+    {
+        var first = new AgentSentence("s1", 1, "魔法学院", "魔法学院", null, [], true, false);
+        var second = new AgentSentence("s2", 2, "新的魔法学院", "新的魔法学院", null, [], true, false);
+        var tokens = new[] { CjkToken(0, "魔法", "NOUN"), CjkToken(2, "学院", "NOUN") };
+        var strategy = new CjkTerms(AnalysisLanguage.Chinese);
+        var hits = (await strategy.Extract(first, new FixedSegmenter(tokens), null, default)).ToList();
+        var completed = strategy.CompleteMatches(hits, [first, second], [], default);
+        var added = Assert.Single(completed, h => h.Sentence.Id == "s2");
+        Assert.Equal("魔法学院", added.Surface);
+        Assert.Equal(2, added.Start);
+    }
+
+    [Fact]
+    public async Task JapaneseKatakanaCompoundsAreRecognized()
+    {
+        const string text = "エルフナイト";
+        var tokens = new[] { CjkToken(0, "エルフ", "NOUN"), CjkToken(3, "ナイト", "NOUN") };
+        var sentence = new AgentSentence("s1", 1, text, text, null, [], true, false);
+        var strategy = new CjkTerms(AnalysisLanguage.Japanese);
+        var raw = (await strategy.Extract(sentence, new FixedSegmenter(tokens), null, default)).ToList();
+        Assert.Equal(.74, Assert.Single(raw, h => h.Surface == "エルフナイト").Weight, 3);
+        Assert.Equal(.60, Assert.Single(raw, h => h.Surface == "エルフ").Weight, 3);
+    }
+
+    [Fact]
+    public async Task AssistantGlossaryFocusUsesWordBoundariesAndSafeVariants()
+    {
+        using var files = new TestFiles();
+        using var input = File.OpenRead(files.WritePdf());
+        using var session = await DocumentSession.ImportAsync(input, "glossary.pdf");
+        static TermConcept Make(string id, string surface, string[] variants) => new(
+            id, TermKind.WorldConcept, TermStatus.Locked,
+            new TermForm("en", surface, surface, Variants: variants),
+            [new TermLabel("zh", surface + "译")], [], [new TermEvidence("User", "manual")], [],
+            new GlossaryRule(), "", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
+        session.UpsertTerms([Make("aardvark", "Aardvark", []), Make("art", "Art", ["Artifact"])]);
+        var plain = session.GetActiveAssistantGlossary("zh", focusText: "The Part and Start are safe.");
+        Assert.Equal("Aardvark", plain[0].Source);
+        var boundary = session.GetActiveAssistantGlossary("zh", focusText: "the Art of magic");
+        Assert.Equal("Art", boundary[0].Source);
+        var variant = session.GetActiveAssistantGlossary("zh", focusText: "an Artifact appeared");
+        Assert.Equal("Art", variant[0].Source);
+        Assert.True(DocumentSession.ContainsTerm("the Art of", "Art"));
+        Assert.False(DocumentSession.ContainsTerm("Part Start", "Art"));
+    }
+
     internal static TermConcept Term() => new("erin", TermKind.Other, TermStatus.Locked, new TermForm("ko", "에린"),
         [new TermLabel("en", "Erin", Notes: "保留注释")], [], [], [], new GlossaryRule(), "",
         DateTimeOffset.UtcNow, DateTimeOffset.UtcNow) { CustomKind = "精灵" };

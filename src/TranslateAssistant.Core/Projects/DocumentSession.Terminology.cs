@@ -277,15 +277,54 @@ public sealed partial class DocumentSession
 
         static bool MatchesFocus(TermConcept term, string text)
         {
-            if (text.Contains(term.PrimaryForm.Surface, StringComparison.OrdinalIgnoreCase))
+            if (ContainsTerm(text, term.PrimaryForm.Surface))
                 return true;
             if (!string.IsNullOrWhiteSpace(term.PrimaryForm.Lemma) &&
-                text.Contains(term.PrimaryForm.Lemma, StringComparison.OrdinalIgnoreCase))
+                ContainsTerm(text, term.PrimaryForm.Lemma))
                 return true;
-            return term.PrimaryForm.SafeAliases.Any(alias =>
-                !string.IsNullOrWhiteSpace(alias) && text.Contains(alias, StringComparison.OrdinalIgnoreCase));
+            if (term.PrimaryForm.SafeAliases.Any(alias =>
+                    !string.IsNullOrWhiteSpace(alias) && ContainsTerm(text, alias)))
+                return true;
+            return term.PrimaryForm.SafeVariants.Any(variant =>
+                !string.IsNullOrWhiteSpace(variant) && ContainsTerm(text, variant));
         }
     }
+
+    internal static bool ContainsTerm(string text, string needle)
+    {
+        if (string.IsNullOrWhiteSpace(needle) || string.IsNullOrEmpty(text))
+            return false;
+        bool requiresAsciiBoundary = true;
+        foreach (char c in needle)
+        {
+            if (c <= 0x7F)
+                continue;
+            requiresAsciiBoundary = false;
+            break;
+        }
+        if (!requiresAsciiBoundary &&
+            (IsAsciiLetterOrDigit(needle[0]) || IsAsciiLetterOrDigit(needle[^1])))
+            requiresAsciiBoundary = true;
+        if (!requiresAsciiBoundary)
+            return text.Contains(needle, StringComparison.OrdinalIgnoreCase);
+        int index = 0;
+        while (index <= text.Length - needle.Length)
+        {
+            int found = text.IndexOf(needle, index, StringComparison.OrdinalIgnoreCase);
+            if (found < 0)
+                return false;
+            int end = found + needle.Length;
+            bool left = found == 0 || !IsAsciiLetterOrDigit(text[found - 1]);
+            bool right = end >= text.Length || !IsAsciiLetterOrDigit(text[end]);
+            if (left && right)
+                return true;
+            index = found + 1;
+        }
+        return false;
+    }
+
+    private static bool IsAsciiLetterOrDigit(char c) =>
+        c is >= '0' and <= '9' or >= 'A' and <= 'Z' or >= 'a' and <= 'z';
 
     /// <summary>Returns confirmed/locked project terms for terminology-aware analysis.</summary>
     public IReadOnlyList<AnalysisTermHint> GetActiveAnalysisTermHints(string targetLanguageCode, string? sourceLanguage = null)

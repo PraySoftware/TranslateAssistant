@@ -6,9 +6,11 @@ namespace TranslateAssistant.Core.Terminology;
 
 /// <summary>Model decisions are scoped to local observation IDs. The model never supplies spans or text.</summary>
 public sealed class TermReviewService(IReadOnlyList<AiProvider> providers,
-    AssistantThinkingEffort effort = AssistantDefaults.ThinkingEffort, TermReviewCache? cache = null)
+    AssistantThinkingEffort effort = AssistantDefaults.ThinkingEffort, TermReviewCache? cache = null,
+    string? targetLanguageCode = null)
 {
     internal HttpClient Client { get; init; } = ProviderTransport.Client;
+    public string? TargetLanguageCode => targetLanguageCode;
     public int CacheHits { get; private set; }
     public int Rechecked { get; private set; }
     public bool RecheckFailed { get; private set; }
@@ -32,10 +34,18 @@ public sealed class TermReviewService(IReadOnlyList<AiProvider> providers,
         这是争议复核。请独立审读各页用法，区分固定指代与偶然出现的同形普通词，
         优先考虑明确命名、稳定跨页指代和翻译一致性。证据不足时省略该id。
         """;
-    private sealed record Choice(int Id, string Kind, string Reason);
+    private sealed record Choice(int Id, string Kind, string Reason, string? Suggestion = null);
     private sealed record Response(Choice[] Keep, int[] Drop);
 
     private sealed record Decision(Choice? Choice, string Model, bool Rechecked);
+
+    private string SystemPrompt(bool second)
+    {
+        string prompt = Prompt;
+        if (!string.IsNullOrWhiteSpace(targetLanguageCode))
+            prompt += $"\n\n允许每条 keep 项附带可选字符串字段 suggestion，填写该术语在目标语言 {targetLanguageCode} 下的简洁建议译名草稿；不确定时省略或留空，禁止编造。";
+        return second ? prompt + SecondPass : prompt;
+    }
 
     // Rank evidence within each page first. Fill spare slots with different sentences.
     private static IEnumerable<TermHit> Samples(TermHit[] ranked, int limit)
@@ -58,7 +68,7 @@ public sealed class TermReviewService(IReadOnlyList<AiProvider> providers,
     private async Task<Decision?[]> JudgeAsync(TermHit[][] batch, string language, bool second,
         IProgress<string>? progress, CancellationToken token)
     {
-        string system = second ? Prompt + SecondPass : Prompt;
+        string system = SystemPrompt(second);
         var data = batch.Select((group, id) => new
         {
             id, group[0].Lemma, group[0].Native, group[0].Upos, count = group.Length,
@@ -129,28 +139,53 @@ public sealed class TermReviewService(IReadOnlyList<AiProvider> providers,
             else
                 progress?.Report($"{(stage == TermScanStage.Review ? "AI" : "AI × 2")} · {completed} / {total}");
         }
-        try
+        void RecordFailure(string message) =>
+            Failure = Failure is null ? message : Failure + "\n" + message;
+        async Task JudgeFirst(TermHit[][] target)
         {
-            int processed = 0;
-            foreach (var batch in groups.Chunk(reviewSize))
+            var first = await JudgeAsync(target, language, false, progress, token).ConfigureAwait(false);
+            for (int i = 0; i < target.Length; i++)
             {
-                token.ThrowIfCancellationRequested();
-                ReportBatch(TermScanStage.Review, processed, groups.Length, reviewSize, batch.Length, false);
-                var first = await JudgeAsync(batch, language, false, progress, token).ConfigureAwait(false);
-                for (int i = 0; i < batch.Length; i++)
-                {
-                    if (Disputed(batch[i], first[i])) disputed.Add(batch[i]);
-                    if (first[i] is { } decision) decisions.Add(batch[i][0].Lemma, decision);
-                }
-                ReportBatch(TermScanStage.Review, processed, groups.Length, reviewSize, batch.Length, true);
-                processed += batch.Length;
+                if (Disputed(target[i], first[i])) disputed.Add(target[i]);
+                if (first[i] is { } decision) decisions[target[i][0].Lemma] = decision;
             }
         }
-        catch (InvalidOperationException error)
+
+        int processed = 0;
+        foreach (var batch in groups.Chunk(reviewSize))
         {
             token.ThrowIfCancellationRequested();
-            Failure = error.Message;
-            return hits;
+            ReportBatch(TermScanStage.Review, processed, groups.Length, reviewSize, batch.Length, false);
+            try
+            {
+                await JudgeFirst(batch).ConfigureAwait(false);
+            }
+            catch (InvalidOperationException error)
+            {
+                token.ThrowIfCancellationRequested();
+                if (batch.Length > 16)
+                {
+                    foreach (var small in batch.Chunk(16))
+                    {
+                        token.ThrowIfCancellationRequested();
+                        try
+                        {
+                            await JudgeFirst(small).ConfigureAwait(false);
+                        }
+                        catch (InvalidOperationException smallError)
+                        {
+                            token.ThrowIfCancellationRequested();
+                            RecordFailure("部分批次 AI 判断失败，已保留本地结果：" + smallError.Message);
+                        }
+                    }
+                }
+                else
+                {
+                    RecordFailure(error.Message);
+                }
+            }
+            ReportBatch(TermScanStage.Review, processed, groups.Length, reviewSize, batch.Length, true);
+            processed += batch.Length;
         }
 
         foreach (var batch in disputed.Chunk(recheckSize))
@@ -163,7 +198,13 @@ public sealed class TermReviewService(IReadOnlyList<AiProvider> providers,
                 for (int i = 0; i < batch.Length; i++)
                 {
                     string lemma = batch[i][0].Lemma;
-                    if (second[i] is { } judgment) decisions[lemma] = judgment;
+                    if (second[i] is { } judgment)
+                    {
+                        if (judgment.Choice is { Suggestion: null } choice &&
+                            decisions.GetValueOrDefault(lemma)?.Choice?.Suggestion is { } priorSuggestion)
+                            judgment = judgment with { Choice = choice with { Suggestion = priorSuggestion } };
+                        decisions[lemma] = judgment;
+                    }
                     else if (decisions.GetValueOrDefault(lemma)?.Choice == null) decisions.Remove(lemma);
                 }
                 ReportBatch(TermScanStage.Recheck, Rechecked, disputed.Count, recheckSize, batch.Length, true);
@@ -188,26 +229,152 @@ public sealed class TermReviewService(IReadOnlyList<AiProvider> providers,
                 Kind = Enum.Parse<TermKind>(choice.Kind),
                 LocalWeight = h.Weight,
                 Weight = Math.Max(h.Weight, .50 + .22 * h.Weight),
-                Reason = $"{h.Reason} · {source} · {choice.Reason}"
+                Reason = $"{h.Reason} · {source} · {choice.Reason}",
+                SuggestedTranslation = choice.Suggestion ?? h.SuggestedTranslation
             };
         }).ToList();
     }
 
-    private static Response Parse(string content, int count)
+    private static string StripMarkdownFence(string content)
     {
-        try
+        string text = content.Trim();
+        if (!text.StartsWith("```", StringComparison.Ordinal))
+            return text;
+        int start = 3;
+        while (start < text.Length && char.IsLetter(text[start]))
+            start++;
+        while (start < text.Length && char.IsWhiteSpace(text[start]))
+            start++;
+        int end = text.Length;
+        while (end > start && char.IsWhiteSpace(text[end - 1]))
+            end--;
+        if (end >= start + 3 && string.CompareOrdinal(text, end - 3, "```", 0, 3) == 0)
+            end -= 3;
+        return text[start..end].Trim();
+    }
+
+    private static bool TryGetProperty(JsonElement element, string name, out JsonElement value)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
         {
-            var response = JsonSerializer.Deserialize<Response>(content, Json);
-            if (response is { Keep: not null, Drop: not null } &&
-                response.Keep.All(c => c != null && !string.IsNullOrWhiteSpace(c.Reason) &&
-                    c.Reason.Length <= 300 && Enum.GetNames<TermKind>().Contains(c.Kind)))
+            foreach (var property in element.EnumerateObject())
             {
-                var ids = response.Keep.Select(c => c.Id).Concat(response.Drop).ToArray();
-                if (ids.Distinct().Count() == ids.Length && ids.All(id => id >= 0 && id < count))
-                    return response;
+                if (property.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                {
+                    value = property.Value;
+                    return true;
+                }
             }
         }
-        catch (JsonException) { }
-        throw new ProviderFailure("术语判断结果无效");
+        value = default;
+        return false;
+    }
+
+    private static bool TryGetInt32(JsonElement element, string name, out int value)
+    {
+        if (TryGetProperty(element, name, out var property) &&
+            property.ValueKind == JsonValueKind.Number && property.TryGetInt32(out int parsed))
+        {
+            value = parsed;
+            return true;
+        }
+        value = 0;
+        return false;
+    }
+
+    private static bool TryGetString(JsonElement element, string name, out string value)
+    {
+        if (TryGetProperty(element, name, out var property) &&
+            property.ValueKind == JsonValueKind.String && property.GetString() is { } parsed)
+        {
+            value = parsed;
+            return true;
+        }
+        value = "";
+        return false;
+    }
+
+    private static Response Parse(string content, int count)
+    {
+        string text = StripMarkdownFence(content);
+        JsonDocument document;
+        try
+        {
+            document = JsonDocument.Parse(text);
+        }
+        catch (JsonException)
+        {
+            throw new ProviderFailure("术语判断结果无效");
+        }
+        using (document)
+        {
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                throw new ProviderFailure("术语判断结果无效");
+            bool hasKeep = TryGetProperty(root, "keep", out var keepElement) &&
+                keepElement.ValueKind == JsonValueKind.Array;
+            bool hasDrop = TryGetProperty(root, "drop", out var dropElement) &&
+                dropElement.ValueKind == JsonValueKind.Array;
+            if (!hasKeep && !hasDrop)
+                throw new ProviderFailure("术语判断结果无效");
+
+            int rawEntries = 0;
+            var keep = new List<Choice>();
+            var keepIds = new HashSet<int>();
+            if (hasKeep)
+            {
+                rawEntries += keepElement.GetArrayLength();
+                foreach (var item in keepElement.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Object)
+                        continue;
+                    if (!TryGetInt32(item, "id", out int id) || id < 0 || id >= count || keepIds.Contains(id))
+                        continue;
+                    if (!TryGetString(item, "reason", out string rawReason) || string.IsNullOrWhiteSpace(rawReason))
+                        continue;
+                    string reason = rawReason.Trim();
+                    if (reason.Length > 300)
+                        reason = reason[..300];
+                    string kind = TermKind.Other.ToString();
+                    if (TryGetString(item, "kind", out string rawKind) && !string.IsNullOrWhiteSpace(rawKind) &&
+                        Enum.TryParse<TermKind>(rawKind.Trim(), true, out var parsedKind) &&
+                        Enum.IsDefined(parsedKind))
+                        kind = parsedKind.ToString();
+                    string? suggestion = null;
+                    if (TryGetString(item, "suggestion", out string rawSuggestion))
+                    {
+                        string trimmed = rawSuggestion.Trim();
+                        if (trimmed.Length is > 0 and <= 80)
+                            suggestion = trimmed;
+                    }
+                    keepIds.Add(id);
+                    keep.Add(new Choice(id, kind, reason, suggestion));
+                }
+            }
+
+            var drop = new List<int>();
+            var dropIds = new HashSet<int>();
+            if (hasDrop)
+            {
+                rawEntries += dropElement.GetArrayLength();
+                foreach (var item in dropElement.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Number || !item.TryGetInt32(out int id) ||
+                        id < 0 || id >= count)
+                        continue;
+                    if (keepIds.Contains(id))
+                    {
+                        keep.RemoveAll(choice => choice.Id == id);
+                        keepIds.Remove(id);
+                        continue;
+                    }
+                    if (dropIds.Add(id))
+                        drop.Add(id);
+                }
+            }
+            if (rawEntries > 0 && keep.Count == 0 && drop.Count == 0)
+                throw new ProviderFailure("术语判断结果无效");
+            return new Response([.. keep], [.. drop]);
+        }
     }
 }

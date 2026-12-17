@@ -76,6 +76,28 @@ public sealed class TermReviewTests(Xunit.Abstractions.ITestOutputHelper output)
                 .GetProperty("candidates");
     }
 
+    private sealed class ScanEvents : List<TermScanProgress>, IProgress<TermScanProgress>
+    {
+        public void Report(TermScanProgress value) => Add(value);
+    }
+
+    [Fact]
+    public async Task ReviewReportsEachBatchBeforeWaitingAndAfterCompletion()
+    {
+        var events = new ScanEvents();
+        var handler = new RecordingHandler(JsonSerializer.Serialize(new { keep = Array.Empty<int>(), drop = Enumerable.Range(0, 64) }),
+            """{"keep":[],"drop":[0]}""");
+        using var client = new HttpClient(handler);
+        var service = new TermReviewService([AiProvider.DeepSeek("fake")]) { Client = client };
+        var hits = Enumerable.Range(0, 65).Select(i => Hit with { Lemma = $"돌문{i}" }).ToList();
+        await service.ReviewAsync(hits, "ko", null, default, events);
+        Assert.Null(service.Failure);
+        Assert.Equal([0, 64, 64, 65], events.Select(e => e.Completed));
+        Assert.Equal([1, 1, 2, 2], events.Select(e => e.Batch));
+        Assert.Equal([64, 64, 1, 1], events.Select(e => e.BatchSize));
+        Assert.All(events, e => Assert.True(e.Total == 65 && e.Batches == 2 && e.Stage == TermScanStage.Review));
+    }
+
     [Fact]
     public async Task RechecksOnlyDisputesAndSamplesDistinctPages()
     {
@@ -87,7 +109,9 @@ public sealed class TermReviewTests(Xunit.Abstractions.ITestOutputHelper output)
         var hits = Enumerable.Range(0, 6).Select(i => Hit with
             { Weight = .9, Sentence = Line with { Id = i.ToString(), Page = i < 4 ? 1 : i } }).ToList();
         hits.Add(Hit with { Lemma = "다른" });
-        var result = await service.ReviewAsync(hits, "ko", null, default);
+        var events = new ScanEvents();
+        var result = await service.ReviewAsync(hits, "ko", null, default, events);
+        Assert.Equal([0, 1], events.Where(e => e.Stage == TermScanStage.Recheck).Select(e => e.Completed));
         Assert.Equal(1, service.Rechecked);
         Assert.Equal(2, handler.Requests.Count);
         Assert.All(handler.Requests, r => Assert.Equal("high", r.GetProperty("reasoning_effort").GetString()));

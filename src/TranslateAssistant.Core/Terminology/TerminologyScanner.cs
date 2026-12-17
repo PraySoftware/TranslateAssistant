@@ -3,6 +3,11 @@ using TranslateAssistant.Core.Assistant;
 
 namespace TranslateAssistant.Core.Terminology;
 
+public enum TermScanStage { Analyze, Reconcile, Review, Recheck, Aggregate }
+
+public sealed record TermScanProgress(TermScanStage Stage, int Completed = 0, int Total = 0,
+    int Page = 0, int Batch = 0, int Batches = 0, int BatchSize = 0, int CacheHits = 0);
+
 /// <summary>Evidence-driven terminology candidate discovery.</summary>
 public static class TerminologyScanner
 {
@@ -59,7 +64,8 @@ public static class TerminologyScanner
     public static async Task<IReadOnlyList<TermConcept>> ScanSentencesAsync(
         IReadOnlyList<AgentSentence> sentences, IReadOnlySet<int> pages, AnalysisLanguage language,
         IReadOnlyCollection<TermConcept> existing, ICjkNlpSegmenter segmenter,
-        CancellationToken cancellation = default, IProgress<string>? progress = null, TermReviewService? review = null)
+        CancellationToken cancellation = default, IProgress<string>? progress = null, TermReviewService? review = null,
+        IProgress<TermScanProgress>? scanProgress = null)
     {
         ITermStrategy strategy = language switch
         {
@@ -69,18 +75,29 @@ public static class TerminologyScanner
         };
         var observations = new List<TermHit>();
         int processed = 0;
-        foreach (var sentence in sentences.Where(s => pages.Contains(s.Page) && !string.IsNullOrWhiteSpace(s.Original)))
+        var inputs = sentences.Where(s => pages.Contains(s.Page) && !string.IsNullOrWhiteSpace(s.Original)).ToArray();
+        long lastUpdate = Environment.TickCount64;
+        foreach (var sentence in inputs)
         {
             cancellation.ThrowIfCancellationRequested();
-            if (++processed % 50 == 0)
-                progress?.Report($"已分析 {processed} 句");
+            if (processed == 0 || Environment.TickCount64 - lastUpdate >= 100)
+            {
+                scanProgress?.Report(new(TermScanStage.Analyze, processed, inputs.Length, sentence.Page));
+                lastUpdate = Environment.TickCount64;
+            }
             observations.AddRange(await strategy.Extract(sentence, segmenter, progress, cancellation).ConfigureAwait(false));
+            if (++processed % 50 == 0 && scanProgress == null)
+                progress?.Report($"已分析 {processed} 句");
         }
         cancellation.ThrowIfCancellationRequested();
+        if (processed > 0)
+            scanProgress?.Report(new(TermScanStage.Analyze, processed, inputs.Length, inputs[^1].Page));
+        scanProgress?.Report(new(TermScanStage.Reconcile));
         var hits = strategy.Reconcile(observations).ToList();
         if (review != null)
-            hits = await review.ReviewAsync(hits, language.Code(), progress, cancellation).ConfigureAwait(false);
+            hits = await review.ReviewAsync(hits, language.Code(), progress, cancellation, scanProgress).ConfigureAwait(false);
         cancellation.ThrowIfCancellationRequested();
+        scanProgress?.Report(new(TermScanStage.Aggregate));
         return Aggregate(language.Code(), pages, hits, existing);
     }
 

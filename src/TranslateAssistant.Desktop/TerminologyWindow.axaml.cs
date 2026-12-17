@@ -341,7 +341,36 @@ public sealed partial class TerminologyWindow : Window
             : Ui.Format($"已确认「{surface} → {translation}」。");
     }
 
-    private void CancelScanClicked(object? sender, RoutedEventArgs e) => scan?.Cancel();
+    private void CancelScanClicked(object? sender, RoutedEventArgs e)
+    {
+        CancelScan.IsEnabled = false;
+        ScanStage.Text = Ui.Text("正在取消扫描…");
+        scan?.Cancel();
+    }
+
+    internal void ShowScanProgress(TermScanProgress value)
+    {
+        ScanNotice.IsVisible = false;
+        ScanStage.Text = value.Stage switch
+        {
+            TermScanStage.Analyze => Ui.Text("分析原文"),
+            TermScanStage.Reconcile => Ui.Text("归并候选词"),
+            TermScanStage.Review => Ui.Text("AI 初审"),
+            TermScanStage.Recheck => Ui.Text("AI 争议复核"),
+            _ => Ui.Text("整理术语")
+        };
+        ScanDetail.Text = value.Stage switch
+        {
+            TermScanStage.Analyze => Ui.Format($"第 {value.Page} 页 · 已分析 {value.Completed} / {value.Total} 句"),
+            TermScanStage.Review or TermScanStage.Recheck =>
+                Ui.Format($"第 {value.Batch} / {value.Batches} 批 · 本批 {value.BatchSize} 词 · 已完成 {value.Completed} / {value.Total} 词")
+                + (value.CacheHits > 0 ? Ui.Format($" · 缓存命中 {value.CacheHits} 批") : ""),
+            _ => ""
+        };
+        ScanBar.IsIndeterminate = value.Completed == 0;
+        ScanBar.Value = value.Total == 0 ? 0 : 100d * value.Completed / value.Total;
+        ScanPercent.Text = value.Total == 0 ? "" : $"{(int)ScanBar.Value}%";
+    }
 
     private async void ScanClicked(object? sender, RoutedEventArgs e)
     {
@@ -370,20 +399,42 @@ public sealed partial class TerminologyWindow : Window
         }
         using var operation = CancellationTokenSource.CreateLinkedTokenSource(owner.Lifetime);
         scan = operation;
-        CancelScan.IsVisible = true;
+        ScanPanel.IsVisible = CancelScan.IsEnabled = true;
+        ScanMessage.IsVisible = EmptyListHint.IsVisible = ScanNotice.IsVisible = false;
+        ScanStage.Text = Ui.Text("读取原文");
+        ScanDetail.Text = Ui.Format($"正在扫描 {pages.Count} 页…");
+        ScanPercent.Text = "";
+        ScanBar.IsIndeterminate = true;
+        ScanBar.Value = 0;
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        var timer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        void UpdateTime() => ScanElapsed.Text = Ui.Format($"已用时 {elapsed.Elapsed.ToString(@"hh\:mm\:ss")}");
+        timer.Tick += (_, _) => UpdateTime();
+        UpdateTime();
+        timer.Start();
         ScanButton.IsVisible = false;
         using var trace = App.Log.Begin("术语", "扫描候选", $"工程 {owner.DiagnosticId} · {language.Code()} · {pages.Count} 页");
         ScanButton.IsEnabled = SourcePicker.IsEnabled = ScanRangeControls.IsEnabled = false;
         ScanMessage.Foreground = App.Brush("ReaderMuted");
-        ScanMessage.Text = Ui.Format($"正在扫描 {pages.Count} 页…");
+        ScanMessage.Text = "";
         try
         {
             var existing = owner.GetTerms();
             using var segmenter = createSegmenter();
             segmenter.UserWords = owner.GetKiwiUserWords();
-            var progress = new Progress<string>(message => { if (scan == operation) ScanMessage.Text = message; });
+            var progress = new Progress<string>(message =>
+            {
+                if (scan != operation || operation.IsCancellationRequested) return;
+                ScanNotice.Text = message;
+                ScanNotice.IsVisible = true;
+            });
+            var stages = new Progress<TermScanProgress>(value =>
+            {
+                if (scan == operation && !operation.IsCancellationRequested)
+                    ShowScanProgress(value);
+            });
             var discovered = await Task.Run(() => TerminologyScanner.ScanSentencesAsync(
-                owner.CreateAgentSnapshot(operation.Token, pageNumbers: pages).Sentences, pages, language, existing, segmenter, operation.Token, progress, review));
+                owner.CreateAgentSnapshot(operation.Token, pageNumbers: pages).Sentences, pages, language, existing, segmenter, operation.Token, progress, review, stages));
             operation.Token.ThrowIfCancellationRequested();
             int added = owner.ApplyTermScan(existing, discovered);
             RefreshList(preserveEdits: true);
@@ -412,7 +463,10 @@ public sealed partial class TerminologyWindow : Window
         finally
         {
             scan = null;
-            CancelScan.IsVisible = false;
+            timer.Stop();
+            ScanBar.IsIndeterminate = ScanPanel.IsVisible = false;
+            ScanMessage.IsVisible = true;
+            EmptyListHint.IsVisible = currentFiltered.Length == 0;
             ScanButton.IsVisible = true;
             ScanButton.IsEnabled = SourcePicker.IsEnabled = ScanRangeControls.IsEnabled = true;
         }
@@ -542,7 +596,7 @@ public sealed partial class TerminologyWindow : Window
         BatchConfirmButton.Content = Ui.Format($"批量确认 ({batchable})");
 
         CandidateList.Children.Clear();
-        EmptyListHint.IsVisible = currentFiltered.Length == 0;
+        EmptyListHint.IsVisible = scan == null && currentFiltered.Length == 0;
         if (currentFiltered.Length == 0)
             EmptyListHint.Text = query.Length > 0 ? Ui.Text("没有匹配的术语") : Ui.Text("当前筛选下暂无术语");
 

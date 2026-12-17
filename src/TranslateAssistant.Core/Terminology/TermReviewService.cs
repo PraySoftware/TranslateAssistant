@@ -109,7 +109,7 @@ public sealed class TermReviewService(IReadOnlyList<AiProvider> providers,
     }
 
     internal async Task<List<TermHit>> ReviewAsync(List<TermHit> hits, string language,
-        IProgress<string>? progress, CancellationToken token)
+        IProgress<string>? progress, CancellationToken token, IProgress<TermScanProgress>? scanProgress = null)
     {
         Failure = null;
         CacheHits = Rechecked = 0;
@@ -119,21 +119,31 @@ public sealed class TermReviewService(IReadOnlyList<AiProvider> providers,
             .Select(g => g.OrderByDescending(h => h.Weight).ToArray()).ToArray();
         var decisions = new Dictionary<string, Decision>(StringComparer.OrdinalIgnoreCase);
         var disputed = new List<TermHit[]>();
+        const int reviewSize = 64, recheckSize = 24;
+        void ReportBatch(TermScanStage stage, int start, int total, int size, int length, bool done)
+        {
+            int completed = done ? start + length : start;
+            if (scanProgress != null)
+                scanProgress.Report(new(stage, completed, total, Batch: start / size + 1,
+                    Batches: (total + size - 1) / size, BatchSize: length, CacheHits: CacheHits));
+            else
+                progress?.Report($"{(stage == TermScanStage.Review ? "AI" : "AI × 2")} · {completed} / {total}");
+        }
         try
         {
             int processed = 0;
-            foreach (var batch in groups.Chunk(64))
+            foreach (var batch in groups.Chunk(reviewSize))
             {
                 token.ThrowIfCancellationRequested();
-                progress?.Report($"AI · {processed} / {groups.Length}");
+                ReportBatch(TermScanStage.Review, processed, groups.Length, reviewSize, batch.Length, false);
                 var first = await JudgeAsync(batch, language, false, progress, token).ConfigureAwait(false);
                 for (int i = 0; i < batch.Length; i++)
                 {
                     if (Disputed(batch[i], first[i])) disputed.Add(batch[i]);
                     if (first[i] is { } decision) decisions.Add(batch[i][0].Lemma, decision);
                 }
+                ReportBatch(TermScanStage.Review, processed, groups.Length, reviewSize, batch.Length, true);
                 processed += batch.Length;
-                progress?.Report($"AI · {processed} / {groups.Length}");
             }
         }
         catch (InvalidOperationException error)
@@ -143,10 +153,10 @@ public sealed class TermReviewService(IReadOnlyList<AiProvider> providers,
             return hits;
         }
 
-        foreach (var batch in disputed.Chunk(24))
+        foreach (var batch in disputed.Chunk(recheckSize))
         {
             token.ThrowIfCancellationRequested();
-            progress?.Report($"AI × 2 · {Rechecked} / {disputed.Count}");
+            ReportBatch(TermScanStage.Recheck, Rechecked, disputed.Count, recheckSize, batch.Length, false);
             try
             {
                 var second = await JudgeAsync(batch, language, true, progress, token).ConfigureAwait(false);
@@ -156,6 +166,7 @@ public sealed class TermReviewService(IReadOnlyList<AiProvider> providers,
                     if (second[i] is { } judgment) decisions[lemma] = judgment;
                     else if (decisions.GetValueOrDefault(lemma)?.Choice == null) decisions.Remove(lemma);
                 }
+                ReportBatch(TermScanStage.Recheck, Rechecked, disputed.Count, recheckSize, batch.Length, true);
                 Rechecked += batch.Length;
             }
             catch (InvalidOperationException)

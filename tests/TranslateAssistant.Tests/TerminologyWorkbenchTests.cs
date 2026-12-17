@@ -152,6 +152,25 @@ public sealed class TerminologyWorkbenchTests
 public sealed class TermSelectionTests(WordUiFixture ui) : IClassFixture<WordUiFixture>
 {
     [Fact]
+    public Task ProgressDistinguishesFirstBatchWaitFromCompletedTerms() => ui.Session.Dispatch(() =>
+    {
+        var window = new TranslateAssistant.Desktop.TerminologyWindow();
+        try
+        {
+            window.ShowScanProgress(new(TermScanStage.Review, 0, 383, Batch: 1, Batches: 6, BatchSize: 64));
+            var bar = window.FindControl<ProgressBar>("ScanBar")!;
+            Assert.True(bar.IsIndeterminate);
+            Assert.Contains("383", window.FindControl<TextBlock>("ScanDetail")!.Text);
+            window.ShowScanProgress(new(TermScanStage.Review, 64, 383, Batch: 2, Batches: 6, BatchSize: 64));
+            Assert.False(bar.IsIndeterminate);
+            Assert.InRange(bar.Value, 16, 17);
+            window.ShowScanProgress(new(TermScanStage.Recheck, 1, 1, Batch: 1, Batches: 1, BatchSize: 1));
+            Assert.Equal(100, bar.Value);
+        }
+        finally { window.Close(); }
+    }, CancellationToken.None);
+
+    [Fact]
     public async Task NarrowingSearchRemovesHiddenTermsFromBatchDeletion()
     {
         using var files = new TestFiles();

@@ -107,7 +107,7 @@
     </Style>
   </Window.Styles>
 
-  <Grid RowDefinitions="Auto,*,Auto">
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
     <!-- MD3 Top App Bar -->
     <Border Background="{DynamicResource ReaderSurface}" BorderBrush="{DynamicResource ReaderDivider}"
             BorderThickness="0,0,0,1" Padding="18,12">
@@ -150,7 +150,25 @@
     </Border>
 
     <!-- MD3 3-Pane Workspace -->
-    <Grid Grid.Row="1" ColumnDefinitions="248,6,*,6,376" Margin="14,12,14,10">
+    <Border Grid.Row="1" Name="ScanPanel" IsVisible="False" Background="{DynamicResource ReaderInset}"
+            BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1" Padding="20,10">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
+        <StackPanel Spacing="6">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+            <TextBlock Name="ScanStage" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource ReaderAccent}" />
+            <TextBlock Grid.Column="1" Name="ScanDetail" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <TextBlock Grid.Column="2" Name="ScanPercent" FontSize="16" FontWeight="SemiBold" />
+          </Grid>
+          <ProgressBar Name="ScanBar" Height="6" Maximum="100" Foreground="{DynamicResource ReaderAccent}" />
+          <TextBlock Name="ScanNotice" Classes="termMeta" IsVisible="False" TextWrapping="Wrap" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+          <TextBlock Name="ScanElapsed" VerticalAlignment="Center" Classes="termMeta" />
+          <Button Name="CancelScan" Classes="secondary" Content="{l:Tr '取消扫描'}" Click="CancelScanClicked" />
+        </StackPanel>
+      </Grid>
+    </Border>
+    <Grid Grid.Row="2" ColumnDefinitions="248,6,*,6,376" Margin="14,12,14,10">
       <!-- Left Pane: MD3 Navigation Drawer & Filter Chips -->
       <Border Classes="mdCard" Padding="12,14">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -171,8 +189,6 @@
                   <TextBlock Classes="termMeta" TextWrapping="Wrap" IsVisible="{Binding IsChecked, ElementName=AdvancedReview}"
                              Text="{l:Tr '将所选页的候选词和原文片段发送给已配置的 AI 服务，按用量计费。'}" />
                 </StackPanel>
-                <Button Name="CancelScan" Classes="quiet" Content="{l:Tr '取消扫描'}" Click="CancelScanClicked"
-                        IsVisible="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
                 <Button Name="ScanButton" Classes="primary" Content="{l:Tr '扫描术语'}" Click="ScanClicked"
                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
                 <TextBlock Name="ScanMessage" Classes="termMeta" IsVisible="False" TextWrapping="Wrap" />
@@ -276,7 +292,7 @@
 
       <!-- Right Pane: MD3 Elevated Inspector Side Sheet -->
       <Border Classes="mdCard" Grid.Column="4" ClipToBounds="True">
-        <Grid RowDefinitions="Auto,*,Auto">
+        <Grid RowDefinitions="Auto,Auto,*,Auto">
           <!-- Pinned Header -->
           <Border Padding="16,13" BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,0,0,1"
                   Background="{DynamicResource ReaderInset}">
@@ -390,7 +406,7 @@
     </Grid>
 
     <!-- Blender-style Live Shortcut Status Bar -->
-    <Border Grid.Row="2" Classes="shortcutStatusBar">
+    <Border Grid.Row="3" Classes="shortcutStatusBar">
       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
         <Border Name="TermModePill" Classes="shortcutModePill">
           <TextBlock Name="TermModeText" Text="{l:Tr '术语审阅'}" Classes="shortcutModeText" />

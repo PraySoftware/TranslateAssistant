@@ -33,6 +33,8 @@ public sealed partial class TerminologyWindow : Window
     private string statusFilter = "all";
     private string kindFilter = "all";
     private string? selectedTermId;
+    private readonly HashSet<string> checkedTerms = new(StringComparer.Ordinal);
+    private string? rangeAnchor;
     private string? editingId;
     private TermConcept[] currentFiltered = [];
     private bool suppressDetailEvents;
@@ -529,7 +531,14 @@ public sealed partial class TerminologyWindow : Window
 
         int batchable = currentFiltered.Count(t => t.Status == TermStatus.Candidate &&
             t.Labels.Any(l => !string.IsNullOrWhiteSpace(l.PreferredLabel)));
-        BatchConfirmButton.IsVisible = batchable > 0;
+        checkedTerms.IntersectWith(currentFiltered.Select(t => t.Id));
+        SelectAllTerms.IsEnabled = currentFiltered.Length > 0;
+        SelectAllTerms.IsChecked = checkedTerms.Count == 0 ? false :
+            checkedTerms.Count == currentFiltered.Length ? true : null;
+        ToolTip.SetTip(SelectAllTerms, checkedTerms.Count > 0 ? Ui.Text("取消全选") : Ui.Text("全选"));
+        BatchDeleteButton.IsVisible = checkedTerms.Count > 0;
+        BatchDeleteButton.Content = Ui.Format($"删除所选 ({checkedTerms.Count})");
+        BatchConfirmButton.IsVisible = checkedTerms.Count == 0 && batchable > 0;
         BatchConfirmButton.Content = Ui.Format($"批量确认 ({batchable})");
 
         CandidateList.Children.Clear();
@@ -674,6 +683,8 @@ public sealed partial class TerminologyWindow : Window
             var rejectBtn = MakeQuickButton("DismissIcon", Ui.Text("排除为普通词"), App.Brush("ReaderError"), () => QuickSetStatus(term, TermStatus.Rejected, Ui.Format($"已排除「{term.PrimaryForm.Surface}」。")));
             rightCol.Children.Add(rejectBtn);
         }
+        rightCol.Children.Add(MakeQuickButton("DeleteIcon", Ui.Text("从列表删除，重新扫描时可再次提取"),
+            App.Brush("ReaderMuted"), () => DeleteTerm(term.Id)));
         rightCol.Children.Add(new Border
         {
             Classes = { "termPill" },
@@ -685,7 +696,7 @@ public sealed partial class TerminologyWindow : Window
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto"), ColumnSpacing = 10 };
         grid.SizeChanged += (_, e) =>
         {
-            bool narrow = e.NewSize.Width < 330;
+            bool narrow = e.NewSize.Width < 380;
             Grid.SetColumnSpan(leftCol, narrow ? 2 : 1);
             Grid.SetColumn(rightCol, narrow ? 0 : 1);
             Grid.SetColumnSpan(rightCol, narrow ? 2 : 1);
@@ -695,18 +706,66 @@ public sealed partial class TerminologyWindow : Window
         grid.Children.Add(leftCol);
         grid.Children.Add(rightCol);
 
-        var card = new Border { Classes = { "termCard" }, Child = grid, Cursor = new Cursor(StandardCursorType.Hand) };
+        var check = new CheckBox { IsChecked = checkedTerms.Contains(term.Id), MinWidth = 24,
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+        Avalonia.Automation.AutomationProperties.SetName(check, term.PrimaryForm.Surface);
+        check.Click += (_, _) => ToggleTerm(term.Id, heldModifiers);
+        var row = new DockPanel { Children = { check, grid } };
+        var card = new Border { Classes = { "termCard" }, Child = row, Cursor = new Cursor(StandardCursorType.Hand) };
         card.Classes.Set("selected", selected);
-        card.PointerPressed += (_, _) =>
+        leftCol.PointerPressed += (_, e) =>
         {
-            if (selectedTermId != term.Id)
+            if (!e.GetCurrentPoint(leftCol).Properties.IsLeftButtonPressed)
+                return;
+            if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta | KeyModifiers.Shift)) != 0)
             {
+                ToggleTerm(term.Id, e.KeyModifiers);
+                return;
+            }
+            rangeAnchor = term.Id;
+            if (selectedTermId != term.Id || checkedTerms.Count > 0)
+            {
+                checkedTerms.Clear();
                 selectedTermId = term.Id;
-                RefreshList();
+                RefreshList(preserveEdits: true);
             }
         };
         return card;
     }
+
+    private void ToggleTerm(string id, KeyModifiers modifiers)
+    {
+        int start = Array.FindIndex(currentFiltered, t => t.Id == rangeAnchor);
+        int end = Array.FindIndex(currentFiltered, t => t.Id == id);
+        if (modifiers.HasFlag(KeyModifiers.Shift) && start >= 0 && end >= 0)
+        {
+            for (int i = Math.Min(start, end); i <= Math.Max(start, end); i++)
+                checkedTerms.Add(currentFiltered[i].Id);
+        }
+        else
+        {
+            if (checkedTerms.Count == 0 && start >= 0 && start != end &&
+                (modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0)
+                checkedTerms.Add(currentFiltered[start].Id);
+            if (!checkedTerms.Remove(id))
+                checkedTerms.Add(id);
+            rangeAnchor = checkedTerms.Count == 0 ? null : id;
+        }
+        RefreshList(preserveEdits: true);
+    }
+
+    private void SelectAllTermsClicked(object? sender, RoutedEventArgs e) => SetAllChecked(checkedTerms.Count == 0);
+
+    private void SetAllChecked(bool all)
+    {
+        rangeAnchor = null;
+        checkedTerms.Clear();
+        if (all)
+            checkedTerms.UnionWith(currentFiltered.Select(t => t.Id));
+        RefreshList(preserveEdits: true);
+    }
+
+    private void BatchDeleteClicked(object? sender, RoutedEventArgs e) => DeleteTerms(checkedTerms);
 
     private Button MakeQuickButton(string icon, string tip, IBrush fg, Action action)
     {
@@ -930,6 +989,12 @@ public sealed partial class TerminologyWindow : Window
         RefreshShortcutBar();
 
         bool cmd = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
+        if (!IsTypingInField && cmd && e.Key == Key.A)
+        {
+            e.Handled = true;
+            SetAllChecked(true);
+            return;
+        }
         if (cmd && e.Key == Key.S)
         {
             e.Handled = true;
@@ -954,7 +1019,10 @@ public sealed partial class TerminologyWindow : Window
                 return;
             }
             e.Handled = true;
-            Close();
+            if (checkedTerms.Count > 0)
+                SetAllChecked(false);
+            else
+                Close();
             return;
         }
 
@@ -987,6 +1055,13 @@ public sealed partial class TerminologyWindow : Window
             case Key.L:
                 e.Handled = true;
                 LockClicked(this, new RoutedEventArgs());
+                break;
+            case Key.Delete when e.KeyModifiers == KeyModifiers.None:
+                e.Handled = true;
+                if (checkedTerms.Count > 0)
+                    DeleteTerms(checkedTerms);
+                else
+                    DeleteTerm(selectedTermId);
                 break;
             case Key.X:
                 e.Handled = true;
@@ -1059,6 +1134,13 @@ public sealed partial class TerminologyWindow : Window
             return;
         }
 
+        if (checkedTerms.Count > 0)
+        {
+            TermModeText.Text = Ui.Text("已多选");
+            BlenderShortcutBar.Populate(TermShortcutHints,
+                [new("Del", Ui.Text("删除所选")), new($"{cmd}+A", Ui.Text("全选")), new("Esc", Ui.Text("清空多选"))]);
+            return;
+        }
         TermModeText.Text = Ui.Text("术语审阅");
         BlenderShortcutBar.Populate(TermShortcutHints,
         [
@@ -1066,6 +1148,7 @@ public sealed partial class TerminologyWindow : Window
             new("A", Ui.Text("确认")),
             new("L", Ui.Text("锁定")),
             new("X", Ui.Text("排除")),
+            new("Del", Ui.Text("删除")),
             new("/", Ui.Text("搜索")),
             new("N", Ui.Text("快速新建")),
             new("F5", Ui.Text("扫描")),
@@ -1107,17 +1190,29 @@ public sealed partial class TerminologyWindow : Window
         }
     }
 
-    private void DeleteTermClicked(object? sender, RoutedEventArgs e)
+    private void DeleteTermClicked(object? sender, RoutedEventArgs e) => DeleteTerm(selectedTermId);
+
+    private void DeleteTerm(string? id)
     {
-        if (selectedTermId is null)
+        if (id is not null)
+            DeleteTerms([id]);
+    }
+
+    private void DeleteTerms(IReadOnlyCollection<string> ids)
+    {
+        if (owner.DeleteTerms(ids) == 0)
             return;
-        if (owner.DeleteTerm(selectedTermId))
+
+        rangeAnchor = null;
+        if (selectedTermId is not null && ids.Contains(selectedTermId))
         {
-            selectedTermId = null;
-            RefreshList();
-            onChanged?.Invoke();
-            StatusBarText.Text = Ui.Text("已删除该术语记录。");
+            int index = Array.FindIndex(currentFiltered, term => term.Id == selectedTermId);
+            selectedTermId = currentFiltered.Skip(index + 1).FirstOrDefault(t => !ids.Contains(t.Id))?.Id
+                ?? currentFiltered.LastOrDefault(t => !ids.Contains(t.Id))?.Id;
         }
+        RefreshList(preserveEdits: true);
+        onChanged?.Invoke();
+        StatusBarText.Text = Ui.Text("已删除该术语记录。");
     }
 
     private static (IBrush Foreground, IBrush Background) StatusColors(TermStatus status) => status switch

@@ -26,11 +26,14 @@ public sealed partial class MainWindow
         MergeSentenceButton.IsEnabled = CanEditLayout && mergeSentenceIds.Count >= 2;
         MergeSentenceButton.Content = Ui.Format($"合并所选 · {mergeSentenceIds.Count} 句");
         MergeSentenceButton.Classes.Set("primary", mergeSentenceIds.Count >= 2);
+        DeleteSelectionButton.IsVisible = mergeSentenceIds.Count > 0;
+        DeleteSelectionButton.IsEnabled = CanEditLayout;
         CancelMergeButton.IsVisible = HasMultiSelection;
         UndoLayoutButton.IsVisible = !showMergeBar && session?.HasLayoutEdits == true;
         UndoLayoutButton.IsEnabled = CanEditLayout;
     }
 
+    private void DeleteSelectionClicked(object? sender, RoutedEventArgs e) => DeleteSelectedSentences();
     private void MergeSentenceClicked(object? sender, RoutedEventArgs e) => BeginMergeSelectedSentence();
     private void CancelMergeClicked(object? sender, RoutedEventArgs e)
     {
@@ -53,10 +56,18 @@ public sealed partial class MainWindow
             mergeSentenceIds.Add(current);
         if (!mergeSentenceIds.Remove(entry.Id))
             mergeSentenceIds.Add(entry.Id);
-        if (mergeSentenceIds.Count >= 2)
-            StatusText.Text = Ui.Format($"已选中 {mergeSentenceIds.Count} 句（支持非相邻），右键或按 Enter 可直接合并");
-        else if (mergeSentenceIds.Count == 1)
-            StatusText.Text = Ui.Text("已加入 1 句，按住 Ctrl 继续点选或在 PDF 拖框选择其他句子即可合并");
+        if (mergeSentenceIds.Count > 0 && !mergeSentenceIds.Contains(selectedSentenceId ?? ""))
+        {
+            selectedSentenceId = mergeSentenceIds.First();
+            sentenceExpanded = false;
+        }
+        if (mergeSentenceIds.Count > 0)
+            StatusText.Text = Ui.Format($"已多选 {mergeSentenceIds.Count} 句");
+        else
+        {
+            ClearSentenceSelection();
+            StatusText.Text = Ui.Text("已清空多选");
+        }
         RefreshSentenceOutline();
     }
 
@@ -96,7 +107,7 @@ public sealed partial class MainWindow
         {
             selectedSentenceId = hits[0].Id;
             sentenceExpanded = false;
-            StatusText.Text = Ui.Format($"已在 PDF 框选 {mergeSentenceIds.Count} 句，右键或按 Enter 即可直接合并");
+            StatusText.Text = Ui.Format($"已多选 {mergeSentenceIds.Count} 句");
             RefreshSentenceOutline();
         }
         else if (hits.Length == 1)

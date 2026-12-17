@@ -280,6 +280,7 @@ public sealed partial class MainWindow
             return (Ui.Format($"已多选 {mergeSentenceIds.Count} 句"), [
                 new("", Ui.Text("右键直接合并"), BlenderHintKind.MouseRight),
                 new("Enter", Ui.Text("合并所选")),
+                Hint(ShortcutAction.DeleteSentence, Ui.Text("删除所选")),
                 new(CommandKeyLabel, Ui.Text("增减句子"), BlenderHintKind.MouseLeft, Lit: cmdHeld),
                 new("Esc", Ui.Text("清空多选"))
             ]);

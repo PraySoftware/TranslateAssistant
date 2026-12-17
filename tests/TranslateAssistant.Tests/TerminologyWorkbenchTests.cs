@@ -1,3 +1,4 @@
+using Avalonia.Controls;
 using TranslateAssistant.Core.Analysis;
 using TranslateAssistant.Core.Assistant;
 using TranslateAssistant.Core.Projects;
@@ -106,7 +107,75 @@ public sealed class TerminologyWorkbenchTests
         Assert.Empty(session.GetTerms());
     }
 
-    private static TermConcept Term() => new("erin", TermKind.Other, TermStatus.Locked, new TermForm("ko", "에린"),
+    [Fact]
+    public async Task DeleteCanBeUndoneAndAllowsRediscoveryWithoutExclusion()
+    {
+        using var files = new TestFiles();
+        using var input = File.OpenRead(files.WritePdf());
+        using var session = await DocumentSession.ImportAsync(input, "terms.pdf");
+        var term = Term();
+        session.UpsertTerm(term);
+        var stored = Assert.Single(session.GetTerms());
+        Assert.True(session.DeleteTerm(term.Id));
+        Assert.Empty(session.GetTerms());
+        Assert.Equal(ProjectUndoKind.Terminology, session.UndoLastChange());
+        Assert.Equal(stored, Assert.Single(session.GetTerms()));
+
+        Assert.True(session.DeleteTerm(term.Id));
+        var candidate = term with { Status = TermStatus.Candidate, Labels = [] };
+        Assert.Equal(1, session.ApplyTermScan(session.GetTerms(), [candidate]));
+        Assert.Equal(TermStatus.Candidate, Assert.Single(session.GetTerms()).Status);
+    }
+
+    [Fact]
+    public async Task BatchDeleteOnlyRemovesCheckedTermsAndUndoesInOneStep()
+    {
+        using var files = new TestFiles();
+        using var input = File.OpenRead(files.WritePdf());
+        using var session = await DocumentSession.ImportAsync(input, "terms.pdf");
+        session.UpsertTerms([Term(), Term() with { Id = "b", Status = TermStatus.Candidate },
+            Term() with { Id = "c", Status = TermStatus.Rejected }]);
+        var before = session.GetTerms().OrderBy(t => t.Id).ToArray();
+        Assert.Equal(2, session.DeleteTerms(["erin", "b", "b", "missing"]));
+        Assert.Equal("c", Assert.Single(session.GetTerms()).Id);
+        Assert.Equal(0, session.DeleteTerms(["b"]));
+        Assert.Equal(ProjectUndoKind.Terminology, session.UndoLastChange());
+        Assert.Equal(before, session.GetTerms().OrderBy(t => t.Id));
+    }
+
+    internal static TermConcept Term() => new("erin", TermKind.Other, TermStatus.Locked, new TermForm("ko", "에린"),
         [new TermLabel("en", "Erin", Notes: "保留注释")], [], [], [], new GlossaryRule(), "",
         DateTimeOffset.UtcNow, DateTimeOffset.UtcNow) { CustomKind = "精灵" };
+}
+
+[Collection("Word UI")]
+public sealed class TermSelectionTests(WordUiFixture ui) : IClassFixture<WordUiFixture>
+{
+    [Fact]
+    public async Task NarrowingSearchRemovesHiddenTermsFromBatchDeletion()
+    {
+        using var files = new TestFiles();
+        using var input = File.OpenRead(files.WritePdf());
+        using var session = await DocumentSession.ImportAsync(input, "terms.pdf");
+        var term = TerminologyWorkbenchTests.Term();
+        session.UpsertTerms([term, term with { Id = "other", PrimaryForm = new TermForm("ko", "엘드르") }]);
+        await ui.Session.Dispatch(() =>
+        {
+            var window = new TranslateAssistant.Desktop.TerminologyWindow(session, AnalysisLanguage.Korean,
+                "zh", () => throw new InvalidOperationException(), () => [], () => default);
+            try
+            {
+                window.Show();
+                window.FindControl<CheckBox>("SelectAllTerms")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                window.FindControl<TextBox>("SearchBox")!.Text = "에린";
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                var delete = window.FindControl<Button>("BatchDeleteButton")!;
+                Assert.True(delete.IsVisible);
+                delete.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                Assert.Equal("other", Assert.Single(session.GetTerms()).Id);
+                Assert.False(delete.IsVisible);
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None);
+    }
 }

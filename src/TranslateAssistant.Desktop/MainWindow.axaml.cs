@@ -1256,7 +1256,12 @@ public sealed partial class MainWindow : Window
         }
         if (session is null || e.KeyModifiers != KeyModifiers.None || editing)
             return;
-        if (e.Key == Key.Enter && mergeSentenceIds.Count >= 2)
+        if (e.Key == Key.Delete && mergeSentenceIds.Count > 0)
+        {
+            e.Handled = true;
+            DeleteSelectedSentences();
+        }
+        else if (e.Key == Key.Enter && mergeSentenceIds.Count >= 2)
         {
             e.Handled = true;
             MergeSpecificSentences([.. mergeSentenceIds]);

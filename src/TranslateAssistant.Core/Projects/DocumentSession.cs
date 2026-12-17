@@ -407,6 +407,13 @@ public sealed partial class DocumentSession : IDisposable
             edit.Locations is { Count: > 0 } locations ? locations : [new SentenceLocation(edit.Page, [edit.Anchor])])
             { SelectionId = edit.SelectionId };
 
+    public void DeleteSentences(IEnumerable<SentenceOutlineEntry> entries) =>
+        GroupUndo(ProjectUndoKind.Deletion, () =>
+        {
+            foreach (var entry in entries.DistinctBy(e => e.Id))
+                SetSentenceDeleted(entry, true);
+        });
+
     public void SetSentenceDeleted(SentenceOutlineEntry entry, bool deleted) =>
         UpdateSentenceReview(entry, ProjectUndoKind.Deletion, prior => prior.IsDeleted == deleted ? prior : prior with { IsDeleted = deleted });
 

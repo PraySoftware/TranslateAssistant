@@ -786,6 +786,8 @@
                 </StackPanel>
                 <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="5" Margin="5,0,4,3">
                   <Button Name="MergeSentenceButton" Classes="quiet" Content="{l:Tr '合并句子'}" IsVisible="False" FontSize="11" Padding="7,4" Click="MergeSentenceClicked" />
+                  <Button Name="DeleteSelectionButton" Classes="quiet" Content="{l:Tr '删除所选'}" Foreground="{DynamicResource ReaderError}"
+                          FontSize="11" Padding="7,4" IsVisible="False" Click="DeleteSelectionClicked" />
                   <Button Name="CancelMergeButton" Classes="quiet" Content="{l:Tr '取消'}" FontSize="11" Padding="7,4"
                           IsVisible="False" Click="CancelMergeClicked" />
                   <Button Name="UndoLayoutButton" Classes="quiet" Content="{l:Tr '撤销重组'}" FontSize="11" Padding="7,4" Click="UndoLayoutClicked" />

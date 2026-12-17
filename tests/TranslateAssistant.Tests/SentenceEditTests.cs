@@ -34,6 +34,23 @@ public class SentenceEditTests
     }
 
     [Fact]
+    public async Task DeletingNonAdjacentSentencesAcrossPagesIsOneUndoStep()
+    {
+        using var session = await OpenTwoPageSession();
+        session.TryApplyOcr(0, [Line("Alpha. Beta.", .2)], false, default);
+        session.TryApplyOcr(1, [Line("Gamma.", .2)], false, default);
+        var entries = session.CreateSentenceOutline().Entries;
+        session.ConfirmSentenceTranslation(entries[0], "甲。");
+        session.SetSentenceTags(entries[2], ["review"]);
+        session.DeleteSentences([entries[0], entries[2], entries[0]]);
+        Assert.Equal("Beta.", Assert.Single(session.CreateSentenceOutline().Entries).Text);
+        Assert.Equal(ProjectUndoKind.Deletion, session.UndoLastChange());
+        Assert.Equal(3, session.CreateSentenceOutline().Entries.Count);
+        Assert.Equal("甲。", session.GetSentenceEdit(entries[0])?.Translation);
+        Assert.Equal(["review"], session.GetSentenceEdit(entries[2])?.Tags);
+    }
+
+    [Fact]
     public async Task DeletingAndRestoringASentencePreservesItsTextTranslationAndTags()
     {
         using var files = new TestFiles();

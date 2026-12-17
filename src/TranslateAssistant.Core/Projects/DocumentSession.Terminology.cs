@@ -101,17 +101,22 @@ public sealed partial class DocumentSession
         }
     }
 
-    public bool DeleteTerm(string id)
+    public bool DeleteTerm(string id) => DeleteTerms([id]) != 0;
+
+    public int DeleteTerms(IEnumerable<string> ids)
     {
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
-            if (State.Terminology is not { } existing || !existing.ContainsKey(id))
-                return false;
+            if (State.Terminology is not { } existing)
+                return 0;
             Dictionary<string, TermConcept> map = new(existing, StringComparer.Ordinal);
-            map.Remove(id);
-            ApplyTerminology(map.Count > 0 ? map : null);
-            return true;
+            foreach (string id in ids)
+                map.Remove(id);
+            int removed = existing.Count - map.Count;
+            if (removed > 0)
+                ApplyTerminology(map.Count > 0 ? map : null);
+            return removed;
         }
     }
 

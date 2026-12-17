@@ -251,6 +251,24 @@ public sealed partial class MainWindow
         if (!ReferenceEquals(session, owner) || busyWithFile || closing)
             return;
         owner.SetSentenceDeleted(entry, deleted);
+        FinishDeletion(deleted);
+    }
+
+    private void DeleteSelectedSentences()
+    {
+        if (!CanEditLayout || session is not { } owner || mergeSentenceIds.Count == 0 ||
+            CurrentOutline() is not { } outline)
+            return;
+        var entries = outline.Entries.Where(e => mergeSentenceIds.Contains(e.Id)).ToArray();
+        if (entries.Length == 0)
+            return;
+        owner.DeleteSentences(entries);
+        FinishDeletion(true);
+    }
+
+    private void FinishDeletion(bool deleted)
+    {
+        ResetMergeSelection();
         outlineDirty = true;
         InvalidatePageNavigator();
         ClearSelection();

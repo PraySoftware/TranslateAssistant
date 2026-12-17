@@ -61,6 +61,7 @@ public sealed partial class MainWindow
                     MergeSpecificSentences([.. mergeSentenceIds]);
                     return Task.CompletedTask;
                 }, CanEditLayout), ShortcutAction.Merge));
+                menu.Items.Add(DeleteSelectionItem());
                 menu.Items.Add(MenuAction(Ui.Text("清空多选"), () =>
                 {
                     CancelMergeClicked(null, new RoutedEventArgs());
@@ -93,6 +94,13 @@ public sealed partial class MainWindow
     private SentenceOutlineEntry? SelectedEntry() =>
         CurrentOutline()?.Entries.FirstOrDefault(entry => entry.Id == selectedSentenceId);
 
+    private MenuItem DeleteSelectionItem() =>
+        WithShortcut(MenuAction(Ui.Text("删除所选"), () =>
+        {
+            DeleteSelectedSentences();
+            return Task.CompletedTask;
+        }, CanEditLayout), ShortcutAction.DeleteSentence);
+
     private ContextMenu CreateSentenceMenu(DocumentSession owner, SentenceOutlineEntry entry)
     {
         var menu = new ContextMenu();
@@ -103,6 +111,7 @@ public sealed partial class MainWindow
                 MergeSpecificSentences([.. mergeSentenceIds]);
                 return Task.CompletedTask;
             }, CanEditLayout), ShortcutAction.Merge));
+            menu.Items.Add(DeleteSelectionItem());
             menu.Items.Add(MenuAction(Ui.Text("清空多选"), () =>
             {
                 CancelMergeClicked(null, new RoutedEventArgs());
@@ -148,7 +157,7 @@ public sealed partial class MainWindow
             await ShowSplitSelectedSentence();
         }, CanEditLayout && mergeSentenceIds.Count < 2 && owner.GetSentenceEdit(entry)?.OriginalConfirmed == true), ShortcutAction.Split));
         bool inMulti = mergeSentenceIds.Contains(entry.Id);
-        menu.Items.Add(MenuAction(inMulti ? Ui.Text("移出多选") : Ui.Text("加入多选（用于合并）"), () =>
+        menu.Items.Add(MenuAction(inMulti ? Ui.Text("移出多选") : Ui.Text("加入多选"), () =>
         {
             ToggleMergeSentence(entry, seedWithActive: true);
             return Task.CompletedTask;
@@ -160,11 +169,12 @@ public sealed partial class MainWindow
             ToggleReviewTag(owner, entry);
             return Task.CompletedTask;
         }), ShortcutAction.ReviewTag));
-        menu.Items.Add(WithShortcut(MenuAction(Ui.Text("删除条目"), () =>
-        {
-            SetOutlineDeletion(owner, entry, deleted: true);
-            return Task.CompletedTask;
-        }, CanEditLayout), ShortcutAction.DeleteSentence));
+        if (mergeSentenceIds.Count < 2)
+            menu.Items.Add(WithShortcut(MenuAction(Ui.Text("删除条目"), () =>
+            {
+                SetOutlineDeletion(owner, entry, deleted: true);
+                return Task.CompletedTask;
+            }, CanEditLayout), ShortcutAction.DeleteSentence));
         return menu;
     }
 

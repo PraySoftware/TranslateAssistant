@@ -9,6 +9,7 @@
     <StreamGeometry x:Key="GlossaryIcon">M4,4 H14 A4,4 0 0 1 18,8 V20 H6 A2,2 0 0 1 4,18 Z M6,6 V18 H16 V8 A2,2 0 0 0 14,6 Z M8,9 H14 V10.6 H8 Z M8,12.4 H13 V14 H8 Z M20,7 V20 H18 V7 Z</StreamGeometry>
     <StreamGeometry x:Key="ConfirmIcon">M2 9 L7 14 L18 3 L20 5 L7 18 L0 11 Z</StreamGeometry>
     <StreamGeometry x:Key="LockIcon">M5 9 V6 A5 5 0 0 1 15 6 V9 H17 V20 H3 V9 Z M7 9 H13 V6 A3 3 0 0 0 7 6 Z M9 13 V16 H11 V13 Z</StreamGeometry>
+    <StreamGeometry x:Key="DeleteIcon">M9 3H15L16 4H21V6H3V4H8Z M5 8H19V19Q19 21 17 21H7Q5 21 5 19Z M7 10V19H17V10Z</StreamGeometry>
     <StreamGeometry x:Key="DismissIcon">M2 0 L9 7 L16 0 L18 2 L11 9 L18 16 L16 18 L9 11 L2 18 L0 16 L7 9 L0 2 Z</StreamGeometry>
   </Window.Resources>
   <Window.Styles>
@@ -240,8 +241,10 @@
           </Border>
 
           <!-- Search + Sort + Batch Action Row -->
-          <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,0,0,10">
-            <Grid>
+          <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6" Margin="0,0,0,10">
+            <CheckBox Name="SelectAllTerms" Click="SelectAllTermsClicked" Margin="8,0,0,0" MinWidth="24"
+                      AutomationProperties.Name="{l:Tr '全选'}" ToolTip.Tip="{l:Tr '全选'}" />
+            <Grid Grid.Column="1">
               <TextBox Name="SearchBox" Classes="mdSearch" PlaceholderText="{l:Tr '搜索'}" ToolTip.Tip="{l:Tr '搜索原文、译名、别名或说明… (按 / 聚焦)'}"
                        MinHeight="34" TextChanged="SearchChanged" />
               <Button Name="ClearSearchButton" Classes="quiet" AutomationProperties.Name="{l:Tr '清空搜索'}" IsVisible="False"
@@ -250,9 +253,11 @@
                 <PathIcon Data="{StaticResource DismissIcon}" Width="11" Height="11" />
               </Button>
             </Grid>
-            <ComboBox Grid.Column="1" Name="SortPicker" MinWidth="118" MinHeight="34" CornerRadius="17"
+            <ComboBox Grid.Column="2" Name="SortPicker" MinWidth="118" MinHeight="34" CornerRadius="17"
                       FontSize="12" Padding="10,5" SelectionChanged="SortChanged" />
-            <Button Grid.Column="2" Name="BatchConfirmButton" Classes="secondary" Content="{l:Tr '批量确认有译名'}"
+            <Button Grid.Column="3" Name="BatchDeleteButton" Classes="secondary" FontSize="12" Padding="10,6"
+                    Foreground="{DynamicResource ReaderError}" IsVisible="False" Click="BatchDeleteClicked" />
+            <Button Grid.Column="3" Name="BatchConfirmButton" Classes="secondary" Content="{l:Tr '批量确认有译名'}"
                     FontSize="12" Padding="12,6" IsVisible="False" Click="BatchConfirmClicked"
                     ToolTip.Tip="{l:Tr '将当前筛选列表中已填写译名的待审核候选一键确认'}" />
           </Grid>
@@ -352,11 +357,7 @@
               </StackPanel>
 
               <Border Height="1" Background="{DynamicResource ReaderDivider}" Margin="0,4,0,0" />
-              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
-                <Button Grid.Column="1" Classes="quiet" Content="{l:Tr '合并概念…'}" FontSize="12" Padding="10,5" Click="MergeConceptClicked" />
-                <Button Grid.Column="2" Classes="quiet" Content="{l:Tr '删除'}" FontSize="12" Padding="10,5"
-                        Foreground="{DynamicResource ReaderError}" Click="DeleteTermClicked" />
-              </Grid>
+              <Button HorizontalAlignment="Right" Classes="quiet" Content="{l:Tr '合并概念…'}" FontSize="12" Padding="10,5" Click="MergeConceptClicked" />
             </StackPanel>
           </ScrollViewer>
 
@@ -364,8 +365,12 @@
           <Border Grid.Row="2" Name="DetailActions" Padding="14,12" Background="{DynamicResource ReaderInset}"
                   BorderBrush="{DynamicResource ReaderDivider}" BorderThickness="0,1,0,0" IsVisible="False">
             <StackPanel Spacing="7">
-              <Button Classes="secondary" Content="{l:Tr '保存修改'}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                      Click="SaveDetailClicked" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <Button Classes="secondary" Content="{l:Tr '保存修改'}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                        Click="SaveDetailClicked" />
+                <Button Grid.Column="1" Classes="secondary" Content="{l:Tr '删除'}" Foreground="{DynamicResource ReaderError}"
+                        ToolTip.Tip="{l:Tr '从列表删除，重新扫描时可再次提取'}" Click="DeleteTermClicked" />
+              </Grid>
               <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
                 <Button Classes="primary" Content="{l:Tr '确认术语'}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                         Click="AcceptClicked" />

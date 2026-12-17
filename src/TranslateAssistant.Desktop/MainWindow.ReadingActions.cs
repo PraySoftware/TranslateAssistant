@@ -65,6 +65,11 @@ public sealed partial class MainWindow
             StatusText.Text = Ui.Text("请先选择一个句子");
             return;
         }
+        if (mergeSentenceIds.Count > 0)
+        {
+            DeleteSelectedSentences();
+            return;
+        }
         SentenceOutlineEntry? entry = SelectedEntry();
         if (entry is null && outlineFilter.Scope == OutlineScope.Deleted && selectedSentenceId is { } id)
             entry = unfilteredSentenceOutline?.Entries.FirstOrDefault(item => item.Id == id);

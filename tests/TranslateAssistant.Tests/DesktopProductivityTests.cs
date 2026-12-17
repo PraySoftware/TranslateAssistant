@@ -23,7 +23,7 @@ using TranslateAssistant.Desktop.Typesetting;
 namespace TranslateAssistant.Tests;
 
 [Collection("Word UI")]
-public sealed class DesktopProductivityTests(WordUiFixture ui) : IClassFixture<WordUiFixture>
+public sealed class DesktopProductivityTests(WordUiFixture ui)
 {
     [Fact]
     public void DropTargetMatchesOnlySupportedFileExtensions()

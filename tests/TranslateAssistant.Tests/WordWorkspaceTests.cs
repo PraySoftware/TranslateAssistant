@@ -24,9 +24,9 @@ namespace TranslateAssistant.Tests;
 
 // Ui.Initialize changes the process-wide interface language.
 [CollectionDefinition("Word UI", DisableParallelization = true)]
-public sealed class WordUiCollection;
+public sealed class WordUiCollection : ICollectionFixture<WordUiFixture>;
 
-// ProEdit caches drawing resources on the Avalonia thread.
+// Keep one dispatcher across test classes because ProEdit caches thread-bound drawing resources.
 public sealed class WordUiFixture : IDisposable
 {
     public HeadlessUnitTestSession Session { get; } = HeadlessUnitTestSession.StartNew(typeof(WordWorkspaceTests));
@@ -34,7 +34,7 @@ public sealed class WordUiFixture : IDisposable
 }
 
 [Collection("Word UI")]
-public sealed class WordWorkspaceTests(WordUiFixture ui) : IClassFixture<WordUiFixture>
+public sealed class WordWorkspaceTests(WordUiFixture ui)
 {
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()
         .UseReactiveUI(static _ => { })

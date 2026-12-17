@@ -11,7 +11,7 @@ using TranslateAssistant.Desktop.Typesetting;
 namespace TranslateAssistant.Tests;
 
 [Collection("Word UI")]
-public sealed class WordPrintTests(WordUiFixture ui) : IClassFixture<WordUiFixture>
+public sealed class WordPrintTests(WordUiFixture ui)
 {
     private sealed class Queue : IPrinterDiscovery, IPrintTransport
     {

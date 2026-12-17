@@ -170,7 +170,7 @@ public sealed class TerminologyWorkbenchTests
 }
 
 [Collection("Word UI")]
-public sealed class TermSelectionTests(WordUiFixture ui) : IClassFixture<WordUiFixture>
+public sealed class TermSelectionTests(WordUiFixture ui)
 {
     [Fact]
     public Task ProgressDistinguishesFirstBatchWaitFromCompletedTerms() => ui.Session.Dispatch(() =>

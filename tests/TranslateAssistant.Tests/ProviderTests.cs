@@ -291,7 +291,7 @@ public sealed class ProviderTests
 }
 
 [Collection("Word UI")]
-public sealed class ProviderWindowTests(WordUiFixture ui) : IClassFixture<WordUiFixture>
+public sealed class ProviderWindowTests(WordUiFixture ui)
 {
     private static void PumpUntil(Func<bool> condition)
     {

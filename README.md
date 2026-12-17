@@ -51,7 +51,7 @@ TranslateAssistant is a cross-platform desktop application for reading, proofrea
 ### Offline Dictionary, Linguistic Analysis & Terminology Workbench
 - **Floating Lookup (`D`)**: Box-select words or phrases on the PDF using the text layer, existing OCR, or on-demand region OCR. Dictionaries download on first use and work fully offline afterward (`zh -> en`, `en -> zh`, `ja -> en`, `ko -> zh`).
 - **Six-View Language Analysis (`F6`)**: Inspect Morphology (with Chinese meaning pinned to the top row), Constituency Syntax, Dependency, Semantics, Rhetoric, and Source-Target Alignment. Supports sense locking, alternative parse trees, and on-demand local CJK tokenization.
-- **Project-Wide Terminology Workbench**: Scan the entire book, current page, or custom page ranges (`F5`, e.g., `1-5, 8`), define custom concept classifications, record **Translations by language** (`Ctrl+S`), and import/export JSON glossaries shared across AI Translation, Pi Agent, Language Analysis, and Korean tokenization.
+- **Project-Wide Terminology Workbench (`F5`)**: Full-bleed three-pane virtualized workspace for scanning Chinese, Japanese, Korean, and English terms across the whole book, current page, or custom page ranges (e.g., `1-5, 8`), with optional AI review and draft translation suggestions, highlighted occurrence excerpts with sentence jump, batch accept/lock/exclude/merge, custom classifications, **Translations by language** (`Ctrl+S`), JSON / CSV / TSV import & export, and one-click add-to-terminology from dictionary lookup or sentence context menus. Confirmed/locked terms automatically feed into AI Translation, Pi Agent, Language Analysis, and Korean tokenization.
 
 ### Portable Projects, Annotations & Git Collaboration
 - **Portable `.taproj` Archive**: Packs the untouched original PDF (imported read-only), dual-engine OCR data, confirmed originals/translations, embedded Word documents, text/ink annotations, glossary, conversations, and view state into one portable file.
@@ -119,7 +119,8 @@ For detailed offline walkthroughs, open **Help -> User Guide** (`F4`) inside the
 | AI Translation / Typesetting Image tool | `F3` | Conversation history | `J` |
 | Pi Agent | `A` | Language analysis / Edge outline | `F6` |
 | Full-window / Split typesetting | `F8` | Git Workspace | `Y` |
-| Print preview (Typesetting) | `Ctrl+P` / `Cmd+P` | Find & Replace (Reader) | `Ctrl+F` / `Cmd+F` |
+| Find & Replace (Reader) | `Ctrl+F` / `Cmd+F` | Translation QA | `Q` |
+| Terminology Workbench | `F5` | Switch Translation / Typesetting | `F7` |
 | Project undo | `Ctrl+Z` / `Cmd+Z` | Shortcuts reference | `F1` |
 | User Guide | `F4` | Previous / Next page | `Page Up` / `Page Down` |
 

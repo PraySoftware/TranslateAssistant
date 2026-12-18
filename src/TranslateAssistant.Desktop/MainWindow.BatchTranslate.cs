@@ -46,6 +46,17 @@ public sealed partial class MainWindow
         AutomationProperties.SetName(range, Ui.Text("页码或页码范围"));
         var pages = new TextBox { PlaceholderText = Ui.Text("如 1-5, 8"), IsVisible = false };
         AutomationProperties.SetName(pages, Ui.Text("自定义页码"));
+        var effortRow = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 10 };
+        var effortPicker = new ComboBox
+        {
+            ItemsSource = new[] { Ui.Text("关闭"), Ui.Text("低"), Ui.Text("高"), Ui.Text("最高") },
+            SelectedIndex = (int)settings.ThinkingEffortFor(AssistantTask.Translation),
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        AutomationProperties.SetName(effortPicker, Ui.Text("思考强度"));
+        effortRow.Children.Add(new TextBlock { Text = Ui.Text("思考强度"), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
+        Grid.SetColumn(effortPicker, 1);
+        effortRow.Children.Add(effortPicker);
         var unconfirmed = new CheckBox { Content = Ui.Text("包含未确认原文的句子"), IsChecked = false };
         var overwrite = new CheckBox { Content = Ui.Text("覆盖已有草稿"), IsChecked = false };
         var preview = new TextBlock { FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
@@ -55,10 +66,10 @@ public sealed partial class MainWindow
             Children =
             {
                 new TextBlock { Text = Ui.Format($"目标语言：{settings.AssistantTargetLanguage}"), TextWrapping = TextWrapping.Wrap },
-                range, pages, unconfirmed, overwrite, preview,
+                range, pages, effortRow, unconfirmed, overwrite, preview,
                 new TextBlock
                 {
-                    Text = Ui.Text("将向 AI 服务发送原文、上下文和相关术语。草稿需逐句确认。"),
+                    Text = Ui.Text("将向 AI 服务发送原文、前文译文上下文和相关术语，只写入纯译文草稿，需逐句确认。"),
                     TextWrapping = TextWrapping.Wrap, Foreground = MutedText, FontSize = 12
                 }
             }
@@ -71,6 +82,7 @@ public sealed partial class MainWindow
         Task? collection = null;
         range.SelectionChanged += UpdatePreview;
         pages.TextChanging += UpdatePreview;
+        effortPicker.SelectionChanged += UpdatePreview;
         unconfirmed.IsCheckedChanged += UpdatePreview;
         overwrite.IsCheckedChanged += UpdatePreview;
         cancel.Click += (_, _) => dialog.Close();
@@ -98,8 +110,9 @@ public sealed partial class MainWindow
                 return;
             }
 
+            var selectedEffort = (AssistantThinkingEffort)Math.Clamp(effortPicker.SelectedIndex, 0, 3);
             var request = new BatchTranslationRequest(settings.AssistantTargetLanguage, settings.AssistantTranslationInstructions,
-                settings.ThinkingEffortFor(AssistantTask.Translation), settings.UseGlossaryInTranslation, selected,
+                selectedEffort, settings.UseGlossaryInTranslation, selected,
                 unconfirmed.IsChecked == true, overwrite.IsChecked == true);
             using var job = CancellationTokenSource.CreateLinkedTokenSource(owner.Lifetime);
             counting = job;
@@ -114,16 +127,25 @@ public sealed partial class MainWindow
                 if (collection is not null)
                     await collection.WaitAsync(job.Token);
                 job.Token.ThrowIfCancellationRequested();
-                var pending = Task.Run(() => BatchTranslationQueue.CollectCandidates(owner, request));
+                var pending = Task.Run(() =>
+                {
+                    var matched = BatchTranslationQueue.CollectCandidates(owner, request);
+                    int skippedUnconfirmed = request.IncludeUnconfirmedOriginals
+                        ? 0
+                        : BatchTranslationQueue.CollectCandidates(owner, request with { IncludeUnconfirmedOriginals = true }).Count - matched.Count;
+                    return (matched, Math.Max(0, skippedUnconfirmed));
+                });
                 collection = pending;
-                var items = await pending;
+                var (items, skippedUnconfirmedCount) = await pending;
                 if (job.IsCancellationRequested)
                     return;
                 if (sentenceDrafts.Count != 0)
                     items = items.Where(item => !HasPendingOriginal(item.Entry)).ToArray();
                 prepared = new BatchPlan(request, items);
                 preview.Foreground = App.Brush("ReaderAccent");
-                preview.Text = Ui.Format($"预计生成 {items.Count} 条译文草稿");
+                preview.Text = skippedUnconfirmedCount > 0
+                    ? Ui.Format($"预计生成 {items.Count} 条译文草稿（另有 {skippedUnconfirmedCount} 句因原文未确认已跳过）")
+                    : Ui.Format($"预计生成 {items.Count} 条译文草稿");
                 start.IsEnabled = items.Count > 0;
             }
             catch (OperationCanceledException) when (job.IsCancellationRequested) { }

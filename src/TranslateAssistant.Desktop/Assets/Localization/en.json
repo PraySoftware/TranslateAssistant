@@ -1981,5 +1981,7 @@
   "按需加载": "On demand",
   "发现 {0}": "Found {0}",
   "已是最新": "Up to date",
-  "后台继续": "Continuing in background"
+  "后台继续": "Continuing in background",
+  "将向 AI 服务发送原文、前文译文上下文和相关术语，只写入纯译文草稿，需逐句确认。": "Sends source text, preceding translations for continuity, and relevant terms to your AI provider. Drafts contain translation text only and require confirmation.",
+  "预计生成 {0} 条译文草稿（另有 {1} 句因原文未确认已跳过）": "Will generate {0} translation drafts ({1} skipped because source text is unconfirmed)"
 }

@@ -239,7 +239,7 @@ public sealed class BatchTranslationTests
             session.ConfirmSentenceOriginal(entry, entry.Text);
         var request = DefaultRequest();
         var items = BatchTranslationQueue.CollectCandidates(session, request);
-        using var handler = new Handler((_, call) => call == 1
+        using var handler = new Handler((_, call) => call <= 3
             ? new HttpResponseMessage(HttpStatusCode.InternalServerError)
             : OpenAiMessage("""{"translation":"第二句译文"}"""));
         using var http = new HttpClient(handler);
@@ -257,7 +257,7 @@ public sealed class BatchTranslationTests
         Assert.False(summary.Canceled);
         Assert.Contains("HTTP 500", summary.FirstError);
         Assert.Equal(["第二句译文"], drafts);
-        Assert.Equal(2, handler.Calls);
+        Assert.Equal(4, handler.Calls);
         Assert.Equal(2, progressLog.Count);
         Assert.Equal(new BatchTranslationProgress(1, 2, 0, 1, 0, "Primary · HTTP 500"), progressLog[0]);
         Assert.Equal(new BatchTranslationProgress(2, 2, 1, 1, 0, "第二句译文"), progressLog[1]);
@@ -272,7 +272,7 @@ public sealed class BatchTranslationTests
             session.ConfirmSentenceOriginal(entry, entry.Text);
         var request = DefaultRequest();
         var items = BatchTranslationQueue.CollectCandidates(session, request);
-        using var handler = new Handler((_, call) => call == 1
+        using var handler = new Handler((_, call) => call <= 3
             ? OpenAiMessage("""{"translation":"   "}""")
             : OpenAiMessage("Plain fallback translation"));
         using var http = new HttpClient(handler);
@@ -485,6 +485,62 @@ public sealed class BatchTranslationTests
         Assert.True(session.TryApplyOcr(page,
             [.. texts.Select((text, index) => Line(text, .2 + index * .1))], false, default));
         return session.CreateSentenceOutline().GetPage(page);
+    }
+
+    [Fact]
+    public void DefaultSingleSentenceInstructionsAreExcludedFromBatchPrompt()
+    {
+        var defaultReq = DefaultRequest() with { Instructions = AssistantDefaults.TranslationInstructions };
+        string prompt = BatchTranslationQueue.BuildSystemPrompt(defaultReq, hasGlossary: false);
+        Assert.DoesNotContain("分别用中文解释", prompt);
+        Assert.Contains("严禁包含任何解释", prompt);
+
+        var customReq = DefaultRequest() with { Instructions = "保持轻小说幽默口吻" };
+        string customPrompt = BatchTranslationQueue.BuildSystemPrompt(customReq, hasGlossary: true);
+        Assert.Contains("保持轻小说幽默口吻", customPrompt);
+        Assert.Contains("<glossary>", customPrompt);
+    }
+
+    [Fact]
+    public void ParseTranslationStripsCodeFenceExtractsOptionsAndRejectsPollutedText()
+    {
+        Assert.Equal("夜幕降临了。", BatchTranslationQueue.ParseTranslation("```json\n{\"translation\":\"夜幕降临了。\"}\n```"));
+        Assert.Equal("纯译文方案", BatchTranslationQueue.ParseTranslation("{\"answer\":\"说明\",\"options\":[{\"text\":\"纯译文方案\",\"explanation\":\"语气自然\"}]}"));
+        Assert.Throws<ProviderFailure>(() => BatchTranslationQueue.ParseTranslation("方案1：你好\n解释：口语化表达"));
+    }
+
+    [Fact]
+    public async Task RunAsyncRetriesTransientFailureAndFeedsRollingPreviousTranslations()
+    {
+        using var session = await OpenSessionAsync();
+        var entries = SeedPage(session, 0, "Line one.", "Line two.");
+        foreach (var entry in entries)
+            session.ConfirmSentenceOriginal(entry, entry.Text);
+        var request = DefaultRequest();
+        var items = BatchTranslationQueue.CollectCandidates(session, request);
+
+        var handler = new Handler((_, call) => call switch
+        {
+            1 => OpenAiMessage("方案1：第一句\n解释：不应该直接写入草稿"),
+            2 => OpenAiMessage("{\"translation\":\"第一句译文。\"}"),
+            _ => OpenAiMessage("{\"translation\":\"第二句译文。\"}")
+        });
+        using var http = new HttpClient(handler);
+        var queue = new BatchTranslationQueue(http);
+        var drafts = new Dictionary<string, string>();
+        var summary = await queue.RunAsync([Provider("primary", "api.example.com")], items, request,
+            (item, draft) => drafts[item.Entry.Id] = draft);
+
+        Assert.Equal(2, summary.Succeeded);
+        Assert.Equal(0, summary.Failed);
+        Assert.Equal("第一句译文。", drafts[entries[0].Id]);
+        Assert.Equal("第二句译文。", drafts[entries[1].Id]);
+        Assert.Equal(3, handler.Calls);
+        // Third call (for Line two) must carry the rolling draft of Line one in <preceding_context>.
+        using var payload = JsonDocument.Parse(handler.Bodies[2]);
+        string userPrompt = payload.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!;
+        Assert.Contains("<preceding_context>", userPrompt);
+        Assert.Contains("第一句译文。", userPrompt);
     }
 
     private static OcrLine Line(string text, double y) =>

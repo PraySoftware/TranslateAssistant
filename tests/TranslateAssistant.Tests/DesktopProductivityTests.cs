@@ -740,12 +740,12 @@ public sealed class DesktopProductivityTests(WordUiFixture ui)
             var controls = dialog.GetLogicalDescendants().OfType<Control>().ToArray();
             var start = controls.OfType<Button>().Single(b => Equals(b.Content, Ui.Text("开始生成")));
             var boxes = controls.OfType<CheckBox>().ToArray();
-            var range = Assert.Single(controls.OfType<ComboBox>());
+            var range = controls.OfType<ComboBox>().Single(cb => Avalonia.Automation.AutomationProperties.GetName(cb) == Ui.Text("页码或页码范围"));
             var pages = Assert.Single(controls.OfType<TextBox>());
             async Task ExpectCount(int count)
             {
                 var expected = Ui.Format($"预计生成 {count} 条译文草稿");
-                await WaitFor(() => controls.OfType<TextBlock>().Any(b => b.Text == expected));
+                await WaitFor(() => controls.OfType<TextBlock>().Any(b => b.Text is { } text && text.StartsWith(expected, StringComparison.Ordinal)));
                 Assert.Equal(count > 0, start.IsEnabled);
             }
             Assert.All(boxes, box => Assert.False(box.IsChecked));
@@ -806,7 +806,7 @@ public sealed class DesktopProductivityTests(WordUiFixture ui)
         await window.OpenDocument(() => Task.FromResult(session));
         var request = new BatchTranslationRequest("中文", "", AssistantThinkingEffort.Off, IncludeUnconfirmedOriginals: true);
         var items = BatchTranslationQueue.CollectCandidates(session, request);
-        using var http = new HttpClient(new ProviderTests.Handler((_, call) => call == 1
+        using var http = new HttpClient(new ProviderTests.Handler((_, call) => call <= 3
             ? new HttpResponseMessage(HttpStatusCode.BadGateway)
             : new HttpResponseMessage(HttpStatusCode.OK)
             {

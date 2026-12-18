@@ -2,12 +2,22 @@ using TranslateAssistant.Core.Ocr;
 
 namespace TranslateAssistant.Core.Assistant;
 
+public sealed record BatchContextLine(
+    string SentenceId,
+    int Page,
+    string Original,
+    string? Translation = null);
+
 public sealed record BatchTranslationItem(
     SentenceOutlineEntry Entry,
     int Page,
     string SourceText,
     IReadOnlyList<AssistantContextLine> Context,
-    IReadOnlyList<AssistantGlossaryTerm> Glossary);
+    IReadOnlyList<AssistantGlossaryTerm> Glossary)
+{
+    public IReadOnlyList<BatchContextLine> PrecedingContext { get; init; } = [];
+    public IReadOnlyList<BatchContextLine> FollowingContext { get; init; } = [];
+}
 
 public sealed record BatchTranslationRequest(
     string TargetLanguage,

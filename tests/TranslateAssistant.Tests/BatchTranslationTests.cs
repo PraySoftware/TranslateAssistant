@@ -543,6 +543,56 @@ public sealed class BatchTranslationTests
         Assert.Contains("第一句译文。", userPrompt);
     }
 
+    [Fact]
+    public async Task CollectCandidatesRanksSentenceAndContextGlossaryAndCapsUnmatchedTerms()
+    {
+        using var session = await OpenSessionAsync();
+        var entries = SeedPage(session, 0,
+            "Zelda entered the room.",
+            "She picked up the ZetaBlade.",
+            "ZetaFort stood far away.");
+        foreach (var entry in entries)
+            session.ConfirmSentenceOriginal(entry, entry.Text);
+        session.ConfirmSentenceTranslation(entries[0], "塞尔达走进了房间。");
+        session.ConfirmSentenceTranslation(entries[2], "泽塔堡矗立在远处。");
+
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        // 70 unmatched locked terms starting with "Alpha..." (alphabetically ahead of Zeta/Zelda)
+        for (int i = 0; i < 70; i++)
+        {
+            string name = $"AlphaTerm{i:D2}";
+            session.UpsertTerm(new TermConcept($"t-{i}", TermKind.Other, TermStatus.Locked,
+                new TermForm("en", name, name), [new TermLabel("zh", $"术语{i}")], [],
+                [], [], new GlossaryRule(), "", now, now));
+        }
+        // High-frequency unmatched locked term starting with "Zzz" should still beat low-frequency "Alpha" terms.
+        TermOccurrence[] frequent = Enumerable.Range(0, 12).Select(n => new TermOccurrence(0, $"s{n}", "ZzzHero")).ToArray();
+        session.UpsertTerm(new TermConcept("t-freq", TermKind.Person, TermStatus.Locked,
+            new TermForm("en", "ZzzHero", "ZzzHero"), [new TermLabel("zh", "核心主角")], frequent,
+            [], [], new GlossaryRule(), "", now, now));
+        // Term appearing only in preceding context (not locked, starts with Z)
+        session.UpsertTerm(new TermConcept("t-prev", TermKind.Person, TermStatus.Accepted,
+            new TermForm("en", "Zelda", "Zelda"), [new TermLabel("zh", "塞尔达")], [],
+            [], [], new GlossaryRule(), "", now, now));
+        // Term appearing only in following context (not locked, starts with Z)
+        session.UpsertTerm(new TermConcept("t-next", TermKind.Place, TermStatus.Accepted,
+            new TermForm("en", "ZetaFort", "ZetaFort"), [new TermLabel("zh", "泽塔堡")], [],
+            [], [], new GlossaryRule(), "", now, now));
+        // Term appearing in current sentence (not locked, starts with Z)
+        session.UpsertTerm(new TermConcept("t-curr", TermKind.Item, TermStatus.Accepted,
+            new TermForm("en", "ZetaBlade", "ZetaBlade"), [new TermLabel("zh", "泽塔之刃")], [],
+            [], [], new GlossaryRule(), "", now, now));
+
+        BatchTranslationItem item = Assert.Single(BatchTranslationQueue.CollectCandidates(session, DefaultRequest()));
+        // 1 current + 2 surrounding context + 15 capped unmatched = 18 total (instead of flooding 60+)
+        Assert.Equal(18, item.Glossary.Count);
+        Assert.Equal("ZetaBlade", item.Glossary[0].Source);
+        Assert.Contains(item.Glossary.Skip(1).Take(2), t => t.Source == "Zelda");
+        Assert.Contains(item.Glossary.Skip(1).Take(2), t => t.Source == "ZetaFort");
+        // High-frequency locked term ranks first among unmatched terms.
+        Assert.Equal("ZzzHero", item.Glossary[3].Source);
+    }
+
     private static OcrLine Line(string text, double y) =>
         new(text, PageQuad.FromRect(new(.1, y, .65, .024)), .95, []);
 

@@ -10,6 +10,8 @@ public sealed class BatchTranslationQueue
     private const int MaxPrecedingLines = 4;
     private const int MaxFollowingLines = 2;
     private const int MaxRetriesPerItem = 2;
+    private const int MaxBatchGlossaryTerms = 80;
+    private const int MaxUnmatchedGlossaryTerms = 15;
     private readonly HttpClient http;
 
     public BatchTranslationQueue() : this(ProviderTransport.Client) { }
@@ -59,8 +61,16 @@ public sealed class BatchTranslationQueue
             for (int neighbor = index + 1; neighbor <= Math.Min(entries.Count - 1, index + MaxFollowingLines); neighbor++)
                 AddBatchContext(entries[neighbor], edits[neighbor], includeTranslation: false, following);
 
+            string? surroundingContext = request.UseGlossary && (preceding.Count > 0 || following.Count > 0)
+                ? string.Join('\n', preceding.Select(line => line.Original).Concat(following.Select(line => line.Original)))
+                : null;
             IReadOnlyList<AssistantGlossaryTerm> glossary = request.UseGlossary
-                ? session.GetActiveAssistantGlossary(request.TargetLanguage, sourceText)
+                ? session.GetActiveAssistantGlossary(
+                    request.TargetLanguage,
+                    sourceText,
+                    maxCount: MaxBatchGlossaryTerms,
+                    contextText: surroundingContext,
+                    maxUnmatchedCount: MaxUnmatchedGlossaryTerms)
                 : [];
             candidates.Add(new BatchTranslationItem(entry, entry.Page, sourceText, context, glossary)
             {

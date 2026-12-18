@@ -249,31 +249,58 @@ public sealed partial class DocumentSession
     public IReadOnlyList<AssistantGlossaryTerm> GetActiveAssistantGlossary(
         string? targetLanguage,
         string? focusText = null,
-        int maxCount = 60)
+        int maxCount = 60,
+        string? contextText = null,
+        int? maxUnmatchedCount = null)
     {
         string code = ResolveTargetLanguageCode(targetLanguage);
         string focus = focusText ?? "";
-        return
-        [
-            .. GetTerms()
-                .Where(term => term.IsConfirmed)
-                .Select(term => (
-                    Term: term,
-                    Matched: focus.Length > 0 && MatchesFocus(term, focus),
-                    Translation: term.PreferredTranslation(code) ?? ""))
-                .Where(item => !string.IsNullOrWhiteSpace(item.Translation) || !string.IsNullOrWhiteSpace(item.Term.Definition))
-                .OrderByDescending(item => item.Matched)
-                .ThenByDescending(item => item.Term.Status == TermStatus.Locked)
-                .ThenBy(item => item.Term.CanonicalName, StringComparer.OrdinalIgnoreCase)
-                .Take(Math.Clamp(maxCount, 1, 200))
-                .Select(item => new AssistantGlossaryTerm(
-                    item.Term.CanonicalName,
-                    item.Translation,
-                    item.Term.Category,
-                    item.Term.Status == TermStatus.Locked,
-                    string.IsNullOrWhiteSpace(item.Term.Definition) ? null : item.Term.Definition.Trim(),
-                    item.Term.PrimaryForm.SafeAliases.Length > 0 ? item.Term.PrimaryForm.SafeAliases : null))
-        ];
+        string context = contextText ?? "";
+        int limit = Math.Clamp(maxCount, 1, 200);
+        int unmatchedLimit = maxUnmatchedCount.HasValue ? Math.Max(0, maxUnmatchedCount.Value) : limit;
+
+        var ranked = GetTerms()
+            .Where(term => term.IsConfirmed)
+            .Select(term => (
+                Term: term,
+                MatchTier: ComputeMatchTier(term, focus, context),
+                Translation: term.PreferredTranslation(code) ?? ""))
+            .Where(item => !string.IsNullOrWhiteSpace(item.Translation) || !string.IsNullOrWhiteSpace(item.Term.Definition))
+            .OrderByDescending(item => item.MatchTier)
+            .ThenByDescending(item => item.Term.Status == TermStatus.Locked)
+            .ThenByDescending(item => item.Term.Frequency)
+            .ThenBy(item => item.Term.CanonicalName, StringComparer.OrdinalIgnoreCase);
+
+        var selected = new List<AssistantGlossaryTerm>(Math.Min(limit, 64));
+        int unmatchedAdded = 0;
+        foreach (var item in ranked)
+        {
+            if (selected.Count >= limit)
+                break;
+            if (item.MatchTier == 0)
+            {
+                if (unmatchedAdded >= unmatchedLimit)
+                    continue;
+                unmatchedAdded++;
+            }
+            selected.Add(new AssistantGlossaryTerm(
+                item.Term.CanonicalName,
+                item.Translation,
+                item.Term.Category,
+                item.Term.Status == TermStatus.Locked,
+                string.IsNullOrWhiteSpace(item.Term.Definition) ? null : item.Term.Definition.Trim(),
+                item.Term.PrimaryForm.SafeAliases.Length > 0 ? item.Term.PrimaryForm.SafeAliases : null));
+        }
+        return selected;
+
+        static int ComputeMatchTier(TermConcept term, string focusText, string contextText)
+        {
+            if (focusText.Length > 0 && MatchesFocus(term, focusText))
+                return 2;
+            if (contextText.Length > 0 && MatchesFocus(term, contextText))
+                return 1;
+            return 0;
+        }
 
         static bool MatchesFocus(TermConcept term, string text)
         {

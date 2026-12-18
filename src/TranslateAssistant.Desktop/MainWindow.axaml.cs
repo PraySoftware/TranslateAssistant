@@ -44,6 +44,11 @@ public sealed partial class MainWindow : Window
     private bool closing;
     private bool canClose;
     private double displayedZoom = 1;
+    private DocumentSession? renderedPageSession;
+    private int renderedPageIndex = -1;
+    private PageSize? renderedPageSize;
+    private int renderedPixelWidth;
+    private int renderedPixelHeight;
 
     public MainWindow() : this(null) { }
 
@@ -446,6 +451,19 @@ public sealed partial class MainWindow : Window
     private async void ZoomInClicked(object? sender, RoutedEventArgs e) => await ZoomBy(1.25);
     private async void ZoomOutClicked(object? sender, RoutedEventArgs e) => await ZoomBy(.8);
 
+    internal static double WheelZoomFactor(double deltaY)
+    {
+        if (double.IsNaN(deltaY) || double.IsInfinity(deltaY) || deltaY == 0)
+            return 1;
+        double clamped = Math.Clamp(deltaY, -3, 3);
+        return Math.Pow(1.12, clamped);
+    }
+
+    internal static bool ShouldSkipRerender(int currentWidth, int currentHeight, int targetWidth, int targetHeight) =>
+        currentWidth > 0 && currentHeight > 0 &&
+        currentWidth >= targetWidth * 0.92 && currentWidth <= targetWidth * 1.45 &&
+        currentHeight >= targetHeight * 0.92 && currentHeight <= targetHeight * 1.45;
+
     private async void ZoomWithWheel(object? sender, PointerWheelEventArgs e)
     {
         if (session is null || e.Delta.Y == 0)
@@ -456,7 +474,7 @@ public sealed partial class MainWindow : Window
             return;
         }
         e.Handled = true;
-        await ZoomBy(e.Delta.Y > 0 ? 1.25 : .8, e.GetPosition(PageScroll));
+        await ZoomBy(WheelZoomFactor(e.Delta.Y), e.GetPosition(PageScroll), fromWheel: true);
     }
 
     private void ResetWheelGates()
@@ -487,32 +505,80 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async Task ZoomBy(double factor, Point? position = null)
+    private async Task ZoomBy(double factor, Point? position = null, bool fromWheel = false)
     {
         if (session is not { } owner)
             return;
         int page = CurrentPage;
         double initialZoom = owner.State.FitToWindow ? displayedZoom : owner.State.Zoom;
         double zoom = Math.Clamp(initialZoom * factor, ProjectState.MinZoom, ProjectState.MaxZoom);
-        if (zoom == initialZoom)
+        if (Math.Abs(zoom - initialZoom) < 1e-6)
             return;
 
         Point focus = position ?? new Point(PageScroll.Viewport.Width / 2, PageScroll.Viewport.Height / 2);
         Point? onPage = PageScroll.TranslatePoint(focus, PageCanvas);
-        PagePoint? anchor = onPage is { } local && new Rect(PageCanvas.Bounds.Size).Contains(local)
+        PagePoint? anchor = onPage is { } local && PageCanvas.Bounds.Width > 0 && PageCanvas.Bounds.Height > 0 &&
+            new Rect(PageCanvas.Bounds.Size).Contains(local)
             ? new PageViewport(new PageRect(0, 0, PageCanvas.Bounds.Width, PageCanvas.Bounds.Height))
                 .ToPage(new PagePoint(local.X, local.Y)) : null;
 
+        bool wasFit = owner.State.FitToWindow;
         owner.SetView(page, zoom, false, owner.State.Dpi);
-        await RenderPage();
-        if (anchor is { } point && ReferenceEquals(owner, session) && CurrentPage == page && owner.State.Zoom == zoom)
+
+        if (ReferenceEquals(renderedPageSession, owner) && renderedPageIndex == page && renderedPageSize is { } cachedSize)
         {
-            Point? moved = PageCanvas.TranslatePoint(new Point(point.X * PageCanvas.Bounds.Width,
-                point.Y * PageCanvas.Bounds.Height), PageScroll);
-            if (moved is { } newPosition)
-                PageScroll.Offset += newPosition - focus;
+            // Synchronous GPU-scaled resize + cursor anchor in the same frame; crisp PDFium raster runs on settle.
+            ApplyPageLayout(cachedSize, zoom, fitToWindow: false);
+            PageScroll.UpdateLayout();
+            AnchorScrollToPoint(anchor, focus);
+            if (wasFit)
+                FitButton.Classes.Set("active", false);
+            await RenderPage(debounceMs: fromWheel ? 140 : 30);
+            return;
+        }
+
+        await RenderPage(debounceMs: fromWheel ? 140 : 30);
+        if (ReferenceEquals(owner, session) && CurrentPage == page && owner.State.Zoom == zoom)
+        {
+            PageScroll.UpdateLayout();
+            AnchorScrollToPoint(anchor, focus);
         }
         SetControls();
+    }
+
+    private void AnchorScrollToPoint(PagePoint? anchor, Point focus)
+    {
+        if (anchor is not { } point || PageCanvas.Bounds.Width <= 0 || PageCanvas.Bounds.Height <= 0)
+            return;
+        Point? moved = PageCanvas.TranslatePoint(new Point(point.X * PageCanvas.Bounds.Width,
+            point.Y * PageCanvas.Bounds.Height), PageScroll);
+        if (moved is { } newPosition)
+            PageScroll.Offset += newPosition - focus;
+    }
+
+    private (int PixelWidth, int PixelHeight) ApplyPageLayout(PageSize size, double zoom, bool fitToWindow)
+    {
+        double width = size.Width * 96 / 72;
+        double height = size.Height * 96 / 72;
+        double fit = Math.Min(Math.Max(1, PageScroll.Bounds.Width - 48) / width,
+            Math.Max(1, PageScroll.Bounds.Height - 48) / height);
+        displayedZoom = fitToWindow ? fit : zoom;
+        PageCanvas.Width = width * displayedZoom;
+        PageCanvas.Height = height * displayedZoom;
+        ZoomValue.Text = displayedZoom.ToString("P0", CultureInfo.CurrentCulture);
+        double bitmapScale = Math.Min(RenderScaling, 3600 / Math.Max(PageCanvas.Width, PageCanvas.Height));
+        int pixelWidth = Math.Max(1, (int)Math.Ceiling(PageCanvas.Width * bitmapScale));
+        int pixelHeight = Math.Max(1, (int)Math.Ceiling(PageCanvas.Height * bitmapScale));
+        return (pixelWidth, pixelHeight);
+    }
+
+    private void ResetRenderedPageCache()
+    {
+        renderedPageSession = null;
+        renderedPageIndex = -1;
+        renderedPageSize = null;
+        renderedPixelWidth = 0;
+        renderedPixelHeight = 0;
     }
 
     private async void FitClicked(object? sender, RoutedEventArgs e) => await FitPage();
@@ -533,7 +599,7 @@ public sealed partial class MainWindow : Window
             await RenderPage();
     }
 
-    private async Task RenderPage(bool resetPage = false, bool refreshPaper = false, int pageDirection = 0)
+    private async Task RenderPage(bool resetPage = false, bool refreshPaper = false, int pageDirection = 0, int debounceMs = 30)
     {
         if (session is not { } owner)
             return;
@@ -544,6 +610,7 @@ public sealed partial class MainWindow : Window
         int page = CurrentPage;
         if (resetPage)
         {
+            ResetRenderedPageCache();
             DismissDictionary();
             PageCanvas.ShowImage(null);
             PageScroll.Offset = default;
@@ -567,20 +634,25 @@ public sealed partial class MainWindow : Window
                 await RenderSource();
                 return;
             }
-            PageSize size = await Task.Run(() => owner.Document.GetPageSize(page), request.Token);
-            request.Token.ThrowIfCancellationRequested();
-            double width = size.Width * 96 / 72;
-            double height = size.Height * 96 / 72;
-            double fit = Math.Min(Math.Max(1, PageScroll.Bounds.Width - 48) / width,
-                Math.Max(1, PageScroll.Bounds.Height - 48) / height);
-            displayedZoom = owner.State.FitToWindow ? fit : owner.State.Zoom;
-            PageCanvas.Width = width * displayedZoom;
-            PageCanvas.Height = height * displayedZoom;
-            ZoomValue.Text = displayedZoom.ToString("P0", CultureInfo.CurrentCulture);
-            double bitmapScale = Math.Min(RenderScaling, 3600 / Math.Max(PageCanvas.Width, PageCanvas.Height));
-            int pixelWidth = Math.Max(1, (int)Math.Ceiling(PageCanvas.Width * bitmapScale));
-            int pixelHeight = Math.Max(1, (int)Math.Ceiling(PageCanvas.Height * bitmapScale));
-            await Task.Delay(30, request.Token);
+            PageSize size;
+            if (ReferenceEquals(renderedPageSession, owner) && renderedPageIndex == page && renderedPageSize is { } cachedSize)
+            {
+                size = cachedSize;
+            }
+            else
+            {
+                size = await Task.Run(() => owner.Document.GetPageSize(page), request.Token);
+                request.Token.ThrowIfCancellationRequested();
+                renderedPageSession = owner;
+                renderedPageIndex = page;
+                renderedPageSize = size;
+            }
+            (int pixelWidth, int pixelHeight) = ApplyPageLayout(size, owner.State.Zoom, owner.State.FitToWindow);
+            if (!resetPage && !refreshPaper && PageCanvas.RawRaster is not null &&
+                ShouldSkipRerender(renderedPixelWidth, renderedPixelHeight, pixelWidth, pixelHeight))
+                return;
+            if (debounceMs > 0)
+                await Task.Delay(debounceMs, request.Token);
             var area = new RasterArea(pixelWidth, pixelHeight, 0, 0, pixelWidth, pixelHeight);
             var (raster, display) = await Task.Run(() =>
             {
@@ -588,6 +660,8 @@ public sealed partial class MainWindow : Window
                 return (raw, DisplayRaster(raw, options, owner.Document, page, request.Token));
             }, request.Token);
             request.Token.ThrowIfCancellationRequested();
+            renderedPixelWidth = pixelWidth;
+            renderedPixelHeight = pixelHeight;
             PageCanvas.ShowImage(CreateBitmap(display), raster);
             if (pageDirection != 0)
                 MaterialMotion.PageTurn(PageCanvas, pageDirection);
@@ -1509,6 +1583,7 @@ public sealed partial class MainWindow : Window
             session?.Dispose();
             session = null;
             ResetWheelGates();
+            ResetRenderedPageCache();
             ClearSource();
             PageCanvas.ShowImage(null);
             await worker.DisposeAsync();

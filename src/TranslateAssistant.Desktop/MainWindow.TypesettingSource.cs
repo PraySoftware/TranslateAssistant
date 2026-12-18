@@ -76,7 +76,7 @@ public sealed partial class MainWindow
             }
             if (!HasCommandModifier(e.KeyModifiers) || e.Delta.Y == 0) return;
             e.Handled = true;
-            SetSourceZoom(sourceZoom * (e.Delta.Y > 0 ? 1.25 : .8));
+            SetSourceZoom(sourceZoom * WheelZoomFactor(e.Delta.Y), e.GetPosition(SourceScroll));
         }, RoutingStrategies.Tunnel);
         Deactivated += (_, _) => ClearSourceHover();
     }
@@ -194,13 +194,37 @@ public sealed partial class MainWindow
     private void SourceFit(object? sender, RoutedEventArgs e) => SetSourceZoom(1);
     private void SourceResized(object? sender, SizeChangedEventArgs e) => SetSourceZoom(sourceZoom);
 
-    private void SetSourceZoom(double zoom)
+    private void SetSourceZoom(double zoom, Point? position = null)
     {
-        sourceZoom = Math.Clamp(zoom, .5, 4);
-        if (sourceSize.Width <= 0 || SourceScroll.Bounds.Width < 1) return;
+        double clamped = Math.Clamp(zoom, .5, 4);
+        if (sourceSize.Width <= 0 || SourceScroll.Bounds.Width < 1)
+        {
+            sourceZoom = clamped;
+            return;
+        }
+        Point focus = position ?? new Point(SourceScroll.Viewport.Width / 2, SourceScroll.Viewport.Height / 2);
+        Point? onPage = position is not null ? SourceScroll.TranslatePoint(focus, SourcePage) : null;
+        PagePoint? anchor = onPage is { } local && SourcePage.Bounds.Width > 0 && SourcePage.Bounds.Height > 0 &&
+            new Rect(SourcePage.Bounds.Size).Contains(local)
+            ? new PageViewport(new PageRect(0, 0, SourcePage.Bounds.Width, SourcePage.Bounds.Height))
+                .ToPage(new PagePoint(local.X, local.Y)) : null;
+
+        sourceZoom = clamped;
         SourcePage.Width = Math.Max(1, SourceScroll.Bounds.Width - 20) * sourceZoom;
         SourcePage.Height = SourcePage.Width * sourceSize.Height / sourceSize.Width;
         SourceZoom.Content = sourceZoom.ToString("P0");
+
+        if (anchor is { } point)
+        {
+            SourceScroll.UpdateLayout();
+            if (SourcePage.Bounds.Width > 0 && SourcePage.Bounds.Height > 0)
+            {
+                Point? moved = SourcePage.TranslatePoint(new Point(point.X * SourcePage.Bounds.Width,
+                    point.Y * SourcePage.Bounds.Height), SourceScroll);
+                if (moved is { } newPosition)
+                    SourceScroll.Offset += newPosition - focus;
+            }
+        }
     }
 
     private void ToggleWordWidth(object? sender, RoutedEventArgs e) => SetWordWidth(SourcePane.IsVisible);

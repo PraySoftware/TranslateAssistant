@@ -58,7 +58,11 @@ public sealed class PageSurface : Control
     internal bool PictureObjectsEnabled { get; set; }
     internal PixelRaster? RawRaster => raster;
 
-    public PageSurface() => ClipToBounds = true;
+    public PageSurface()
+    {
+        ClipToBounds = true;
+        RenderOptions.SetBitmapInterpolationMode(this, BitmapInterpolationMode.HighQuality);
+    }
 
     public event Action<PagePoint>? TextPositionClicked;
     public event Action<PagePoint, KeyModifiers>? PagePositionClicked;

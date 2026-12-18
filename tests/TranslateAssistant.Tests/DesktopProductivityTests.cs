@@ -935,6 +935,24 @@ public sealed class DesktopProductivityTests(WordUiFixture ui)
     }
 
     [Fact]
+    public void WheelZoomFactorScalesProportionallyAndSkipsRedundantRerenders()
+    {
+        Assert.Equal(1.0, MainWindow.WheelZoomFactor(0));
+        Assert.Equal(1.12, MainWindow.WheelZoomFactor(1.0), 6);
+        Assert.Equal(1.0 / 1.12, MainWindow.WheelZoomFactor(-1.0), 6);
+        double fine = MainWindow.WheelZoomFactor(0.1);
+        Assert.InRange(fine, 1.005, 1.02);
+        // Clamps huge trackpad/wheel spikes without inertia.
+        Assert.Equal(Math.Pow(1.12, 3), MainWindow.WheelZoomFactor(10), 6);
+        Assert.Equal(Math.Pow(1.12, -3), MainWindow.WheelZoomFactor(-10), 6);
+
+        Assert.True(MainWindow.ShouldSkipRerender(1000, 1400, 950, 1330));
+        Assert.True(MainWindow.ShouldSkipRerender(1000, 1400, 1050, 1470));
+        Assert.False(MainWindow.ShouldSkipRerender(1000, 1400, 1250, 1750));
+        Assert.False(MainWindow.ShouldSkipRerender(1000, 1400, 600, 840));
+    }
+
+    [Fact]
     public void FindShortcutBelongsOnlyToReaderAndUsesPlatformCommand()
     {
         var chord = ReaderShortcuts.Get(ShortcutAction.FindReplace, new Dictionary<string, string>());

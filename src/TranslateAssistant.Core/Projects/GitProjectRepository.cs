@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using System.Formats.Tar;
+using System.Text;
 
 namespace TranslateAssistant.Core.Projects;
 
@@ -99,7 +99,7 @@ internal sealed class GitProjectRepository : IDisposable
 
     internal async Task<string?> IntegrateAsync(string? head, string? tip, Dictionary<string, byte[]> files, string message, CancellationToken token)
     {
-        string tree = await WriteTreeAsync(files, token);
+        string tree = await WriteTreeAsync(files, token, tip ?? head);
         bool tipInHistory = tip is null || head is not null && await IsAncestorAsync(tip, head, token);
         if (tipInHistory && head is not null && tree == await ReadTreeIdAsync(head, token))
             return head;
@@ -140,7 +140,7 @@ internal sealed class GitProjectRepository : IDisposable
     internal async Task<string> ReadTreeIdAsync(string commit, CancellationToken token) =>
         ValidateCommit((await RunAsync(["rev-parse", ValidateCommit(commit) + "^{tree}"], token)).output.Trim());
 
-    internal async Task<string> WriteTreeAsync(Dictionary<string, byte[]> files, CancellationToken token)
+    internal async Task<string> WriteTreeAsync(Dictionary<string, byte[]> files, CancellationToken token, string? preserveFrom = null)
     {
         string name = Guid.NewGuid().ToString("N");
         string work = Directory.CreateDirectory(Path.Combine(scratch.FullName, name)).FullName;
@@ -148,64 +148,131 @@ internal sealed class GitProjectRepository : IDisposable
         long total = 0;
         foreach (var (path, bytes) in files)
         {
-            if (!GitProjectSync.ProjectPathPattern().IsMatch(path) || bytes.Length > MaximumFile || (total += bytes.Length) > MaximumTree)
+            if (!GitProjectSync.IsProjectData(path) || bytes.Length > MaximumFile || (total += bytes.Length) > MaximumTree)
                 throw new InvalidDataException("工程中有无效或过大的 Git 数据文件。");
-            if (path == GitProjectFormat.ReadmePath)
-                continue;
             string fullPath = Path.Combine(work, path);
             Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
             await File.WriteAllBytesAsync(fullPath, bytes, token);
         }
         await GitProjectSync.RunGit(["--git-dir", gitDirectory, "--work-tree", work, "add", "--force", "--all", "--", "."],
             work, token, indexPath: index);
-        if (files.TryGetValue(GitProjectFormat.ReadmePath, out byte[]? readme))
+        // Only add opaque entries after staging our data. Do not check out foreign
+        // files or apply their .gitattributes, filters or line-ending conversions.
+        if (preserveFrom is not null)
         {
-            // Preserve the README's exact bytes even when the user's Git configuration normalizes line endings.
-            string path = Path.Combine(scratch.FullName, name + ".readme");
-            await File.WriteAllBytesAsync(path, readme, token);
-            string blob = ValidateCommit((await RunAsync(["hash-object", "-w", "--no-filters", "--", path], token)).output.Trim());
-            await GitProjectSync.RunGit(["--git-dir", gitDirectory, "update-index", "--add", "--cacheinfo",
-                $"100644,{blob},{GitProjectFormat.ReadmePath}"], work, token, indexPath: index);
+            using var extra = new MemoryStream();
+            await ListProjectAsync(gitDirectory, work, preserveFrom, token, extra, files);
+            if (extra.Length > 0)
+            {
+                using var update = GitProjectSync.Start(["--git-dir", gitDirectory, "update-index", "-z", "--index-info"],
+                    work, index, input: true);
+                using var stop = token.Register(() => GitProjectSync.Stop(update));
+                var errors = update.StandardError.ReadToEndAsync(token);
+                extra.Position = 0;
+                await extra.CopyToAsync(update.StandardInput.BaseStream, token);
+                update.StandardInput.Close();
+                await update.WaitForExitAsync(token);
+                if (update.ExitCode != 0)
+                    throw new IOException($"无法保留 Git 附加文件。{await errors}");
+            }
         }
         var tree = await GitProjectSync.RunGit(["--git-dir", gitDirectory, "write-tree"], work, token, indexPath: index);
         return ValidateCommit(tree.output.Trim());
     }
 
-    internal async Task<Dictionary<string, byte[]>> ReadTreeAsync(string commit, CancellationToken token)
+    // ls-tree -z and update-index --index-info use the same binary-safe format.
+    // Preserve the original bytes even for paths that cannot be decoded as UTF-8.
+    private static async Task<List<(string Path, string Id)>> ListProjectAsync(
+        string directory, string work, string commit, CancellationToken token,
+        MemoryStream? extra = null, Dictionary<string, byte[]>? staged = null)
     {
-        ValidateCommit(commit);
-        string paths = (await RunAsync(["ls-tree", "--name-only", "-rz", commit], token, outputLimit: 4_000_000)).output;
-        var expected = paths.Split('\0', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
-        GitProjectSync.ValidateProjectTreePaths(expected);
-        using Process process = GitProjectSync.Start(["--git-dir", gitDirectory, "archive", "--format=tar", commit], scratch.FullName);
-        using var stop = token.Register(() => GitProjectSync.Stop(process));
-        Task<string> errors = process.StandardError.ReadToEndAsync(token);
-        using var tar = new TarReader(process.StandardOutput.BaseStream);
+        using var git = GitProjectSync.Start(["--git-dir", directory, "ls-tree", "-rz", ValidateCommit(commit)], work);
+        using var stop = token.Register(() => GitProjectSync.Stop(git));
+        var errors = git.StandardError.ReadToEndAsync(token);
+        var result = new List<(string, string)>();
+        var folders = staged?.Keys.Where(p => p.Contains('/')).Select(p => p.Split('/')[0]).ToHashSet(StringComparer.Ordinal);
+        using var listing = new MemoryStream();
+        byte[] buffer = new byte[65536];
+        int count;
+        while ((count = await git.StandardOutput.BaseStream.ReadAsync(buffer, token)) > 0)
+        {
+            if (listing.Length + count > 32 * 1024 * 1024)
+                throw new InvalidDataException("Git 文件目录过大。");
+            listing.Write(buffer, 0, count);
+        }
+        await git.WaitForExitAsync(token);
+        if (git.ExitCode != 0) throw new IOException($"无法读取 Git 文件目录。{await errors}");
+        byte[] raw = listing.GetBuffer();
+        for (int start = 0, end; start < listing.Length; start = end + 1)
+        {
+            token.ThrowIfCancellationRequested();
+            end = Array.IndexOf(raw, (byte)0, start, (int)listing.Length - start);
+            if (end < 0) throw new InvalidDataException("Git 文件目录不完整。");
+            int tab = Array.IndexOf(raw, (byte)'\t', start, end - start);
+            if (tab < 0) throw new InvalidDataException("Git 文件记录无效。");
+            string path = Encoding.UTF8.GetString(raw, tab + 1, end - tab - 1);
+            if (!GitProjectSync.IsProjectData(path))
+            {
+                int first = path.IndexOf('/');
+                int second = first < 0 ? -1 : path.IndexOf('/', first + 1);
+                if (folders?.Contains(path) == true || (staged != null &&
+                    (first > 0 && staged.ContainsKey(path[..first]) || second > 0 && staged.ContainsKey(path[..second]))))
+                    throw new InvalidDataException("Git 附加文件与工程数据存在文件和目录冲突。");
+                extra?.Write(raw, start, end - start + 1);
+                continue;
+            }
+            string[] parts = Encoding.ASCII.GetString(raw, start, tab - start).Split(' ');
+            if (parts.Length != 3 || parts[0] is not ("100644" or "100755") || parts[1] != "blob")
+                throw new InvalidDataException("Git 工程数据必须是普通文件。");
+            result.Add((path, ValidateCommit(parts[2])));
+        }
+        return result;
+    }
+
+    internal Task<Dictionary<string, byte[]>> ReadTreeAsync(string commit, CancellationToken token) =>
+        ReadProjectDataAsync(gitDirectory, scratch.FullName, commit, token);
+
+    internal static async Task<Dictionary<string, byte[]>> ReadProjectDataAsync(
+        string directory, string work, string commit, CancellationToken token)
+    {
+        var entries = await ListProjectAsync(directory, work, commit, token);
         var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        if (entries.Count == 0) return files;
+        using var git = GitProjectSync.Start(["--git-dir", directory, "cat-file", "--batch"], work, input: true);
+        using var stop = token.Register(() => GitProjectSync.Stop(git));
+        var errors = git.StandardError.ReadToEndAsync(token);
+        using var output = new BufferedStream(git.StandardOutput.BaseStream);
         long total = 0;
+        byte[] header = new byte[128];
         try
         {
-            while (await tar.GetNextEntryAsync(copyData: false, cancellationToken: token) is { } entry)
+            foreach (var (path, id) in entries)
             {
-                if (entry.EntryType is TarEntryType.Directory or TarEntryType.GlobalExtendedAttributes)
-                    continue;
-                if (!expected.Contains(entry.Name) || entry.EntryType != TarEntryType.RegularFile || entry.DataStream is null ||
-                    entry.Length > MaximumFile || (total += entry.Length) > MaximumTree)
+                // Keep one request in flight to avoid filling either pipe.
+                await git.StandardInput.BaseStream.WriteAsync(Encoding.ASCII.GetBytes(id + "\n"), token);
+                await git.StandardInput.BaseStream.FlushAsync(token);
+                int length = 0;
+                do
+                {
+                    if (length == header.Length) throw new InvalidDataException("Git 对象头过长。");
+                    await output.ReadExactlyAsync(header.AsMemory(length++, 1), token);
+                } while (header[length - 1] != '\n');
+                string[] fields = Encoding.ASCII.GetString(header, 0, length - 1).Split(' ');
+                if (fields.Length != 3 || fields[0] != id || fields[1] != "blob" ||
+                    !int.TryParse(fields[2], out int size) || size < 0 || size > MaximumFile || (total += size) > MaximumTree)
                     throw new InvalidDataException("Git 工程中有无效或过大的数据文件。");
-                using var bytes = new MemoryStream((int)entry.Length);
-                await entry.DataStream.CopyToAsync(bytes, token);
-                files.Add(entry.Name, bytes.ToArray());
+                byte[] bytes = new byte[size];
+                await output.ReadExactlyAsync(bytes, token);
+                await output.ReadExactlyAsync(header.AsMemory(0, 1), token);
+                if (header[0] != '\n') throw new InvalidDataException("Git 数据不完整。");
+                files.Add(path, bytes);
             }
-            // git pads the archive to a 10 KiB boundary. TarReader stops at the end-of-archive
-            // marker, so drain the remaining padding before waiting for the process. Otherwise
-            // git blocks writing to the full stdout pipe and WaitForExitAsync never completes.
-            await process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, token);
-            await process.WaitForExitAsync(token);
-            if (process.ExitCode != 0 || !expected.SetEquals(files.Keys))
-                throw new IOException($"无法读取 Git 工程目录。{(await errors).Trim()}");
+            git.StandardInput.Close();
+            await git.WaitForExitAsync(token);
+            if (git.ExitCode != 0) throw new IOException($"无法读取 Git 工程目录。{await errors}");
             return files;
         }
-        finally { GitProjectSync.Stop(process); }
+        finally { GitProjectSync.Stop(git); }
     }
 
     internal Task<(int code, string output)> RunAsync(string[] args, CancellationToken token,

@@ -181,16 +181,23 @@ public sealed class ProjectWorkflowTests
         await Git("clone", "--branch", branch, "--", remote, external);
         const string readme = "# Translation project\r\nKeep this line.\r\n";
         await File.WriteAllTextAsync(Path.Combine(external, "README.md"), readme);
-        await Git("-C", external, "-c", "core.autocrlf=false", "add", "--", "README.md");
+        Directory.CreateDirectory(Path.Combine(external, "docs"));
+        await File.WriteAllTextAsync(Path.Combine(external, "LICENSE"), "License\r\n");
+        await File.WriteAllBytesAsync(Path.Combine(external, "docs", "说明 表.bin"), [0, 255, 13, 10, 0]);
+        await File.WriteAllTextAsync(Path.Combine(external, ".gitattributes"), "project.json export-ignore\n");
+        await Git("-C", external, "-c", "core.autocrlf=false", "add", "--", "README.md", "LICENSE", "docs", ".gitattributes");
+        await Git("-C", external, "update-index", "--chmod=+x", "LICENSE");
         await Git("-C", external, "-c", "user.name=Reviewer", "-c", "user.email=reviewer@example.test",
             "-c", "commit.gpgSign=false", "commit", "-m", "Document the branch");
         await Git("-C", external, "push", "origin", branch);
 
+        string[] extras = ["README.md", "LICENSE", "docs", ".gitattributes"];
+        string before = await Git(["--git-dir", remote, "ls-tree", branch, "--", ..extras]);
         using (var history = await project.OpenGitHistoryAsync(remote, default))
         {
             var view = await history.BrowseBranchAsync(branch);
             Assert.Equal("Document the branch", view.Commits[0].Subject);
-            Assert.DoesNotContain(view.LocalChanges, change => change.Path == "README.md");
+            Assert.DoesNotContain(view.LocalChanges, change => extras.Contains(change.Path) || change.Path.StartsWith("docs/"));
             Assert.Contains("Keep this line.", await history.ReadDiffAsync(view.Commits[0].Id, "README.md", default));
         }
 
@@ -202,6 +209,16 @@ public sealed class ProjectWorkflowTests
         Assert.False(result.CreatedCommit);
         Assert.Equal("Confirm locally", (await Git("--git-dir", remote, "log", "-1", "--format=%s", branch)).Trim());
         Assert.Equal(readme, await Git("--git-dir", remote, "show", $"{branch}:README.md"));
+        Assert.Equal(before, await Git(["--git-dir", remote, "ls-tree", branch, "--", ..extras]));
+
+        await Git("-C", external, "pull", "--ff-only", "origin", branch);
+        await Git("-C", external, "rm", "--", "LICENSE");
+        await Git("-C", external, "-c", "user.name=Reviewer", "-c", "user.email=reviewer@example.test",
+            "-c", "commit.gpgSign=false", "commit", "-m", "Remove external file");
+        await Git("-C", external, "push", "origin", branch);
+        project.ConfirmSentenceTranslation(project.CreateSentenceOutline().Entries.Single(), "Translation.");
+        await project.SyncGitAsync(remote, branch, push: true);
+        Assert.Empty(await Git("--git-dir", remote, "ls-tree", branch, "--", "LICENSE"));
     }
 
     [Fact]

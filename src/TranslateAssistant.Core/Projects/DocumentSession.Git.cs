@@ -66,10 +66,8 @@ public sealed partial class DocumentSession
             {
                 var headFiles = await repository.ReadTreeAsync(head, ct).ConfigureAwait(false);
                 ReadGitProject(headFiles, local, header);
-                if (headFiles.TryGetValue(GitProjectFormat.ReadmePath, out byte[]? readme))
-                    files[GitProjectFormat.ReadmePath] = readme;
             }
-            string tree = await repository.WriteTreeAsync(files, ct).ConfigureAwait(false);
+            string tree = await repository.WriteTreeAsync(files, ct, head).ConfigureAwait(false);
             bool dirty = head is null || tree != await repository.ReadTreeIdAsync(head, ct).ConfigureAwait(false);
             if (action == GitLocalAction.Commit)
             {

@@ -159,9 +159,6 @@ public sealed class GitProjectHistory : IDisposable
 
             if (branchTip is not null)
             {
-                string paths = await Bare(["ls-tree", "--name-only", "-rz", branchTip], token, 4_000_000).ConfigureAwait(false);
-                GitProjectSync.ValidateProjectTreePaths(paths.Split('\0', StringSplitOptions.RemoveEmptyEntries));
-
                 string manifest = await Bare(["show", $"{branchTip}:project.json"], token, 32_768).ConfigureAwait(false);
                 GitProjectFormat.VerifyHeader(Encoding.UTF8.GetBytes(manifest), header);
 
@@ -339,40 +336,8 @@ public sealed class GitProjectHistory : IDisposable
         if (treeCache.TryGetValue(commitId, out Dictionary<string, byte[]>? cached))
             return cached;
 
-        // Read directly via git archive without copying the bare repository.
-        string paths = await Bare(["ls-tree", "--name-only", "-rz", commitId], token, 4_000_000).ConfigureAwait(false);
-        var expected = paths.Split('\0', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
-        if (expected.Count == 0)
-            return treeCache[commitId] = [];
-
-        using var process = GitProjectSync.Start(["--git-dir", gitDirectory, "archive", "--format=tar", commitId], scratchDirectory);
-        using var stop = token.Register(() => GitProjectSync.Stop(process));
-        Task<string> errors = process.StandardError.ReadToEndAsync(token);
-        using var tar = new System.Formats.Tar.TarReader(process.StandardOutput.BaseStream);
-        var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        try
-        {
-            while (await tar.GetNextEntryAsync(copyData: false, cancellationToken: token).ConfigureAwait(false) is { } entry)
-            {
-                if (entry.EntryType is System.Formats.Tar.TarEntryType.Directory or System.Formats.Tar.TarEntryType.GlobalExtendedAttributes)
-                    continue;
-                if (!expected.Contains(entry.Name) || entry.EntryType != System.Formats.Tar.TarEntryType.RegularFile || entry.DataStream is null)
-                    continue;
-                using var bytes = new MemoryStream((int)Math.Min(entry.Length, 32 * 1024 * 1024));
-                await entry.DataStream.CopyToAsync(bytes, token).ConfigureAwait(false);
-                files[entry.Name] = bytes.ToArray();
-            }
-            await process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, token).ConfigureAwait(false);
-            await process.WaitForExitAsync(token).ConfigureAwait(false);
-            if (process.ExitCode != 0)
-                throw new IOException($"无法读取 Git 工程树。{(await errors).Trim()}");
-            treeCache[commitId] = files;
-            return files;
-        }
-        finally
-        {
-            GitProjectSync.Stop(process);
-        }
+        return treeCache[commitId] = await GitProjectRepository.ReadProjectDataAsync(
+            gitDirectory, scratchDirectory, commitId, token).ConfigureAwait(false);
     }
 
     private async Task<string[]> ReadLocalBranchesAsync(CancellationToken token)

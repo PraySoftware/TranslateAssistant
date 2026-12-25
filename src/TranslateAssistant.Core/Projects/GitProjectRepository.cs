@@ -213,10 +213,7 @@ internal sealed class GitProjectRepository : IDisposable
             string path = Encoding.UTF8.GetString(raw, tab + 1, end - tab - 1);
             if (!GitProjectSync.IsProjectData(path))
             {
-                int first = path.IndexOf('/');
-                int second = first < 0 ? -1 : path.IndexOf('/', first + 1);
-                if (folders?.Contains(path) == true || (staged != null &&
-                    (first > 0 && staged.ContainsKey(path[..first]) || second > 0 && staged.ContainsKey(path[..second]))))
+                if (folders?.Contains(path) == true || (staged != null && HasFileAncestor(path, staged)))
                     throw new InvalidDataException("Git 附加文件与工程数据存在文件和目录冲突。");
                 extra?.Write(raw, start, end - start + 1);
                 continue;
@@ -227,6 +224,16 @@ internal sealed class GitProjectRepository : IDisposable
             result.Add((path, ValidateCommit(parts[2])));
         }
         return result;
+    }
+
+    private static bool HasFileAncestor(string path, Dictionary<string, byte[]> staged)
+    {
+        // Project data lives at the root or one directory below it.
+        int slash = path.IndexOf('/');
+        if (slash < 0) return false;
+        if (staged.ContainsKey(path[..slash])) return true;
+        int next = path.IndexOf('/', slash + 1);
+        return next >= 0 && staged.ContainsKey(path[..next]);
     }
 
     internal Task<Dictionary<string, byte[]>> ReadTreeAsync(string commit, CancellationToken token) =>

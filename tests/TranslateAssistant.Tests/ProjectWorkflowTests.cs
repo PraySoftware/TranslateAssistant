@@ -212,7 +212,7 @@ public sealed class ProjectWorkflowTests
         Assert.Equal(before, await Git(["--git-dir", remote, "ls-tree", branch, "--", ..extras]));
 
         await Git("-C", external, "pull", "--ff-only", "origin", branch);
-        await Git("-C", external, "rm", "--", "LICENSE");
+        await Git("-C", external, "rm", "--cached", "--", "LICENSE");
         await Git("-C", external, "-c", "user.name=Reviewer", "-c", "user.email=reviewer@example.test",
             "-c", "commit.gpgSign=false", "commit", "-m", "Remove external file");
         await Git("-C", external, "push", "origin", branch);

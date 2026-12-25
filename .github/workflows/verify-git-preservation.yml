@@ -1,0 +1,21 @@
+name: Verify Git project preservation
+on:
+  push:
+    branches: [fix/preserve-unmanaged-git-files-097]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet test TranslateAssistant.slnx -c Release --nologo --filter 'FullyQualifiedName~Git'
